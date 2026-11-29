@@ -32,7 +32,8 @@ function normalizeIp(
  * Production trust contract:
  *
  * - the public app is reachable only through the host nginx;
- * - nginx overwrites X-Real-IP with $remote_addr;
+ * - nginx restores CF-Connecting-IP only from reviewed Cloudflare TCP peers,
+ *   rejects direct-origin HTTPS and overwrites X-Real-IP with $remote_addr;
  * - the app port is bound to 127.0.0.1 on the host.
  *
  * Therefore production trusts X-Real-IP and deliberately

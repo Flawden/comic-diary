@@ -209,12 +209,12 @@ async function get(path, cookie) {
     const betaOnly=(await client.query('SELECT beta_only FROM site_access_policy WHERE id=1')).rows[0].beta_only;
     for(const path of ['/', '/login', '/register']) {
       const response=await get(path);assert.equal(response.status,path==='/'&&betaOnly?307:200,path);
-      if(path==='/'&&betaOnly)assert.equal(response.headers.get('location'),base+'/beta-wait');
+      if(path==='/'&&betaOnly)assert.equal(new URL(response.headers.get('location'),base).href,base+'/beta-wait');
       await response.arrayBuffer();
     }
     const account=await get('/account');
     assert.ok([302,303,307,308].includes(account.status),'account requires login');
-    assert.ok(betaOnly?account.headers.get('location')===base+'/beta-wait':account.headers.get('location')?.startsWith('/login'),'account access redirect');
+    assert.ok(betaOnly?new URL(account.headers.get('location'),base).href===base+'/beta-wait':account.headers.get('location')?.startsWith('/login'),'account access redirect');
     const exported=await get('/api/account/export');
     assert.equal(exported.status,401,'anonymous export');
     assert.ok(exported.headers.get('cache-control')?.includes('no-store'));
@@ -242,6 +242,15 @@ async function get(path, cookie) {
       assert.ok(response.headers.get('content-type')?.startsWith(type),'local cover content-type');
     }
     console.log('REFERENCED_LOCAL_COVERS=PASS; count='+covers.length);
+    const avatars=(await client.query('SELECT DISTINCT a.avatar_filename FROM user_appearance a JOIN users u ON u.id=a.user_id WHERE u.is_active AND a.avatar_filename IS NOT NULL')).rows;
+    for(const {avatar_filename:name} of avatars){
+      assert.match(name,/^[0-9a-f-]{36}\.webp$/);
+      const expected=await fs.readFile(process.env.MEDIA_ROOT+'/avatars/'+name);
+      const response=await get('/media/avatars/'+name,cookie);assert.equal(response.status,200,'restored avatar response');
+      assert.equal(hash(Buffer.from(await response.arrayBuffer())),hash(expected),'restored avatar bytes');
+      assert.ok(response.headers.get('content-type')?.startsWith('image/webp'));
+    }
+    console.log('REFERENCED_AVATARS=PASS; count='+avatars.length);
     if(!covers.length) console.log('LOCAL_COVER_HTTP=NOT_EXERCISED; no local cover references in snapshot');
   } finally { if(sessionHash)await client.query('DELETE FROM sessions WHERE token_hash=$1',[sessionHash]);await client.end(); }
 })().catch(error=>{console.error('APPLICATION_CHECK=FAIL; '+error.message);process.exitCode=1;});

@@ -201,7 +201,7 @@ jobs:
         run: node --import tsx --test src/modules/appearance/avatar-storage.test.ts src/modules/media/cover-storage.test.ts
 
       - name: Canonical Origin and Host regression tests
-        run: node --import tsx --test src/modules/auth/request-origin.test.ts
+        run: node --import tsx --test src/modules/auth/request-origin.test.ts src/modules/auth/client-ip.test.ts
 
       - name: Optional work source URL rules
         run: node --import tsx --test src/catalog/validate-catalog.test.ts

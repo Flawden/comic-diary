@@ -69,7 +69,7 @@ async function run() {
           const response = await get(path);
           assert.equal(response.status, permitted?200:307, 'authenticated restored page status');
           if(permitted)assert((await response.text()).includes('<h1'), 'authenticated page markup');
-          else assert.equal(response.headers.get('location'),'http://127.0.0.1:3000/beta-wait');
+          else assert.equal(new URL(response.headers.get('location'),'http://127.0.0.1:3000').href,'http://127.0.0.1:3000/beta-wait');
         }
         const response = await get('/api/account/export');
         assert.equal(response.status, 200);
