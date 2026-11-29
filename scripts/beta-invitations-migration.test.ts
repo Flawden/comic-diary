@@ -156,6 +156,11 @@ test('0050 -> 0051 additive upgrade preserves all old rows, old inserts, closed 
       ).rows,
       current,
     );
+    // Keep the historical 0050 -> 0053 preservation assertions above, then
+    // inspect the CURRENT schema including additive lifecycle/redaction changes.
+    await migrate(db, { migrationsFolder: 'drizzle' });
+    const latest=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
+    assert.equal(latest.length,56);assert.deepEqual(latest.slice(0,current.length),current);
     for (const table of [
       betaInvitations,
       betaInvitationEvents,

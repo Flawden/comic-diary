@@ -65,6 +65,22 @@ export async function changeAccountLifecycle(actor: LifecycleActor, targetId: nu
       await tx.execute(sql`DELETE FROM comics WHERE owner_user_id=${targetId} AND visibility='PRIVATE'`);
       await tx.update(users).set({email:`deleted-${randomUUID()}@account.invalid`,displayName:"Удалённый пользователь",
         passwordHash:null,isActive:false,role:"USER",emailVerifiedAt:null,deletedAt:now,updatedAt:now}).where(eq(users.id,targetId));
+      // CONTROL is already exclusively held: issuance, dispatch and revocation
+      // cannot race this redaction. Historical bindings and pilot rows survive.
+      await tx.execute(sql`WITH prior AS MATERIALIZED (
+          SELECT id,pending_user_id,revoked_at FROM beta_registration_invitations
+          WHERE email_redacted_at IS NULL AND (pending_user_id=${targetId} OR email=${target.email})
+          ORDER BY id FOR UPDATE
+        ), redacted AS (
+          UPDATE beta_registration_invitations i
+          SET email='deleted-invitation-' || i.id::text || '@account.invalid',
+            email_redacted_at=greatest(clock_timestamp(),i.created_at),
+            revoked_at=CASE WHEN i.pending_user_id IS NULL AND i.revoked_at IS NULL
+              THEN greatest(clock_timestamp(),i.created_at) ELSE i.revoked_at END
+          FROM prior WHERE i.id=prior.id RETURNING i.id
+        ) INSERT INTO beta_invitation_events(invitation_id,actor_user_id,action)
+          SELECT prior.id,${actor.userId},'REVOKED' FROM prior JOIN redacted ON redacted.id=prior.id
+          WHERE prior.pending_user_id IS NULL AND prior.revoked_at IS NULL`);
     } else await tx.update(users).set({isActive:active,updatedAt:now}).where(eq(users.id,targetId));
     await tx.insert(accountLifecycleEvents).values({actorUserId:actor.userId,targetUserId:targetId,action});
     return {ok:true,sessionsRevoked:revoked.length};

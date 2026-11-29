@@ -36,7 +36,7 @@ test('PG17 lifecycle: authority, ban/session revocation, anonymisation, preserve
   await migrate(drizzle(pool),{migrationsFolder:'drizzle'});
   const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
   const before=(await q('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-  assert.equal(before.length,journal.length);assert.equal(journal.at(-1).tag,'0054_account_lifecycle');
+  assert.equal(before.length,journal.length);assert.equal(journal.at(-1).tag,'0055_invitation_email_redaction');
   before.forEach((r,i)=>assert.equal(r.hash,createHash('sha256').update(readFileSync('drizzle/'+journal[i].tag+'.sql')).digest('hex')));
   await migrate(drizzle(pool),{migrationsFolder:'drizzle'});
   assert.deepEqual((await q('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows,before);
@@ -67,7 +67,18 @@ test('PG17 lifecycle: authority, ban/session revocation, anonymisation, preserve
   const personal=(await q("INSERT INTO comics(slug,title,visibility,owner_user_id) VALUES($1,$1,'PRIVATE',$2) RETURNING id",[prefix+'-private',other.userId])).rows[0].id;
   await q('INSERT INTO chapters(comic_id,display_code,sort_order,page_count) VALUES($1,\'1\',1,10)',[personal]);
   const original=(await q('SELECT email FROM users WHERE id=$1',[other.userId])).rows[0].email;
+  const invitation=(await q("INSERT INTO beta_registration_invitations(secret_hash,email,created_by_user_id,pending_user_id,claimed_at,activated_at,expires_at) VALUES(repeat('e',64),$1,$2,$3,now(),now(),now()+interval '7 days') RETURNING *",[original,admin.userId,other.userId])).rows[0];
+  const unclaimed=(await q("INSERT INTO beta_registration_invitations(secret_hash,email,created_by_user_id,expires_at) VALUES(repeat('f',64),$1,$2,now()+interval '7 days') RETURNING id",[original,admin.userId])).rows[0].id;
+  await assert.rejects(q("UPDATE beta_registration_invitations SET email='changed@example.invalid' WHERE id=$1",[invitation.id]),{code:'23514'});
   await change(other,other.userId,'SELF_DELETE',password);
+  const redacted=(await q('SELECT * FROM beta_registration_invitations WHERE id=$1',[invitation.id])).rows[0];
+  assert.equal(redacted.email,`deleted-invitation-${invitation.id}@account.invalid`);assert.ok(redacted.email_redacted_at);
+  for(const key of ['id','secret_hash','pending_user_id','created_by_user_id'])assert.equal(redacted[key],invitation[key]);
+  assert.deepEqual(redacted.activated_at,invitation.activated_at);
+  assert.equal((await q('SELECT count(*)::int n FROM beta_registration_invitations WHERE email=$1',[original])).rows[0].n,0);
+  assert.ok((await q('SELECT revoked_at FROM beta_registration_invitations WHERE id=$1',[unclaimed])).rows[0].revoked_at);
+  assert.equal((await q("SELECT actor_user_id FROM beta_invitation_events WHERE invitation_id=$1 AND action='REVOKED'",[unclaimed])).rows[0].actor_user_id,other.userId);
+  await assert.rejects(q("UPDATE beta_registration_invitations SET email='restored@example.invalid' WHERE id=$1",[invitation.id]),{code:'23514'});
   const deleted=(await q('SELECT * FROM users WHERE id=$1',[other.userId])).rows[0];
   assert.equal(deleted.password_hash,null);assert.equal(deleted.is_active,false);assert.ok(deleted.deleted_at);assert.notEqual(deleted.email,original);
   assert.equal(publicAlias(deleted.display_name,false),'Удалённый пользователь');
@@ -95,6 +106,8 @@ test('PG17 lifecycle: authority, ban/session revocation, anonymisation, preserve
   assert.equal(adminRace.filter(r=>r.status==='fulfilled').length,1);
   assert.equal((await q("SELECT count(*)::int n FROM users WHERE role='ADMIN' AND is_active")).rows[0].n,1);
  }finally{
+  await q('DELETE FROM beta_invitation_events WHERE actor_user_id=ANY($1::int[])',[ids]);
+  await q('DELETE FROM beta_registration_invitations WHERE created_by_user_id=ANY($1::int[])',[ids]);
   if(comic)await q('DELETE FROM comics WHERE id=$1',[comic]);
   await q('DELETE FROM account_lifecycle_events WHERE actor_user_id=ANY($1::int[]) OR target_user_id=ANY($1::int[])',[ids]);
   await q('DELETE FROM administrative_audit_events WHERE actor_user_id=ANY($1::int[])',[ids]);

@@ -126,6 +126,7 @@ printf 'APP_IMAGE=%s\n' "$app_image"
 # Its data volume is disposable and is removed together with this container.
 echo '===== ISOLATED POSTGRESQL ====='
 restore_id=$(docker create --network "$network_id" --network-alias restore-db --label comic-diary.cd07.restore-probe=true \
+  --memory 192m --cpus 0.5 --pids-limit 64 \
   -e POSTGRES_USER=restore_probe -e POSTGRES_DB=restore_probe \
   -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
 [[ $restore_id =~ ^[a-f0-9]{64}$ ]] || { echo 'Failed to create isolated container.'; exit 1; }
@@ -164,7 +165,12 @@ SQL
 
 echo 'DATABASE_RESTORE=PASS'
 echo '===== ISOLATED APPLICATION ====='
+auth_off=()
+for flag in PASSWORD_RESET_REQUEST_ENABLED PASSWORD_RESET_REQUEST_MAIL_READY PASSWORD_RESET_REDEEM_ENABLED AUTH_RECOVERY_WORKER_ENABLED AUTH_RECOVERY_DISPATCH_ENABLED AUTH_RECOVERY_SENDER_VERIFIED AUTH_RECOVERY_RESEND_CONFIG_READY REGISTRATION_ENABLED REGISTRATION_ACTIVATION_REDEEM_ENABLED AUTH_ACTIVATION_RESEND_CONFIG_READY AUTH_ACTIVATION_SENDER_VERIFIED AUTH_ACTIVATION_DISPATCH_ENABLED AUTH_ACTIVATION_WORKER_ENABLED AUTH_ACTIVATION_OPERATOR_CONTROL_ENABLED AUTH_LEGACY_EMAIL_VERIFICATION_ENABLED AUTH_LEGACY_EMAIL_VERIFICATION_REQUEST_ENABLED AUTH_BETA_INVITATION_REGISTRATION_ENABLED AUTH_BETA_INVITATION_DISPATCH_ENABLED; do
+  auth_off+=(-e "$flag=false")
+done
 app_id=$(docker create --network "$network_id" --label comic-diary.cd07.restore-probe=true \
+  --memory 384m --cpus 0.5 --pids-limit 64 "${auth_off[@]}" \
   --security-opt no-new-privileges:true --cap-drop ALL \
   --mount "type=bind,src=$backup_dir/restored-media,dst=/app/data/media,readonly" \
   -e DATABASE_URL=postgresql://restore_probe@restore-db:5432/restore_probe \
@@ -189,27 +195,38 @@ const crypto = require('node:crypto');
 const { Client } = require('pg');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const base = 'http://127.0.0.1:3000';
-async function get(path) {
-  return fetch(base+path, {redirect:'manual',signal:AbortSignal.timeout(15000)});
+async function get(path, cookie) {
+  return fetch(base+path, {redirect:'manual',headers:cookie?{Cookie:cookie}:{},signal:AbortSignal.timeout(15000)});
 }
 (async()=>{
   const client=new Client({connectionString:process.env.DATABASE_URL});
   await client.connect();
+  assert.equal(process.env.CD07_ISOLATED_RESTORE,'true');
+  assert.equal(new URL(process.env.DATABASE_URL).hostname,'restore-db');
+  assert.equal((await client.query('SELECT current_database() name')).rows[0].name,'restore_probe');
+  let sessionHash;
   try {
+    const betaOnly=(await client.query('SELECT beta_only FROM site_access_policy WHERE id=1')).rows[0].beta_only;
     for(const path of ['/', '/login', '/register']) {
-      const response=await get(path);assert.equal(response.status,200,path);
+      const response=await get(path);assert.equal(response.status,path==='/'&&betaOnly?307:200,path);
+      if(path==='/'&&betaOnly)assert.equal(response.headers.get('location'),base+'/beta-wait');
       await response.arrayBuffer();
     }
     const account=await get('/account');
     assert.ok([302,303,307,308].includes(account.status),'account requires login');
-    assert.ok(account.headers.get('location')?.startsWith('/login'),'account login redirect');
+    assert.ok(betaOnly?account.headers.get('location')===base+'/beta-wait':account.headers.get('location')?.startsWith('/login'),'account access redirect');
     const exported=await get('/api/account/export');
     assert.equal(exported.status,401,'anonymous export');
     assert.ok(exported.headers.get('cache-control')?.includes('no-store'));
     console.log('ANONYMOUS_PAGES_AND_EXPORT_BOUNDARY=PASS');
+    const eligible=(await client.query("SELECT u.id FROM users u LEFT JOIN user_appearance a ON a.user_id=u.id WHERE u.is_active AND u.deleted_at IS NULL AND (u.verification_required_at IS NULL OR u.email_verified_at IS NOT NULL) AND ($1=false OR u.role='ADMIN' OR a.beta_participant=true) ORDER BY u.id LIMIT 1",[betaOnly])).rows[0];
+    assert.ok(eligible,'restored eligible reader required');
+    const token=crypto.randomBytes(32).toString('base64url');sessionHash=hash(Buffer.from(token));
+    await client.query("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '15 minutes')",[eligible.id,sessionHash]);
+    const cookie='comic_diary_session='+token;
     const {rows:comics}=await client.query("SELECT slug FROM comics WHERE visibility='SHARED' AND publication_status='PUBLISHED' ORDER BY id");
     for(const comic of comics) {
-      const response=await get('/comics/'+encodeURIComponent(comic.slug));
+      const response=await get('/comics/'+encodeURIComponent(comic.slug),cookie);
       assert.equal(response.status,200,'restored public comic page');await response.arrayBuffer();
     }
     console.log('RESTORED_PUBLIC_COMIC_PAGES=PASS; count='+comics.length);
@@ -218,7 +235,7 @@ async function get(path) {
       const filename=url.slice('/media/covers/'.length);
       assert.match(filename,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/);
       const bytes=await fs.readFile(process.env.MEDIA_ROOT+'/covers/'+filename);
-      const response=await get(url);assert.equal(response.status,200,'local cover response');
+      const response=await get(url,cookie);assert.equal(response.status,200,'local cover response');
       const received=Buffer.from(await response.arrayBuffer());
       assert.equal(hash(received),hash(bytes),'local cover bytes');
       const type={jpg:'image/jpeg',png:'image/png',webp:'image/webp'}[filename.split('.').pop()];
@@ -226,7 +243,7 @@ async function get(path) {
     }
     console.log('REFERENCED_LOCAL_COVERS=PASS; count='+covers.length);
     if(!covers.length) console.log('LOCAL_COVER_HTTP=NOT_EXERCISED; no local cover references in snapshot');
-  } finally { await client.end(); }
+  } finally { if(sessionHash)await client.query('DELETE FROM sessions WHERE token_hash=$1',[sessionHash]);await client.end(); }
 })().catch(error=>{console.error('APPLICATION_CHECK=FAIL; '+error.message);process.exitCode=1;});
 JS
 

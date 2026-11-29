@@ -66,6 +66,7 @@ export const betaInvitations = pgTable("beta_registration_invitations", {
   grantsBeta: boolean("grants_beta").notNull().default(false),
   secretHash: varchar("secret_hash", {length:64}).notNull(),
   email: varchar("email", {length:320}).notNull(),
+  emailRedactedAt: timestamp("email_redacted_at",{withTimezone:true,precision:3}),
   createdByUserId: integer("created_by_user_id").notNull().references(()=>users.id),
   createdAt: timestamp("created_at",{withTimezone:true,precision:3}).notNull().defaultNow(),
   expiresAt: timestamp("expires_at",{withTimezone:true,precision:3}).notNull(),

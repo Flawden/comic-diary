@@ -386,6 +386,13 @@
       "when": 1795356000000,
       "tag": "0054_account_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795968000000,
+      "tag": "0055_invitation_email_redaction",
+      "breakpoints": true
     }
   ]
 }
