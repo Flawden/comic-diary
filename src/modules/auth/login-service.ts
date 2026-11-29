@@ -21,6 +21,10 @@ import {
 
 import { canUseFullAccountSession } from "./registration-activation-policy";
 
+// Public, non-account PHC fixture with the same cost as hashPassword. Never hash
+// afresh on a failed lookup: that adds unnecessary work and a different path.
+const DUMMY_PASSWORD_HASH = "$argon2id$v=19$m=19456,t=2,p=1$FJFBp2EhPmPv9QWT2cXWYw$KWkgRuXTh6zJ07CbcS5V9LeLc1savAF3gDZjVNnvQao";
+
 export type PasswordLoginUser = {
   id: number;
   email: string;
@@ -90,21 +94,13 @@ export async function authenticatePasswordLogin(
    * The HTTP boundary must not expose which
    * part of the credential pair was wrong.
    */
-  if (
-    !user ||
-    !user.isActive ||
-    !user.passwordHash
-  ) {
-    return null;
-  }
-
   const passwordMatches =
     await verifyPassword(
-      user.passwordHash,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
       password,
     );
 
-  if (!passwordMatches || !canUseFullAccountSession(user)) {
+  if (!user || !user.isActive || !user.passwordHash || !passwordMatches || !canUseFullAccountSession(user)) {
     // Same generic HTTP error for bad credentials and pending activation.
     return null;
   }

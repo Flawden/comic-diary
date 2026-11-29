@@ -49,11 +49,14 @@ async function run() {
   let checkedUsers = 0, checkedTitles = 0, checkedMarks = 0;
   try {
     assert.equal((await client.query('SELECT current_database() AS name')).rows[0].name, 'restore_probe');
-    const { rows: users } = await client.query(`SELECT u.id FROM users u WHERE u.is_active
+    const betaOnly=(await client.query('SELECT beta_only FROM site_access_policy WHERE id=1')).rows[0].beta_only;
+    const { rows: users } = await client.query(`SELECT u.id,u.role,coalesce(a.beta_participant,false) participant FROM users u LEFT JOIN user_appearance a ON a.user_id=u.id WHERE u.is_active
+      AND (u.verification_required_at IS NULL OR u.email_verified_at IS NOT NULL)
       AND EXISTS (SELECT 1 FROM user_comics uc JOIN comics c ON c.id=uc.comic_id
         WHERE uc.user_id=u.id AND (c.visibility='SHARED' OR c.owner_user_id=u.id)) ORDER BY u.id LIMIT 5`);
     assert(users.length > 0, 'no active restored account with diary; authenticated coverage not exercised');
     for (const user of users) {
+      const permitted=!betaOnly||user.role==='ADMIN'||user.participant;
       const token = crypto.randomBytes(32).toString('base64url');
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       let created = false;
@@ -64,8 +67,9 @@ async function run() {
           headers: {Cookie: 'comic_diary_session='+token}, redirect:'manual', signal:AbortSignal.timeout(30000) });
         for (const path of ['/account','/library','/updates']) {
           const response = await get(path);
-          assert.equal(response.status, 200, 'authenticated restored page status');
-          assert((await response.text()).includes('<h1'), 'authenticated page markup');
+          assert.equal(response.status, permitted?200:307, 'authenticated restored page status');
+          if(permitted)assert((await response.text()).includes('<h1'), 'authenticated page markup');
+          else assert.equal(new URL(response.headers.get('location'),'http://127.0.0.1:3000').href,'http://127.0.0.1:3000/beta-wait');
         }
         const response = await get('/api/account/export');
         assert.equal(response.status, 200);
@@ -81,7 +85,7 @@ async function run() {
         verifyExport(actual, expected, marks);
         const work = await client.query(`SELECT slug FROM comics WHERE id=$1`, [expected[0].id]);
         const detail = await get('/comics/'+encodeURIComponent(work.rows[0].slug));
-        assert.equal(detail.status, 200); await detail.arrayBuffer();
+        assert.equal(detail.status, permitted?200:307); await detail.arrayBuffer();
         checkedUsers++; checkedTitles += expected.length;
         checkedMarks += actual.entries.reduce((sum,e)=>sum+e.chapterMarks.length,0);
       } finally {

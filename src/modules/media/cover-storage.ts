@@ -4,6 +4,7 @@ import {
 } from "node:fs/promises";
 
 import path from "node:path";
+import sharp from "sharp";
 
 import {
   randomUUID,
@@ -14,6 +15,48 @@ export const MAX_COVER_BYTES =
 
 export const MAX_COVER_REQUEST_BYTES =
   7 * 1024 * 1024;
+
+export const MAX_COVER_PIXELS = 16_000_000;
+
+/** Decode pixels before persisting, reject animation and strip all metadata. */
+export async function normalizeCover(bytes: Uint8Array): Promise<Buffer> {
+  if (!bytes.length || bytes.length > MAX_COVER_BYTES) throw new Error("Invalid cover size");
+  if (!detectCoverFormat(bytes)) throw new Error("Unsupported cover format");
+  try {
+    const image = sharp(bytes, { limitInputPixels: MAX_COVER_PIXELS, failOn: "warning", animated: false });
+    const metadata = await image.metadata();
+    if (!["jpeg", "png", "webp"].includes(metadata.format ?? "") || (metadata.pages ?? 1) !== 1 ||
+        !metadata.width || !metadata.height || metadata.width * metadata.height > MAX_COVER_PIXELS)
+      throw new Error("Unsupported cover format");
+    const normalized = await image.autoOrient().webp({ quality: 90, effort: 4 }).toBuffer();
+    if (!normalized.length || normalized.length > MAX_COVER_BYTES) throw new Error("Invalid cover size");
+    return normalized;
+  } catch (error) {
+    if (error instanceof Error && error.message === "Invalid cover size") throw error;
+    throw new Error("Unsupported cover format");
+  }
+}
+
+/** Read even chunked multipart bodies with a hard limit before formData parses. */
+export async function readCoverRequest(request: Request): Promise<Uint8Array> {
+  const length = request.headers.get("content-length");
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_COVER_REQUEST_BYTES))
+    throw new Error("Invalid cover request size");
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("Invalid cover request body");
+  const chunks: Uint8Array[] = [];
+  let count = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      count += value.length;
+      if (count > MAX_COVER_REQUEST_BYTES) { await reader.cancel(); throw new Error("Invalid cover request size"); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  return new Uint8Array(Buffer.concat(chunks, count));
+}
 
 const COVER_FILENAME_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/;
@@ -187,16 +230,7 @@ export async function storeCover(
     );
   }
 
-  const format =
-    detectCoverFormat(
-      bytes,
-    );
-
-  if (!format) {
-    throw new Error(
-      "Unsupported cover format",
-    );
-  }
+  const normalized = await normalizeCover(bytes);
 
   await mkdir(
     coverDirectory(),
@@ -206,7 +240,7 @@ export async function storeCover(
   );
 
   const filename =
-    `${randomUUID()}.${format.extension}`;
+    `${randomUUID()}.webp`;
 
   const destination =
     coverFilePath(
@@ -215,9 +249,10 @@ export async function storeCover(
 
   await writeFile(
     destination,
-    bytes,
+    normalized,
     {
       flag: "wx",
+      mode: 0o600,
     },
   );
 
@@ -228,9 +263,9 @@ export async function storeCover(
       `/media/covers/${filename}`,
 
     contentType:
-      format.contentType,
+      "image/webp",
 
     size:
-      bytes.byteLength,
+      normalized.byteLength,
   };
 }

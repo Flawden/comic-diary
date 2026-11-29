@@ -356,10 +356,10 @@ async function main() {
   });
   await adminPage.waitForFunction(() => {
     const field = document.querySelector('dialog.admin-chapter-edit-dialog[open] input[name="chapterCoverUrl"]');
-    return field instanceof HTMLInputElement && /^\/media\/covers\/.*\.png$/.test(field.value);
+    return field instanceof HTMLInputElement && /^\/media\/covers\/.*\.webp$/.test(field.value);
   }, null, {timeout:30000});
   const artUrl = await artDialog.locator('input[name="chapterCoverUrl"]').inputValue();
-  assert.match(artUrl, /^\/media\/covers\/[a-f0-9-]+\.png$/);
+  assert.match(artUrl, /^\/media\/covers\/[a-f0-9-]+\.webp$/);
   assert.equal(await artDialog.getByRole('button',{name:'Сохранить главу'}).isEnabled(),true);
   await artDialog.getByRole('button',{name:'Сохранить главу'}).click();
   await artDialog.waitFor({state:'hidden'});
@@ -371,7 +371,10 @@ async function main() {
   assert.equal(savedArt.coverUrl,artUrl);
   const imageReply = await adminPage.request.get(`${origin}${artUrl}`);
   assert.equal(imageReply.status(),200,'UX09: stored cover must be publicly readable');
-  assert.match(imageReply.headers()['content-type'] ?? '',/image\/png/);
+  assert.match(imageReply.headers()['content-type'] ?? '',/image\/webp/);
+  const imageMeta=await (await import('sharp')).default(await imageReply.body()).metadata();
+  assert.equal(imageMeta.format,'webp');assert.equal(imageMeta.width,400);assert.equal(imageMeta.height,600);
+  assert.equal(imageMeta.exif,undefined);
   const chapterIdForArt = (await pool.query(
     `SELECT id FROM chapters WHERE comic_id=$1 AND display_code='1'`,[fixture.comicId])).rows[0]?.id;
   const rejected = await adminPage.request.patch(

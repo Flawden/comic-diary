@@ -10,6 +10,7 @@ import {
 import {
   MAX_COVER_BYTES,
   MAX_COVER_REQUEST_BYTES,
+  readCoverRequest,
   storeCover,
 } from "@/modules/media/cover-storage";
 
@@ -78,11 +79,10 @@ export async function POST(
 
   const contentType =
     request.headers
-      .get("content-type")
-      ?.toLowerCase();
+      .get("content-type");
 
   if (
-    !contentType?.startsWith(
+    !contentType?.toLowerCase().startsWith(
       "multipart/form-data",
     )
   ) {
@@ -121,9 +121,13 @@ export async function POST(
     FormData;
 
   try {
-    form =
-      await request.formData();
-  } catch {
+    const bounded = await readCoverRequest(request);
+    form = await new Request(request.url, {
+      method: "POST", headers: { "content-type": contentType }, body: bounded as BodyInit,
+    }).formData();
+  } catch (error) {
+    if (error instanceof Error && error.message === "Invalid cover request size")
+      return errorResponse("request-too-large", 413);
     return errorResponse(
       "invalid-multipart-body",
       400,

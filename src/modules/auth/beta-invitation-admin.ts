@@ -145,6 +145,7 @@ export async function listBetaInvitations(
       .select({
         id: betaInvitations.id,
         email: betaInvitations.email,
+        emailRedactedAt: betaInvitations.emailRedactedAt,
         grantsBeta: betaInvitations.grantsBeta,
         createdAt: betaInvitations.createdAt,
         expiresAt: betaInvitations.expiresAt,
@@ -163,7 +164,7 @@ export async function listBetaInvitations(
         .slice(0, 50)
         .map((r) => ({
           id: r.id,
-          email: r.email,
+          email: r.emailRedactedAt ? 'Удалённый пользователь' : r.email,
           grantsBeta: r.grantsBeta,
           createdAt: r.createdAt.toISOString(),
           expiresAt: r.expiresAt.toISOString(),
