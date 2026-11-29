@@ -18,11 +18,13 @@ def networks(source):
     return [str(p) for p in parsed]
 
 def render_realip(ranges):
-    return MARKER+'\nreal_ip_header CF-Connecting-IP;\nreal_ip_recursive on;\n'+''.join('set_real_ip_from '+p+';\n' for p in ranges)
+    # Keep the socket peer intact through rewrite/access checks. Forward the
+    # authoritative CF header only after that peer has passed the CIDR gate.
+    return MARKER+'\n# Peer remains in $remote_addr; no realip rewrite.\n'
 
-def render_peers(ranges):
-    # Inspect the original TCP peer, never the restored visitor address.
-    return MARKER+'\ngeo $realip_remote_addr $comic_diary_cloudflare_peer {\n    default 0;\n'+''.join('    '+p+' 1;\n' for p in ranges)+'}\n'
+def render_peers(ranges, trust_local_tunnel=False):
+    peers=ranges+(['127.0.0.1/32','::1/128'] if trust_local_tunnel else [])
+    return MARKER+'\ngeo $remote_addr $comic_diary_cloudflare_peer {\n    default 0;\n'+''.join('    '+p+' 1;\n' for p in peers)+'}\n'
 
 def render_vhost(original):
     if MARKER in original: raise ValueError('Already hardened; inspect existing configuration')
@@ -35,6 +37,8 @@ def render_vhost(original):
         value=value.replace(needle, needle+'\n\n    '+MARKER+'\n    include '+str(REALIP)+';\n    if ($comic_diary_cloudflare_peer = 0) { return 403; }\n    add_header Strict-Transport-Security "max-age=86400" always;',1)
     if 'root /var/www/dracoteka-acme;' not in value:
         raise ValueError('ACME location must be preserved')
+    value=value.replace('proxy_set_header X-Real-IP $remote_addr;', 'proxy_set_header X-Real-IP $http_cf_connecting_ip;')
+    value=value.replace('proxy_set_header X-Forwarded-For $remote_addr;', 'proxy_set_header X-Forwarded-For $http_cf_connecting_ip;')
     return value
 
 def atomic_write(path, value, mode):
@@ -46,12 +50,18 @@ def atomic_write(path, value, mode):
         if os.path.exists(tmp): os.unlink(tmp)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--apply',action='store_true');p.add_argument('--expected-sha256');p.add_argument('--ranges',default=str(pathlib.Path(__file__).with_name('cloudflare-ranges.json')));args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--apply',action='store_true');p.add_argument('--expected-sha256');p.add_argument('--trust-local-tunnel',action='store_true');p.add_argument('--ranges',default=str(pathlib.Path(__file__).with_name('cloudflare-ranges.json')));args=p.parse_args()
     if os.geteuid()!=0: raise SystemExit('Root required; no changes made')
     original=VHOST.read_text();digest=hashlib.sha256(original.encode()).hexdigest()
     print('VHOST_SHA256='+digest)
-    if MARKER in original: print('ALREADY_HARDENED; no writes or reload');return
-    payload={REALIP:render_realip(networks(args.ranges)),PEERS:render_peers(networks(args.ranges)),VHOST:render_vhost(original)}
+    tunnel_active=subprocess.run(['systemctl','is-active','--quiet','cloudflared']).returncode==0
+    if tunnel_active!=args.trust_local_tunnel:
+        raise SystemExit('STOP: detected tunnel topology differs from explicit --trust-local-tunnel choice; no changes')
+    if MARKER in original:
+        if 'proxy_set_header X-Real-IP $http_cf_connecting_ip;' not in original or not PEERS.exists() or PEERS.read_text()!=render_peers(networks(args.ranges),args.trust_local_tunnel):
+            raise SystemExit('STOP: marked configuration differs from reviewed peer policy; no changes')
+        print('ALREADY_HARDENED_AND_VERIFIED; no writes or reload');return
+    payload={REALIP:render_realip(networks(args.ranges)),PEERS:render_peers(networks(args.ranges),args.trust_local_tunnel),VHOST:render_vhost(original)}
     if not args.apply: print('PLAN=CF_TRUST_SCOPED; ORIGINAL_PEER_GATE; HSTS_1_DAY; HTTP_ACME_PRESERVED; NGINX_RELOAD_ONLY');return
     if digest!=args.expected_sha256: raise SystemExit('STOP: reviewed vhost SHA changed; no writes')
     if any(p.exists() for p in [REALIP,PEERS]): raise SystemExit('STOP: target snippets already exist; no overwrite')

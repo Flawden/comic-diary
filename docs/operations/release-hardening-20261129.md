@@ -30,19 +30,25 @@
 
 `deploy/nginx/harden_dracoteka.py` defaults to a read-only plan and prints the
 current vhost SHA. Application requires `--apply --expected-sha256 <reviewed SHA>`.
+This host also runs cloudflared and requires the explicit `--trust-local-tunnel`
+choice. The installer refuses a mismatch with the detected active cloudflared
+service. Tunnel mode adds only 127.0.0.1/32 and ::1/128, not broad private networks.
 It backs up the vhost, installs reviewed Cloudflare IPv4/IPv6 trust and a `geo`
-check of **$realip_remote_addr**, adds one-day HSTS without includeSubDomains or
+check of the unchanged **$remote_addr**, adds one-day HSTS without includeSubDomains or
 preload, validates nginx configuration, then reloads nginx only.
 
 Only the two dracoteka HTTPS server blocks use the snippets. HTTP ACME validation,
 SSH, deployment, localhost app health and other VPS vhosts are not changed.
-Real-IP trust uses CF-Connecting-IP only from published Cloudflare ranges; incoming
-X-Forwarded-For is not used as authority. Both upstream IP headers are overwritten.
+The socket address is never rewritten. Only after a published Cloudflare peer
+passes the gate is CF-Connecting-IP copied into both upstream IP headers.
+Incoming X-Forwarded-For is not used as authority.
 The peer gate rejects direct-origin HTTPS requests even with spoofed headers.
 `deploy/nginx/integration.py` exercises actual nginx and a separate HTTP backend:
 two trusted visitor addresses stay distinct, untrusted direct requests are denied,
-forwarded headers are overwritten, and HSTS is present. Loopback is added to trust
-only in the disposable fixture; the production CIDR list explicitly excludes it.
+forwarded headers are overwritten, and HSTS is present. It exercises the same
+explicit tunnel mode as the host: loopback models the existing local cloudflared
+connection; non-loopback direct traffic remains denied. Local processes were
+already trusted to reach the loopback-only app port and remain in that boundary.
 
 The Cloudflare **Minimum TLS Version** setting is separate from nginx. The owner
 set it to TLS 1.2 during this task; external handshakes verified TLS 1.0/1.1 fail
@@ -53,6 +59,15 @@ Sources: [Cloudflare IPv4](https://www.cloudflare.com/ips-v4),
 [visitor IP restoration](https://developers.cloudflare.com/support/troubleshooting/restoring-visitor-ips/restoring-original-visitor-ips/),
 [minimum TLS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/minimum-tls/).
 Ranges were checked 29 November; update the reviewed list if Cloudflare changes it.
+
+The first host attempt combined realip address rewriting with an original-peer
+variable check and returned 403 for a legitimate public request despite its lab
+test passing. Deployment was stopped and diagnostics retained. Keeping the peer
+untouched alone also refused the request: the confirmed actual ingress was a
+local cloudflared agent, not a public edge address. The missing loopback trust
+was the topology error. The final explicit tunnel mode retains the socket peer
+and trusts only its reviewed sources. A separate owner approval is required
+after each failed production smoke; do not automatically retry or roll back.
 
 ## Clock diagnosis and validation
 

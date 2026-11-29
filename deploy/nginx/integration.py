@@ -1,6 +1,6 @@
 """Disposable real nginx: trusted peer restoration vs untrusted direct requests.
-Loopback is trusted ONLY in this fixture to model a Cloudflare TCP connection.
-Production ranges never contain loopback/private networks (separate unit test).
+The explicit local-tunnel mode matches this host's cloudflared forwarding path.
+External direct traffic stays denied, even with forged visitor headers.
 """
 import importlib.util,json,pathlib,subprocess,tempfile,time,urllib.error,urllib.request,uuid
 ROOT=pathlib.Path(__file__).resolve().parent
@@ -14,9 +14,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='comic-nginx-') as temp:
         folder=pathlib.Path(temp)
         ranges=m.networks(ROOT/'cloudflare-ranges.json')
-        # The only fixture-specific change: local traffic simulates trusted CDN.
-        (folder/'realip.conf').write_text(m.render_realip(ranges+['127.0.0.1/32']))
-        (folder/'peers.conf').write_text(m.render_peers(ranges+['127.0.0.1/32']))
+        (folder/'realip.conf').write_text(m.render_realip(ranges))
+        (folder/'peers.conf').write_text(m.render_peers(ranges,trust_local_tunnel=True))
         raw='''server { listen 8082; server_name dracoteka.com www.dracoteka.com;
 location ^~ /.well-known/acme-challenge/ { root /var/www/dracoteka-acme; return 404; }
 location / { return 301 https://dracoteka.com$request_uri; } }
@@ -47,7 +46,7 @@ proxy_set_header X-Forwarded-For $remote_addr;
                 except (OSError,urllib.error.URLError):time.sleep(.2)
             else:raise AssertionError('nginx fixture unavailable')
             outputs=[]
-            for address in ['198.51.100.10','203.0.113.11']:
+            for address in ['198.51.100.10','203.0.113.11','2001:db8::1']:
                 script="require('http').get({hostname:'127.0.0.1',port:8080,path:'/',headers:{Host:'dracoteka.com','CF-Connecting-IP':"+json.dumps(address)+",'X-Forwarded-For':'1.1.1.1'}},r=>{let b='';r.on('data',x=>b+=x);r.on('end',()=>{console.log(r.statusCode===200?b:JSON.stringify({status:r.statusCode,body:b}));if(r.statusCode!==200)process.exitCode=2;})})"
                 observed=json.loads(command('docker','exec',backend,'node','-e',script));assert observed=={'real':address,'forwarded':address};outputs.append(observed)
             assert outputs[0]!=outputs[1]
