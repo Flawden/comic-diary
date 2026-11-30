@@ -20,6 +20,7 @@ test('stage has private ingress, separate bounded data/services and no provider 
 });
 test('stage publication never overwrites master tag; production stays master-only',()=>{
  const ci=readFileSync('.github/workflows/ci.yml','utf8').replace(/\r\n/g,'\n');assert.ok(ci.includes('master_tag="$IMAGE_REPOSITORY:$GITHUB_REF_NAME"'));
+ assert.ok(ci.includes("IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary${{ github.ref == 'refs/heads/staging' && '-stage' || '' }}"));
  const prod=ci.slice(ci.indexOf('\n  deploy:\n'));assert.ok(prod.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/master'"));assert.ok(!prod.includes('STAGING_DEPLOY_'));
  const stage=ci.slice(ci.indexOf('\n  deploy-staging:\n'),ci.indexOf('\n  deploy:\n'));assert.ok(stage.includes('environment: staging'));assert.ok(!stage.includes('secrets.DEPLOY_SSH_PRIVATE_KEY'));
 });

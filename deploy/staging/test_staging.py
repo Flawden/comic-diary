@@ -8,7 +8,7 @@ manager=module('manager');promotion=module('promotion')
 receipt=module('verify_receipt')
 class StageBoundary(unittest.TestCase):
     def test_image_identity_is_fixed_repository_and_strict(self):
-        self.assertEqual(manager.identity('a'*40,'sha256:'+'b'*64),'ghcr.io/flawden/comic-diary@sha256:'+'b'*64)
+        self.assertEqual(manager.identity('a'*40,'sha256:'+'b'*64),'ghcr.io/flawden/comic-diary-stage@sha256:'+'b'*64)
         for sha,digest in [('master','sha256:'+'b'*64),('a'*40,'latest'),('a'*40+';id','sha256:'+'b'*64)]:
             with self.assertRaises(ValueError):manager.identity(sha,digest)
     def event(self,head='staging',repo='Flawden/comic-diary'):
@@ -39,4 +39,11 @@ class StageBoundary(unittest.TestCase):
             receipt.validate_receipt(value,'a'*40,source=source)
             (source/'compose.yml').write_text('different host configuration')
             with self.assertRaises(ValueError):receipt.validate_receipt(value,'a'*40,source=source)
+    def test_stage_image_is_not_a_production_rollback_candidate(self):
+        import json
+        spec=importlib.util.spec_from_file_location('production_guard',ROOT.parent/'disk-guard/guard.py');guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(guard)
+        def run(*args):
+            self.assertEqual(args[:3],('docker','image','ls'))
+            return json.dumps({'Repository':manager.REPOSITORY,'Tag':'a'*40,'Digest':'sha256:'+'b'*64})
+        self.assertEqual(guard.collect_images(run),[])
 if __name__=='__main__':unittest.main()

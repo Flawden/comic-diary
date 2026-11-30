@@ -844,13 +844,14 @@ jobs:
 
           docker build \
             --build-arg "COMIC_DIARY_BUILD_SHA=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             -t comic-diary:release \
             .
 
       - name: Publish and verify immutable image
         id: publish
         env:
-          IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary
+          IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary${{ github.ref == 'refs/heads/staging' && '-stage' || '' }}
         run: |
           set -euo pipefail
 

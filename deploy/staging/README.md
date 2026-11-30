@@ -15,8 +15,11 @@ proxy, seed and gate/installer sources. Host infrastructure edits require review
 operator installation before acceptance; publishing only a new app cannot claim
 that those infrastructure changes were tested.
 
-Stage publication uses the `staging` convenience tag; production alone updates
-`master`. Deployment uses the digest and verifies the baked SHA. The master merge
+Stage publishes to the separate package `ghcr.io/flawden/comic-diary-stage`, with
+the `staging` convenience tag. Production keeps `ghcr.io/flawden/comic-diary:master`.
+Thus the existing production image-retention code cannot classify an experimental
+image as a previous production release. Deployment uses the digest and verifies
+the baked SHA. The master merge
 is rebuilt and independently tested by the existing production pipeline: source
 trees are matched, but this is not byte-identical binary promotion.
 
@@ -90,6 +93,8 @@ stage dumps. Media persists separately; a stage reset is never automatic. These
 synthetic backups are not production backups and are not claimed as off-host
 copies. If deployment/acceptance fails: preserve diagnosis, stop, no automatic
 retry, rollback or change to production. Production keeps its existing chain.
+Stage images are outside production retention; review unused stage-image storage
+periodically. The free-disk guard pauses staging rather than pruning broadly.
 
 ## Bootstrap
 

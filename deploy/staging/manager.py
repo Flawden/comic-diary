@@ -3,7 +3,7 @@
 import argparse, fcntl, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 ROOT=pathlib.Path('/opt/comic-diary-staging')
-REPOSITORY='ghcr.io/flawden/comic-diary'
+REPOSITORY='ghcr.io/flawden/comic-diary-stage'
 SHA=re.compile(r'^[a-f0-9]{40}$')
 DIGEST=re.compile(r'^sha256:[a-f0-9]{64}$')
 
