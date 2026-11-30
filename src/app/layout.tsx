@@ -8,10 +8,14 @@ import { AppShell } from "@/shared/components/shell";
 
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Читательский дневник",
-  description: "Личный дневник для чтения и оценки комиксов",
-};
+export function generateMetadata(): Metadata {
+  const staging = process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging";
+  return {
+    title: staging ? "STAGE — Читательский дневник" : "Читательский дневник",
+    description: "Личный дневник для чтения и оценки комиксов",
+    ...(staging ? { robots: { index: false, follow: false } } : {}),
+  };
+}
 
 export default async function RootLayout({
   children,
@@ -23,6 +27,11 @@ export default async function RootLayout({
   return (
     <html lang="ru" data-theme={theme}>
       <body>
+        {process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging" && (
+          <aside aria-label="Тестовая среда" style={{ background: "#7b341e", color: "#fff", padding: "8px 16px", textAlign: "center" }}>
+            STAGE · Тестовая среда · Данные тестовые · Письма не отправляются
+          </aside>
+        )}
         <AppShell>
           {children}
         </AppShell>

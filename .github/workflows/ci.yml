@@ -37,6 +37,11 @@ jobs:
       - name: Production Compose AUTH configuration contract (no containers or secrets)
         run: node --test deploy/compose-auth-contract.test.mjs
 
+      - name: Staging isolation and promotion contracts
+        run: |
+          node --test deploy/staging/contract.test.mjs
+          python3 -m unittest discover -s deploy/staging -p 'test*.py' -v
+
       - name: Cloudflare origin trust, separate visitor IPs and HTTPS headers
         run: |
           python3 -m unittest discover -s deploy/nginx -p 'test*.py' -v
@@ -766,9 +771,44 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  staging-release-gate:
+    name: Staging release gate
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STAGING_DEPLOY_HOST: ${{ vars.STAGING_DEPLOY_HOST }}
+      STAGING_DEPLOY_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
+      STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install stage-only identity
+        env:
+          STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
+          STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGE_KEY" && test -n "$STAGE_HOST_KEYS"
+          install -d -m 0700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$STAGE_KEY" > "$HOME/.ssh/comic-stage"
+          printf '%s\n' "$STAGE_HOST_KEYS" > "$HOME/.ssh/known_hosts"
+          echo "STAGE_KEY_PATH=$HOME/.ssh/comic-stage" >> "$GITHUB_ENV"
+      - name: Require exact staged source and fresh acceptance
+        run: python3 deploy/staging/promotion.py
+      - name: Remove stage identity
+        if: always()
+        run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
+
   publish:
     name: Publish immutable image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging')
     needs:
       - verify
       - database
@@ -804,18 +844,19 @@ jobs:
 
           docker build \
             --build-arg "COMIC_DIARY_BUILD_SHA=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             -t comic-diary:release \
             .
 
       - name: Publish and verify immutable image
         id: publish
         env:
-          IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary
+          IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary${{ github.ref == 'refs/heads/staging' && '-stage' || '' }}
         run: |
           set -euo pipefail
 
           sha_tag="$IMAGE_REPOSITORY:$GITHUB_SHA"
-          master_tag="$IMAGE_REPOSITORY:master"
+          master_tag="$IMAGE_REPOSITORY:$GITHUB_REF_NAME"
 
           docker tag \
             comic-diary:release \
@@ -893,6 +934,59 @@ jobs:
           docker logout ghcr.io \
             >/dev/null 2>&1 \
             || true
+
+  deploy-staging:
+    name: Deploy staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+      deployments: write
+    concurrency:
+      group: comic-diary-staging
+      cancel-in-progress: false
+    env:
+      STAGING_DEPLOY_HOST: ${{ vars.STAGING_DEPLOY_HOST }}
+      STAGING_DEPLOY_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
+      RELEASE_DIGEST: ${{ needs.publish.outputs.digest }}
+      STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
+    steps:
+      - name: Checkout exact staging contract
+        uses: actions/checkout@v5
+      - name: Install restricted stage-only identity
+        env:
+          STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
+          STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGE_KEY" && test -n "$STAGE_HOST_KEYS"
+          install -d -m 0700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$STAGE_KEY" > "$HOME/.ssh/comic-stage"
+          printf '%s\n' "$STAGE_HOST_KEYS" > "$HOME/.ssh/known_hosts"
+      - name: Deploy exact stage image and run private acceptance
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$RELEASE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$GHCR_TOKEN" | ssh -T \
+            -i "$HOME/.ssh/comic-stage" -p "$STAGING_DEPLOY_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
+            "$STAGING_DEPLOY_USER@$STAGING_DEPLOY_HOST" "deploy $GITHUB_SHA $RELEASE_DIGEST" \
+            > "$RUNNER_TEMP/stage-receipt.json"
+          python3 deploy/staging/verify_receipt.py --file "$RUNNER_TEMP/stage-receipt.json" \
+            --sha "$GITHUB_SHA" --digest "$RELEASE_DIGEST"
+          cat "$RUNNER_TEMP/stage-receipt.json"
+      - name: Remove stage identity
+        if: always()
+        run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
 
   deploy:
     name: Deploy production

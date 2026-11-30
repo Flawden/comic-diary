@@ -1,0 +1,96 @@
+name: comic-diary-stage
+services:
+  db:
+    image: postgres:17-alpine
+    restart: "no"
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.10
+    pids_limit: 64
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=20, -c, work_mem=2MB, -c, maintenance_work_mem=16MB]
+    environment:
+      POSTGRES_DB: comic_diary_stage
+      POSTGRES_USER: comic_stage
+      POSTGRES_PASSWORD: ${STAGE_DB_PASSWORD:?stage password required}
+    volumes: [stage_pgdata:/var/lib/postgresql/data]
+    networks: [stage_backend]
+    healthcheck:
+      test: [CMD-SHELL, "PGPASSWORD=\"$${POSTGRES_PASSWORD}\" psql -h 127.0.0.1 -U comic_stage -d comic_diary_stage -v ON_ERROR_STOP=1 -Atqc 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  media-init:
+    image: ${STAGE_IMAGE:?immutable stage image required}
+    user: "0:0"
+    network_mode: none
+    mem_limit: 24m
+    memswap_limit: 24m
+    cpus: 0.05
+    entrypoint: [sh, -c, "chown 1001:1001 /app/data/media"]
+    volumes: [stage_media:/app/data/media]
+  app:
+    image: ${STAGE_IMAGE:?immutable stage image required}
+    restart: "no"
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.25
+    pids_limit: 128
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      DATABASE_URL: postgresql://comic_stage:${STAGE_DB_PASSWORD:?stage password required}@db:5432/comic_diary_stage
+      COMIC_DIARY_DEPLOYMENT_ENV: staging
+      COMIC_DIARY_PUBLIC_ORIGIN: https://127.0.0.1:18084
+      MEDIA_ROOT: /app/data/media
+      NODE_OPTIONS: --max-old-space-size=192
+      NEXT_TELEMETRY_DISABLED: "1"
+      ADMIN_IMPORT_ENABLED: "false"
+      PASSWORD_RESET_REQUEST_ENABLED: "false"
+      PASSWORD_RESET_REQUEST_MAIL_READY: "false"
+      PASSWORD_RESET_REDEEM_ENABLED: "false"
+      AUTH_RECOVERY_WORKER_ENABLED: "false"
+      AUTH_RECOVERY_DISPATCH_ENABLED: "false"
+      AUTH_RECOVERY_SENDER_VERIFIED: "false"
+      AUTH_RECOVERY_RESEND_CONFIG_READY: "false"
+      REGISTRATION_ENABLED: "false"
+      REGISTRATION_ACTIVATION_REDEEM_ENABLED: "false"
+      AUTH_ACTIVATION_RESEND_CONFIG_READY: "false"
+      AUTH_ACTIVATION_SENDER_VERIFIED: "false"
+      AUTH_ACTIVATION_DISPATCH_ENABLED: "false"
+      AUTH_ACTIVATION_WORKER_ENABLED: "false"
+      AUTH_ACTIVATION_OPERATOR_CONTROL_ENABLED: "false"
+      AUTH_LEGACY_EMAIL_VERIFICATION_ENABLED: "false"
+      AUTH_LEGACY_EMAIL_VERIFICATION_REQUEST_ENABLED: "false"
+      AUTH_BETA_INVITATION_REGISTRATION_ENABLED: "false"
+      AUTH_BETA_INVITATION_DISPATCH_ENABLED: "false"
+    volumes: [stage_media:/app/data/media]
+    networks: [stage_backend]
+    depends_on:
+      db: {condition: service_healthy}
+      media-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+  proxy:
+    image: nginx:stable-alpine
+    restart: "no"
+    mem_limit: 24m
+    memswap_limit: 24m
+    cpus: 0.05
+    pids_limit: 32
+    ports: ["127.0.0.1:18084:8080"]
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro", "./tls:/etc/stage-tls:ro"]
+    networks: [stage_backend, stage_ingress]
+    depends_on:
+      app: {condition: service_healthy}
+networks:
+  stage_backend:
+    internal: true
+  stage_ingress:
+    driver: bridge
+volumes:
+  stage_pgdata:
+  stage_media:
