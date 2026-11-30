@@ -45,6 +45,8 @@ headroom and 4 GiB free disk. A 30-second guard pauses **stage only** below 250 
 available host RAM or 2 GiB free disk. No automatic restart loops or rollback.
 This is a shared VPS, not physical isolation: it is for light functional work,
 not production-scale stress tests. Move to a separate VPS as resources grow.
+Database readiness executes SELECT 1 over TCP against the actual staging database;
+the temporary Unix-only server during initdb is never accepted as deployment-ready.
 
 ## Private access
 

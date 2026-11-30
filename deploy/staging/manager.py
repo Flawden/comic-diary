@@ -18,7 +18,8 @@ def available_mb():
 
 def command(args, **kwargs):
     kwargs.setdefault('timeout',300)
-    result=subprocess.run(args,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**kwargs)
+    kwargs.setdefault('stdout',subprocess.PIPE);kwargs.setdefault('stderr',subprocess.PIPE)
+    result=subprocess.run(args,check=True,**kwargs)
     return result.stdout
 
 def compose(args, image, **kwargs):
@@ -66,25 +67,38 @@ def deploy(sha,digest):
     token=sys.stdin.buffer.read(8193).strip()
     if not token or len(token)>8192 or not re.fullmatch(rb'[A-Za-z0-9_.-]+',token): raise ValueError('Invalid registry credential')
     with tempfile.TemporaryDirectory(prefix='comic-stage-registry-',dir='/run') as cfg:
+        print('STAGE_PHASE=REGISTRY_PULL',file=sys.stderr)
         env={**os.environ,'DOCKER_CONFIG':cfg}
         command(['docker','login','ghcr.io','--username','flawden','--password-stdin'],input=token,env=env)
         command(['docker','pull',image],env=env)
     # Verify provenance inside the published image before starting anything.
+    print('STAGE_PHASE=IMAGE_PROVENANCE',file=sys.stderr)
     actual=command(['docker','run','--rm','--network','none','--memory','64m',image,'node','-e','process.stdout.write(process.env.COMIC_DIARY_BUILD_SHA)']).decode()
     if actual!=sha: raise RuntimeError('Image SHA mismatch')
     # Stage downtime is intentional: do not overlap old app and migrator memory.
     compose(['stop','proxy','app'],image)
+    print('STAGE_PHASE=DATABASE_SQL_READINESS',file=sys.stderr)
     compose(['up','-d','--wait','db'],image)
     if available_mb()<650: raise RuntimeError('Host headroom changed; stage app remains stopped')
     backup=ROOT/'backups'/('stage-'+time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())+'-'+sha+'.dump')
-    data=compose(['exec','-T','db','pg_dump','-U','comic_stage','-d','comic_diary_stage','-Fc'],image)
-    with backup.open('xb') as stream: os.chmod(backup,0o600);stream.write(data)
+    print('STAGE_PHASE=BACKUP',file=sys.stderr)
+    with backup.open('xb') as stream:
+        os.chmod(backup,0o600)
+        compose(['exec','-T','db','pg_dump','-U','comic_stage','-d','comic_diary_stage','-Fc'],image,stdout=stream)
+    with backup.open('rb') as stream: compose(['exec','-T','db','pg_restore','--list'],image,stdin=stream)
+    checksum=hashlib.sha256()
+    with backup.open('rb') as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b''): checksum.update(chunk)
+    print('STAGE_PHASE=MIGRATIONS',file=sys.stderr)
     compose(['run','--rm','--no-deps','media-init'],image)
     compose(['run','--rm','--no-deps','app','node','scripts/migrate-production.mjs'],image)
+    print('STAGE_PHASE=APPLICATION_START',file=sys.stderr)
     compose(['up','-d','--wait','app','proxy'],image)
+    print('STAGE_PHASE=SYNTHETIC_SEED',file=sys.stderr)
     compose(['exec','-T','app','node','-e',(ROOT/'seed.cjs').read_text()],image,input=(ROOT/'credentials.json').read_bytes())
-    state={'sha':sha,'digest':digest,'backup':str(backup),'backupSha256':hashlib.sha256(data).hexdigest()}
+    state={'sha':sha,'digest':digest,'backup':str(backup),'backupSha256':checksum.hexdigest()}
     temporary=ROOT/'release.next.json';temporary.write_text(json.dumps(state));os.chmod(temporary,0o600);temporary.replace(ROOT/'release.json')
+    print('STAGE_PHASE=PRIVATE_TLS_AND_AUTHENTICATED_ACCEPTANCE',file=sys.stderr)
     result=probe(sha)
     # Only our managed staging dump names, never production backups or volumes.
     backups=sorted((ROOT/'backups').glob('stage-*.dump'),key=lambda p:p.stat().st_mtime,reverse=True)
@@ -104,9 +118,9 @@ def main():
             if args.action=='watch': return
             raise
         if args.action=='watch':
-            if not (ROOT/'release.json').exists(): return
             if available_mb()<250 or shutil.disk_usage(ROOT).free<2*1024**3:
-                state=json.loads((ROOT/'release.json').read_text());compose(['stop','proxy','app','db'],identity(state['sha'],state['digest']));print('STAGE_PAUSED_HOST_PRESSURE; PRODUCTION_UNTOUCHED')
+                state=json.loads((ROOT/'release.json').read_text()) if (ROOT/'release.json').exists() else {'sha':'0'*40,'digest':'sha256:'+'0'*64}
+                compose(['stop','proxy','app','db'],identity(state['sha'],state['digest']));print('STAGE_PAUSED_HOST_PRESSURE; PRODUCTION_UNTOUCHED')
             return
         print(json.dumps(deploy(args.sha,args.digest) if args.action=='deploy' else probe(args.sha)))
 

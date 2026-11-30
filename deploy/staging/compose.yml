@@ -15,7 +15,7 @@ services:
     volumes: [stage_pgdata:/var/lib/postgresql/data]
     networks: [stage_backend]
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -U comic_stage -d comic_diary_stage"]
+      test: [CMD-SHELL, "PGPASSWORD=\"$${POSTGRES_PASSWORD}\" psql -h 127.0.0.1 -U comic_stage -d comic_diary_stage -v ON_ERROR_STOP=1 -Atqc 'SELECT 1'"]
       interval: 5s
       timeout: 3s
       retries: 20
