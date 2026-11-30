@@ -10,6 +10,10 @@ SSH probe of that exact running stage. If master advanced independently, integra
 master into staging and repeat acceptance. GitHub branch protection must require
 Verify, Windows backup client, PostgreSQL release checks and Staging release gate
 on master; staging requires the first three. Do not weaken these checks.
+Both deployment and promotion also verify hashes of the installed host Compose,
+proxy, seed and gate/installer sources. Host infrastructure edits require reviewed
+operator installation before acceptance; publishing only a new app cannot claim
+that those infrastructure changes were tested.
 
 Stage publication uses the `staging` convenience tag; production alone updates
 `master`. Deployment uses the digest and verifies the baked SHA. The master merge

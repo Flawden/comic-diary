@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Require current successful staging deployment AND identical merge tree."""
 import json,os,subprocess,sys
+from verify_receipt import validate_receipt
 
 def validate_event(event,repository):
     pr=event['pull_request']
@@ -25,7 +26,7 @@ def main():
     if not passed: raise ValueError('No current successful staging deployment for exact head SHA')
     # Fresh stage probe prevents stale green metadata after a manual stage change.
     result=json.loads(subprocess.check_output(['ssh','-T','-i',os.environ['STAGE_KEY_PATH'],'-p',os.environ['STAGING_DEPLOY_PORT'],'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=15',os.environ['STAGING_DEPLOY_USER']+'@'+os.environ['STAGING_DEPLOY_HOST'],'probe '+sha],text=True))
-    if result.get('status')!='PASS' or result.get('sha')!=sha or result.get('mailDisabled') is not True: raise ValueError('Fresh stage probe failed')
+    validate_receipt(result,sha)
     print('STAGING_RELEASE_GATE=PASS; EXACT_SHA_AND_TREE; FRESH_STAGE_PROBE; '+sha)
 
 if __name__=='__main__':

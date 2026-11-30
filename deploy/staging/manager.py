@@ -57,7 +57,8 @@ def probe(expected=None):
                 if response.status!=200 or response.url!=origin+path or b'STAGE' not in response.read(): raise RuntimeError('Authenticated stage page failed')
     finally:
         with opener.open(urllib.request.Request(origin+'/api/auth/logout',data=b'',headers={'Origin':origin}),timeout=15): pass
-    return {**result,'digest':state['digest'],'status':'PASS','privateIngress':True,'secureLoginAndAuthenticatedPages':True}
+    files={name:hashlib.sha256((ROOT/'bin'/name if name in ('manager.py','ssh_entry.py') else ROOT/name).read_bytes()).hexdigest() for name in ('compose.yml','nginx.conf','seed.cjs','manager.py','ssh_entry.py','install.py')}
+    return {**result,'digest':state['digest'],'status':'PASS','privateIngress':True,'secureLoginAndAuthenticatedPages':True,'hostConfigHashes':files}
 
 def deploy(sha,digest):
     image=identity(sha,digest)

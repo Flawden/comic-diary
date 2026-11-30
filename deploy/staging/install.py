@@ -16,7 +16,7 @@ def main():
     if ROOT.is_symlink() or (ROOT.exists() and (ROOT/'MANAGED_STAGE').read_text()!='comic-diary-stage-v1\n'): raise SystemExit('Unmanaged stage path')
     ROOT.mkdir(mode=0o755,exist_ok=True);(ROOT/'bin').mkdir(mode=0o755,exist_ok=True);(ROOT/'backups').mkdir(mode=0o700,exist_ok=True)
     source=pathlib.Path(__file__).resolve().parent
-    for name in ['compose.yml','nginx.conf','seed.cjs']:
+    for name in ['compose.yml','nginx.conf','seed.cjs','install.py']:
         shutil.copyfile(source/name,ROOT/name);os.chmod(ROOT/name,0o644)
     for name in ['manager.py','ssh_entry.py']:
         shutil.copyfile(source/name,ROOT/'bin'/name);os.chmod(ROOT/'bin'/name,0o755)

@@ -1,9 +1,11 @@
-import importlib.util,pathlib,unittest
+import importlib.util,pathlib,unittest,sys,tempfile,hashlib
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).parent
+sys.path.insert(0,str(ROOT))
 def module(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/(name+'.py'));value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value);return value
 manager=module('manager');promotion=module('promotion')
+receipt=module('verify_receipt')
 class StageBoundary(unittest.TestCase):
     def test_image_identity_is_fixed_repository_and_strict(self):
         self.assertEqual(manager.identity('a'*40,'sha256:'+'b'*64),'ghcr.io/flawden/comic-diary@sha256:'+'b'*64)
@@ -29,4 +31,12 @@ class StageBoundary(unittest.TestCase):
         for value in ['id','bash','deploy master latest','probe '+('a'*40)+';id','watch','deploy '+('a'*40)+' sha256:'+('b'*64)+' extra']:
             result=subprocess.run([sys.executable,str(ROOT/'ssh_entry.py')],env={**os.environ,'SSH_ORIGINAL_COMMAND':value},capture_output=True)
             self.assertEqual(result.returncode,1);self.assertIn(b'STAGING_COMMAND_REFUSED',result.stderr)
+    def test_receipt_requires_actual_installed_host_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=pathlib.Path(directory)
+            for name in receipt.FILES:(source/name).write_text('reviewed source')
+            value={'status':'PASS','sha':'a'*40,'digest':'sha256:'+'b'*64,'mailDisabled':True,'historicalHashesMatch':True,'privateIngress':True,'secureLoginAndAuthenticatedPages':True,'hostConfigHashes':{name:hashlib.sha256((source/name).read_bytes()).hexdigest() for name in receipt.FILES}}
+            receipt.validate_receipt(value,'a'*40,source=source)
+            (source/'compose.yml').write_text('different host configuration')
+            with self.assertRaises(ValueError):receipt.validate_receipt(value,'a'*40,source=source)
 if __name__=='__main__':unittest.main()

@@ -954,6 +954,8 @@ jobs:
       RELEASE_DIGEST: ${{ needs.publish.outputs.digest }}
       STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
     steps:
+      - name: Checkout exact staging contract
+        uses: actions/checkout@v5
       - name: Install restricted stage-only identity
         env:
           STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
@@ -976,7 +978,11 @@ jobs:
             -i "$HOME/.ssh/comic-stage" -p "$STAGING_DEPLOY_PORT" \
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
-            "$STAGING_DEPLOY_USER@$STAGING_DEPLOY_HOST" "deploy $GITHUB_SHA $RELEASE_DIGEST"
+            "$STAGING_DEPLOY_USER@$STAGING_DEPLOY_HOST" "deploy $GITHUB_SHA $RELEASE_DIGEST" \
+            > "$RUNNER_TEMP/stage-receipt.json"
+          python3 deploy/staging/verify_receipt.py --file "$RUNNER_TEMP/stage-receipt.json" \
+            --sha "$GITHUB_SHA" --digest "$RELEASE_DIGEST"
+          cat "$RUNNER_TEMP/stage-receipt.json"
       - name: Remove stage identity
         if: always()
         run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
