@@ -41,6 +41,7 @@ jobs:
         run: |
           node --test deploy/staging/contract.test.mjs
           python3 -m unittest discover -s deploy/staging -p 'test*.py' -v
+          python3 deploy/staging/integration.py
 
       - name: Cloudflare origin trust, separate visitor IPs and HTTPS headers
         run: |
