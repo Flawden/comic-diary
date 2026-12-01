@@ -5,7 +5,7 @@ FILES=('compose.yml','nginx.conf','seed.cjs','manager.py','ssh_entry.py','instal
 def validate_receipt(value,sha,digest=None,source=None):
     source=source or pathlib.Path(__file__).parent
     if value.get('status')!='PASS' or value.get('sha')!=sha or (digest and value.get('digest')!=digest): raise ValueError('Stage receipt identity mismatch')
-    for flag in ('mailDisabled','historicalHashesMatch','privateIngress','secureLoginAndAuthenticatedPages'):
+    for flag in ('mailDisabled','historicalHashesMatch','privateIngress','secureLoginAndAuthenticatedPages','basicAuthIngress'):
         if value.get(flag) is not True: raise ValueError('Incomplete staging acceptance')
     expected={name:hashlib.sha256((source/name).read_bytes()).hexdigest() for name in FILES}
     if value.get('hostConfigHashes')!=expected: raise ValueError('Installed stage host files differ from tested sources; operator installation required')

@@ -7,7 +7,7 @@ def write(path,value,mode=0o600):
     path.write_text(value);os.chmod(path,mode)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--public-key',required=True);p.add_argument('--ssh-user',default='flawden');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--public-key',required=True);p.add_argument('--ssh-user',default='flawden');p.add_argument('--public-origin',choices=['https://127.0.0.1:18084','https://stage.dracoteka.com']);args=p.parse_args()
     if os.geteuid()!=0: raise SystemExit('Root required')
     key=pathlib.Path(args.public_key).read_text().strip()
     if not re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/=]+(?: [A-Za-z0-9_.-]+)?',key): raise SystemExit('Unsupported public key')
@@ -21,7 +21,20 @@ def main():
     for name in ['manager.py','ssh_entry.py']:
         shutil.copyfile(source/name,ROOT/'bin'/name);os.chmod(ROOT/'bin'/name,0o755)
     if not (ROOT/'stage.env').exists(): write(ROOT/'stage.env','STAGE_DB_PASSWORD='+secrets.token_hex(32)+'\n')
+    if args.public_origin:
+        env=(ROOT/'stage.env').read_text().splitlines()
+        write(ROOT/'stage.env','\n'.join(line for line in env if not line.startswith('STAGE_PUBLIC_ORIGIN='))+'\nSTAGE_PUBLIC_ORIGIN='+args.public_origin+'\n')
     if not (ROOT/'credentials.json').exists(): write(ROOT/'credentials.json',json.dumps({'adminEmail':'admin@stage.invalid','adminPassword':secrets.token_urlsafe(32),'readerEmail':'reader@stage.invalid','readerPassword':secrets.token_urlsafe(32)}))
+    access=ROOT/'access';access.mkdir(mode=0o755,exist_ok=True)
+    # Never rotate an existing front-door password during a routine deployment.
+    password_file=ROOT/'access-credentials.json'
+    if not password_file.exists():
+        write(password_file,json.dumps({'username':'stage','password':secrets.token_urlsafe(32)}))
+    if not (access/'htpasswd').exists():
+        password=json.loads(password_file.read_text())
+        hashed=subprocess.run(['openssl','passwd','-6','-stdin'],input=password['password']+'\n',text=True,check=True,capture_output=True).stdout.strip()
+        # nginx workers must read this hash; the plaintext stays root-only.
+        write(access/'htpasswd',password['username']+':'+hashed+'\n',0o644)
     tls=ROOT/'tls';tls.mkdir(mode=0o700,exist_ok=True)
     if not (tls/'cert.pem').exists():
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','365','-subj','/CN=Comic Diary private stage','-addext','subjectAltName=IP:127.0.0.1,DNS:localhost','-keyout',str(tls/'key.pem'),'-out',str(tls/'cert.pem')],check=True,capture_output=True)

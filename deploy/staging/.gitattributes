@@ -1,0 +1,2 @@
+# Host receipts compare exact Git bytes. Windows exports must preserve LF too.
+* text eol=lf

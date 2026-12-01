@@ -48,7 +48,39 @@ not production-scale stress tests. Move to a separate VPS as resources grow.
 Database readiness executes SELECT 1 over TCP against the actual staging database;
 the temporary Unix-only server during initdb is never accepted as deployment-ready.
 
-## Private access
+## Browser access through the stage hostname
+
+`stage.dracoteka.com` uses a separate **HTTP Basic Auth** front door. It is not
+application registration or a production account. No Cloudflare Access/email
+allowlist is required. Only the stage proxy adds a second loopback binding,
+`127.0.0.1:18085` (HTTP for the local encrypted Tunnel connector). The existing
+host nginx and production hostname are not modified. Never expose this HTTP port
+publicly or send its password over an unencrypted public URL.
+
+After reviewing/testing this change, install the host files with
+`--public-origin https://stage.dracoteka.com`. This updates **only stage.env**;
+the next normal stage deployment applies the origin. Do not rewrite incoming
+Origin headers or weaken the application's same-origin checks. The installer
+creates an independent random front-door password once, with a SHA-512 crypt hash
+for nginx. Plaintext is root-only `access-credentials.json`, separate from app
+credentials; reinstalling preserves both. Never commit or print either password.
+
+Only after successful stage deployment/acceptance, add a published application
+route in the existing Cloudflare Tunnel: hostname **stage.dracoteka.com**, service
+**http://127.0.0.1:18085**. No path, no production route edits, no A record pointing
+to the origin IP. The route normally creates its own DNS record. Keep end-user
+HTTPS redirection and avoid cache rules overriding `private, no-store`.
+Check public HTTPS before sharing credentials: anonymous/wrong password must get
+401 for pages, API and assets; correct password must allow a real app login.
+
+The private TLS port stays separate for SSH/CI. In public-origin mode the probe
+connects to pinned loopback TLS with canonical Host/Origin and authenticates a
+synthetic app user, then checks the Basic Auth bridge independently. Browsing the
+old loopback URL is not the supported login flow after changing the canonical
+origin. The deployment receipt requires both checks. AUTH/recovery/mail flags,
+resource limits, databases and all production ingress remain unchanged.
+
+## Operator-only private access (before public-origin activation)
 
 ```powershell
 ssh -N -L 127.0.0.1:18084:127.0.0.1:18084 lab
@@ -66,6 +98,19 @@ on stage, not personal passwords. Private certificate expires after one year.
 ## Installation / operator boundary
 
 Copy reviewed files here to a new operator directory on lab. Install with:
+
+When preparing a host bundle from Windows, preserve exact Git bytes:
+
+```bash
+git -c core.autocrlf=false archive --format=tar -o stage-host.tar COMMIT deploy/staging
+```
+
+The directory's `.gitattributes` also pins LF, and CI tests the Windows-autocrlf
+archive case. Do not normalize receipts or waive mismatches. Verify the installed
+files against that exact commit before release. If an operator-only packaging
+mistake is found, preserve the failed run and diagnose it; do not blindly rerun
+deployment or rollback. Installing corrected reviewed host files does not restart
+the app. A new reviewed release must pass the normal chain before promotion.
 
 ```bash
 sudo python3 install.py --public-key stage-deploy.pub

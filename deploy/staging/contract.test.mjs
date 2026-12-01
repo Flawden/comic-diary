@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+test('Windows operator archives preserve reviewed LF bytes for host receipts',()=>{
+ const archive=execFileSync('git',['-c','core.autocrlf=true','archive','--format=tar','HEAD','deploy/staging/seed.cjs']);
+ const source=execFileSync('git',['show','HEAD:deploy/staging/seed.cjs']);
+ assert.ok(source.includes(Buffer.from('\n')));
+ assert.ok(archive.includes(source),'Git archive must export the same bytes as the reviewed blob, even with Windows autocrlf');
+});
 test('stage has private ingress, separate bounded data/services and no provider credentials',()=>{
  const config=JSON.parse(execFileSync('docker',['compose','-f','deploy/staging/compose.yml','config','--format','json'],{encoding:'utf8',env:{...process.env,STAGE_IMAGE:'ghcr.io/flawden/comic-diary@sha256:'+'a'.repeat(64),STAGE_DB_PASSWORD:'synthetic-contract-only'}}));
  assert.equal(config.name,'comic-diary-stage');
@@ -15,6 +21,8 @@ test('stage has private ingress, separate bounded data/services and no provider 
  for(const service of Object.values(config.services)) {assert.ok(service.mem_limit<=320*1024*1024);assert.ok(Number(service.cpus)<=.25);assert.ok(!service.privileged);assert.ok(!service.volumes?.some(v=>v.source.includes('comic_diary_pgdata')||v.target.includes('docker.sock')));}
  assert.equal(config.services.app.ports,undefined);assert.equal(config.services.db.ports,undefined);
  assert.equal(config.services.proxy.ports[0].host_ip,'127.0.0.1');assert.equal(config.services.proxy.ports[0].published,'18084');
+ assert.equal(config.services.proxy.ports.length,2);
+ assert.equal(config.services.proxy.ports[1].host_ip,'127.0.0.1');assert.equal(config.services.proxy.ports[1].published,'18085');
  const env=config.services.app.environment;
  const flags=Object.keys(env).filter(k=>/^(AUTH_|PASSWORD_RESET_|REGISTRATION_)/.test(k));assert.equal(flags.length,18);for(const flag of flags)assert.equal(env[flag],'false');
  assert.equal(env.RESEND_API_KEY,undefined);assert.equal(env.AUTH_ACTIVATION_OUTBOX_KEY_BASE64,undefined);

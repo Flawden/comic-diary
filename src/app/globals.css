@@ -1283,7 +1283,7 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
   background: var(--surface);
   transition: background-color .16s ease, border-color .16s ease;
 }
-.wd-work .wd-row:hover {
+.wd-work .wd-row:not(.wd08-row):hover {
   border-color: var(--text-muted);
   background: var(--surface-raised);
 }
@@ -4583,7 +4583,19 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
   background: var(--ux08-card);
   transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
 }
-.wd-work .chapter-panel--ux08 .wd08-row:hover {border-color:var(--ux08-accent);background:var(--surface-raised)}
+.wd-work .chapter-panel--ux08 .wd08-row--linked:hover,
+.wd-work .chapter-panel--ux08 .wd08-row:has(.wd08-card-link:focus-visible) {border-color:var(--ux08-accent);background:var(--surface-raised)}
+/* A native sibling link covers the card. Only independent controls sit above it. */
+.wd-work .chapter-panel--ux08 .wd08-card-link {
+  position:absolute;inset:0;z-index:2;border-radius:inherit;cursor:pointer;
+}
+.wd-work .chapter-panel--ux08 .wd08-card-link:focus-visible {
+  outline:3px solid var(--ux08-accent);outline-offset:3px;
+}
+.wd-work .chapter-panel--ux08 .wd-chapters .wd08-row--linked .wd08-main,
+.wd-work .chapter-panel--ux08 .wd-chapters .wd08-row--linked .wd08-actions {z-index:auto}
+.wd-work .chapter-panel--ux08 .wd08-row--linked .wd08-actions button,
+.wd-work .chapter-panel--ux08 .wd08-row--linked .chapter-revision {position:relative;z-index:3}
 .wd-work .chapter-panel--ux08 .wd08-row--next {
   border-color: var(--ux08-accent);
   box-shadow: 0 0 0 1px var(--ux08-accent), 0 5px 20px var(--ux08-halo);
