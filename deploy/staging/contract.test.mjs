@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+test('Windows operator archives preserve reviewed LF bytes for host receipts',()=>{
+ const archive=execFileSync('git',['-c','core.autocrlf=true','archive','--format=tar','HEAD','deploy/staging/seed.cjs']);
+ const source=execFileSync('git',['show','HEAD:deploy/staging/seed.cjs']);
+ assert.ok(source.includes(Buffer.from('\n')));
+ assert.ok(archive.includes(source),'Git archive must export the same bytes as the reviewed blob, even with Windows autocrlf');
+});
 test('stage has private ingress, separate bounded data/services and no provider credentials',()=>{
  const config=JSON.parse(execFileSync('docker',['compose','-f','deploy/staging/compose.yml','config','--format','json'],{encoding:'utf8',env:{...process.env,STAGE_IMAGE:'ghcr.io/flawden/comic-diary@sha256:'+'a'.repeat(64),STAGE_DB_PASSWORD:'synthetic-contract-only'}}));
  assert.equal(config.name,'comic-diary-stage');
