@@ -112,8 +112,12 @@ export function ChapterReadingPanel({ comicId, readerId, chapters, ratings, canM
     const myRating=personal?.rating??(publicScore?null:ratings[c.id]??null);
     return (
       <li key={c.id}
-        className={`wd-row wd08-row${isScheduled ? " wd-row--scheduled wd08-row--scheduled" : ""}${isRead ? " wd08-row--read" : ""}${isNext ? " wd08-row--next" : ""}`}
+        className={`wd-row wd08-row${direct ? " wd08-row--linked" : ""}${isScheduled ? " wd-row--scheduled wd08-row--scheduled" : ""}${isRead ? " wd08-row--read" : ""}${isNext ? " wd08-row--next" : ""}`}
         data-ux08-art={art}>
+        {direct ? (
+          <a className="wd08-card-link" href={direct.href} target="_blank" rel="noopener noreferrer"
+            aria-label={label + " — открыть главу в новой вкладке"} />
+        ) : null}
         <span className="wd08-timeline-marker" aria-hidden="true">{isRead ? "✓" : ""}</span>
         {c.coverUrl ? (
           <CoverImage src={c.coverUrl} alt="" decorative className="wd08-cover-art" imageClassName="wd08-cover-art-image" />
@@ -124,12 +128,7 @@ export function ChapterReadingPanel({ comicId, readerId, chapters, ratings, canM
         <div className="wd08-main">
           <span className="wd08-code">{code}</span>
           <div className="wd-row-title">
-            {direct ? (
-              <a href={direct.href} target="_blank" rel="noopener noreferrer"
-                aria-label={label + " — открыть главу в новой вкладке"}>
-                {heading}
-              </a>
-            ) : <span className="wd08-heading">{heading}</span>}
+            <span className="wd08-heading">{heading}</span>
             {destination.kind === "general" && destination.source ? (
               <a className="wd08-source-link" href={destination.source.href}
                 target="_blank" rel="noopener noreferrer"
