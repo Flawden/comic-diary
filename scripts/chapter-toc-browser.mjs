@@ -89,7 +89,7 @@ try{
   let opened=0;c.on('page',()=>opened++);
   const openChapter=async action=>{
    const waiting=c.waitForEvent('page');await action();const popup=await waiting;
-   await popup.waitForLoadState('domcontentloaded');assert.equal(popup.url(),chapterFixture);
+   await popup.waitForURL(chapterFixture,{waitUntil:'domcontentloaded'});assert.equal(popup.url(),chapterFixture);
    await popup.close();assert.equal(p.url(),origin+'/comics/'+prefix+'-single#chapters');
   };
   await row.scrollIntoViewIfNeeded();
