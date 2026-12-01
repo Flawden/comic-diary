@@ -1,5 +1,5 @@
 """Real stage nginx: public challenge on every path; private CI stays independent."""
-import base64,json,pathlib,shutil,subprocess,tempfile,time,urllib.request,urllib.error,uuid
+import base64,http.client,json,pathlib,shutil,subprocess,tempfile,time,urllib.request,urllib.error,uuid
 ROOT=pathlib.Path(__file__).resolve().parent
 
 def command(*args,input=None):
@@ -28,7 +28,7 @@ def main():
             opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
             for attempt in range(40):
                 try:
-                    opener.open(urllib.request.Request('http://127.0.0.1:'+port,headers={'Host':'stage.dracoteka.com'}),timeout=2)
+                    opener.open(urllib.request.Request('http://127.0.0.1:'+port,headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https'}),timeout=2)
                     raise AssertionError('Anonymous ingress accepted')
                 except urllib.error.HTTPError as error:
                     assert error.code==401;break
@@ -38,17 +38,24 @@ def main():
             for path in ['/','/login','/api/health/ready','/api/auth/login','/_next/static/a.js','/media/avatar/a']:
                 for method in ['GET','POST']:
                     for auth in [None,'Basic aW52YWxpZDppbnZhbGlk']:
-                        headers={'Host':'stage.dracoteka.com',**({'Authorization':auth} if auth else {})}
+                        headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https',**({'Authorization':auth} if auth else {})}
                         try:opener.open(urllib.request.Request('http://127.0.0.1:'+port+path,method=method,headers=headers),timeout=5);raise AssertionError('Auth bypass')
                         except urllib.error.HTTPError as error:
                             assert error.code==401
                             assert error.headers['WWW-Authenticate']=='Basic realm="Comic Diary Stage"'
                             assert error.headers['Cache-Control']=='private, no-store'
             auth='Basic '+base64.b64encode(b'stage:synthetic-stage-password').decode()
-            with opener.open(urllib.request.Request('http://127.0.0.1:'+port+'/api/auth/login',data=b'{}',headers={'Host':'stage.dracoteka.com','Origin':'https://stage.dracoteka.com','Authorization':auth}),timeout=10) as response:
+            with opener.open(urllib.request.Request('http://127.0.0.1:'+port+'/api/auth/login',data=b'{}',headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https','Origin':'https://stage.dracoteka.com','Authorization':auth}),timeout=10) as response:
                 assert json.load(response)=={'host':'stage.dracoteka.com','origin':'https://stage.dracoteka.com','method':'POST'}
             try:opener.open(urllib.request.Request('http://127.0.0.1:'+port,headers={'Host':'dracoteka.com','Authorization':auth}),timeout=5);raise AssertionError('Production hostname accepted')
             except urllib.error.HTTPError as error:assert error.code==421
+            for protocol in [None,'http']:
+                connection=http.client.HTTPConnection('127.0.0.1',int(port),timeout=5)
+                connection.request('GET','/login?test=1',headers={'Host':'stage.dracoteka.com',**({'X-Forwarded-Proto':protocol} if protocol else {})})
+                response=connection.getresponse()
+                assert response.status==308 and response.getheader('Location')=='https://stage.dracoteka.com/login?test=1'
+                assert response.getheader('WWW-Authenticate') is None
+                response.read();connection.close()
             print('STAGE_AUTH_HTTP=PASS; 24_DENIALS; CORRECT_PASSWORD_ACCEPTED; AUTH_HEADER_STRIPPED; ORIGIN_PRESERVED; PRODUCTION_HOST_REJECTED')
         except Exception:
             print(subprocess.run(['docker','logs',proxy],capture_output=True,text=True,timeout=10).stderr[-2000:])

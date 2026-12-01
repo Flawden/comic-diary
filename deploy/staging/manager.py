@@ -77,11 +77,11 @@ def verify_front_door():
     auth='Basic '+base64.b64encode((credentials['username']+':'+credentials['password']).encode()).decode()
     for path in ['/','/login','/api/health/ready','/api/auth/login','/media/avatar/example','/_next/static/example.js']:
         for value in [None,'Basic aW52YWxpZDppbnZhbGlk']:
-            request=urllib.request.Request('http://127.0.0.1:18085'+path,headers={'Host':'stage.dracoteka.com',**({'Authorization':value} if value else {})})
+            request=urllib.request.Request('http://127.0.0.1:18085'+path,headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https',**({'Authorization':value} if value else {})})
             try: opener.open(request,timeout=15);raise RuntimeError('Stage front door bypass')
             except urllib.error.HTTPError as error:
                 if error.code!=401 or error.headers.get('WWW-Authenticate')!='Basic realm="Comic Diary Stage"':raise RuntimeError('Stage front door challenge missing')
-    request=urllib.request.Request('http://127.0.0.1:18085/login',headers={'Host':'stage.dracoteka.com','Authorization':auth})
+    request=urllib.request.Request('http://127.0.0.1:18085/login',headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https','Authorization':auth})
     with opener.open(request,timeout=15) as response:
         if response.status!=200 or b'STAGE' not in response.read():raise RuntimeError('Stage front door login failed')
 
