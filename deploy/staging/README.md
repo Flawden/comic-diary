@@ -99,6 +99,19 @@ on stage, not personal passwords. Private certificate expires after one year.
 
 Copy reviewed files here to a new operator directory on lab. Install with:
 
+When preparing a host bundle from Windows, preserve exact Git bytes:
+
+```bash
+git -c core.autocrlf=false archive --format=tar -o stage-host.tar COMMIT deploy/staging
+```
+
+The directory's `.gitattributes` also pins LF, and CI tests the Windows-autocrlf
+archive case. Do not normalize receipts or waive mismatches. Verify the installed
+files against that exact commit before release. If an operator-only packaging
+mistake is found, preserve the failed run and diagnose it; do not blindly rerun
+deployment or rollback. Installing corrected reviewed host files does not restart
+the app. A new reviewed release must pass the normal chain before promotion.
+
 ```bash
 sudo python3 install.py --public-key stage-deploy.pub
 ```
