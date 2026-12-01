@@ -29,13 +29,14 @@ def compose(args, image, **kwargs):
 def probe(expected=None):
     source=r"""const assert=require('node:assert/strict');(async()=>{
       assert.equal(process.env.COMIC_DIARY_DEPLOYMENT_ENV,'staging');
+      assert.ok(['https://127.0.0.1:18084','https://stage.dracoteka.com'].includes(process.env.COMIC_DIARY_PUBLIC_ORIGIN));
       assert.match(process.env.DATABASE_URL,/^postgresql:\/\/comic_stage:[^@]+@db:5432\/comic_diary_stage$/);
       for(const [k,v] of Object.entries(process.env))if((k.endsWith('_ENABLED')||k.endsWith('_MAIL_READY')||k.endsWith('_SENDER_VERIFIED')||k.endsWith('_CONFIG_READY'))&&(k.startsWith('AUTH_')||k.startsWith('PASSWORD_RESET_')||k.startsWith('REGISTRATION_')))assert.equal(v,'false');
       assert.ok(!process.env.RESEND_API_KEY);assert.ok(!process.env.AUTH_ACTIVATION_OUTBOX_KEY_BASE64);assert.ok(!process.env.PASSWORD_RESET_OUTBOX_KEY_BASE64);
       const {Client}=require('pg'),fs=require('node:fs'),crypto=require('node:crypto');const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();let migrations;
       try{await db.query('BEGIN READ ONLY');const rows=(await db.query('SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id')).rows;const journal=JSON.parse(fs.readFileSync('drizzle/meta/_journal.json')).entries;assert.equal(rows.length,journal.length);rows.forEach((r,i)=>assert.equal(r.hash,crypto.createHash('sha256').update(fs.readFileSync('drizzle/'+journal[i].tag+'.sql')).digest('hex')));migrations=rows.length;for(const table of ['activation_mail_dispatch_control','password_reset_mail_dispatch_control'])assert.equal((await db.query('SELECT enabled FROM '+table+' WHERE id=1')).rows[0].enabled,false);await db.query('ROLLBACK');}finally{await db.end();}
       const ready=await(await fetch('http://127.0.0.1:3000/api/health/ready')).json();assert.equal(ready.status,'ready');assert.equal(ready.commit,process.env.COMIC_DIARY_BUILD_SHA);
-      const html=await(await fetch('http://127.0.0.1:3000/login')).text();assert.ok(html.includes('STAGE'));console.log(JSON.stringify({sha:ready.commit,migrations,historicalHashesMatch:true,mailDisabled:true,syntheticDatabase:true}));
+      const html=await(await fetch('http://127.0.0.1:3000/login')).text();assert.ok(html.includes('STAGE'));console.log(JSON.stringify({sha:ready.commit,migrations,historicalHashesMatch:true,mailDisabled:true,syntheticDatabase:true,publicOrigin:process.env.COMIC_DIARY_PUBLIC_ORIGIN}));
     })().catch(()=>process.exit(1));"""
     state=json.loads((ROOT/'release.json').read_text())
     result=json.loads(compose(['exec','-T','app','node','-e',source],identity(state['sha'],state['digest'])))
@@ -46,20 +47,43 @@ def probe(expected=None):
     cookies=http.cookiejar.CookieJar()
     opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),urllib.request.HTTPCookieProcessor(cookies))
     origin='https://127.0.0.1:18084'
-    with opener.open(origin+'/login',timeout=15) as response:
+    public_origin=result['publicOrigin']
+    from urllib.parse import urlsplit
+    host=urlsplit(public_origin).netloc
+    def private_request(path,data=None,headers=None):
+        return urllib.request.Request(origin+path,data=data,headers={'Host':host,**(headers or {})})
+    with opener.open(private_request('/login'),timeout=15) as response:
         if response.status!=200 or response.headers.get('X-Robots-Tag')!='noindex, nofollow, noarchive': raise RuntimeError('Private stage ingress failed')
     credentials=json.loads((ROOT/'credentials.json').read_text())
-    request=urllib.request.Request(origin+'/api/auth/login',data=json.dumps({'email':'reader@stage.invalid','password':credentials['readerPassword']}).encode(),headers={'Content-Type':'application/json','Origin':origin})
+    request=private_request('/api/auth/login',data=json.dumps({'email':'reader@stage.invalid','password':credentials['readerPassword']}).encode(),headers={'Content-Type':'application/json','Origin':public_origin})
     with opener.open(request,timeout=20) as response:
         if response.status!=200 or not any(c.name=='comic_diary_session' and c.secure for c in cookies): raise RuntimeError('Stage secure login failed')
     try:
         for path in ['/account','/comics/stage-demo','/library']:
-            with opener.open(origin+path,timeout=20) as response:
+            with opener.open(private_request(path),timeout=20) as response:
                 if response.status!=200 or response.url!=origin+path or b'STAGE' not in response.read(): raise RuntimeError('Authenticated stage page failed')
     finally:
-        with opener.open(urllib.request.Request(origin+'/api/auth/logout',data=b'',headers={'Origin':origin}),timeout=15): pass
+        with opener.open(private_request('/api/auth/logout',data=b'',headers={'Origin':public_origin}),timeout=15): pass
+    # Exercise the separate tunnel ingress without ever sending its password to
+    # production or printing it. All paths must challenge, including health/assets.
+    verify_front_door()
     files={name:hashlib.sha256((ROOT/'bin'/name if name in ('manager.py','ssh_entry.py') else ROOT/name).read_bytes()).hexdigest() for name in ('compose.yml','nginx.conf','seed.cjs','manager.py','ssh_entry.py','install.py')}
-    return {**result,'digest':state['digest'],'status':'PASS','privateIngress':True,'secureLoginAndAuthenticatedPages':True,'hostConfigHashes':files}
+    return {**result,'digest':state['digest'],'status':'PASS','privateIngress':True,'secureLoginAndAuthenticatedPages':True,'basicAuthIngress':True,'hostConfigHashes':files}
+
+def verify_front_door():
+    import base64,urllib.request,urllib.error
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    credentials=json.loads((ROOT/'access-credentials.json').read_text())
+    auth='Basic '+base64.b64encode((credentials['username']+':'+credentials['password']).encode()).decode()
+    for path in ['/','/login','/api/health/ready','/api/auth/login','/media/avatar/example','/_next/static/example.js']:
+        for value in [None,'Basic aW52YWxpZDppbnZhbGlk']:
+            request=urllib.request.Request('http://127.0.0.1:18085'+path,headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https',**({'Authorization':value} if value else {})})
+            try: opener.open(request,timeout=15);raise RuntimeError('Stage front door bypass')
+            except urllib.error.HTTPError as error:
+                if error.code!=401 or error.headers.get('WWW-Authenticate')!='Basic realm="Comic Diary Stage"':raise RuntimeError('Stage front door challenge missing')
+    request=urllib.request.Request('http://127.0.0.1:18085/login',headers={'Host':'stage.dracoteka.com','X-Forwarded-Proto':'https','Authorization':auth})
+    with opener.open(request,timeout=15) as response:
+        if response.status!=200 or b'STAGE' not in response.read():raise RuntimeError('Stage front door login failed')
 
 def deploy(sha,digest):
     image=identity(sha,digest)

@@ -35,7 +35,7 @@ class StageBoundary(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source=pathlib.Path(directory)
             for name in receipt.FILES:(source/name).write_text('reviewed source')
-            value={'status':'PASS','sha':'a'*40,'digest':'sha256:'+'b'*64,'mailDisabled':True,'historicalHashesMatch':True,'privateIngress':True,'secureLoginAndAuthenticatedPages':True,'hostConfigHashes':{name:hashlib.sha256((source/name).read_bytes()).hexdigest() for name in receipt.FILES}}
+            value={'status':'PASS','sha':'a'*40,'digest':'sha256:'+'b'*64,'mailDisabled':True,'historicalHashesMatch':True,'privateIngress':True,'secureLoginAndAuthenticatedPages':True,'basicAuthIngress':True,'hostConfigHashes':{name:hashlib.sha256((source/name).read_bytes()).hexdigest() for name in receipt.FILES}}
             receipt.validate_receipt(value,'a'*40,source=source)
             (source/'compose.yml').write_text('different host configuration')
             with self.assertRaises(ValueError):receipt.validate_receipt(value,'a'*40,source=source)
