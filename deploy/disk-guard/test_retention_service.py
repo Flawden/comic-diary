@@ -90,3 +90,14 @@ class ServiceTests(unittest.TestCase):
                 guard.main()
         self.assertFalse((self.root / 'state.json').exists())
         self.assertNotIn('token-bearing', (self.root / 'last-run.json').read_text())
+
+
+class SchemaCommandTests(unittest.TestCase):
+    def test_project_identity_is_explicit_and_no_container_secret_is_printed(self):
+        import types
+        with patch.object(service.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='a' * 64)) as run:
+            self.assertEqual(service.schema('staging'), 'a' * 64)
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index('--project-name') + 1], 'comic-diary-stage')
+        self.assertNotIn('inspect', command)
+        self.assertIn('BEGIN READ ONLY', command[-1])

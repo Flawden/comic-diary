@@ -27,7 +27,9 @@ await db.query('ROLLBACK');}finally{await db.end();}})().catch(()=>process.exit(
 def schema(scope):
     environment = {k: v for k, v in os.environ.items() if not k.startswith('DOCKER_')}
     result = subprocess.run(['docker', '--host', 'unix:///var/run/docker.sock', '--config',
-        str(STATE / 'docker-client'), 'compose', '-f', COMPOSE[scope], 'exec', '-T', 'app', 'node', '-e', SCHEMA_QUERY],
+        str(STATE / 'docker-client'), 'compose', '--project-name',
+        {'production': 'comic-diary', 'staging': 'comic-diary-stage'}[scope],
+        '-f', COMPOSE[scope], 'exec', '-T', 'app', 'node', '-e', SCHEMA_QUERY],
         cwd=str(Path(COMPOSE[scope]).parent), env=environment, capture_output=True, text=True, timeout=30, check=False)
     value = result.stdout.strip()
     if result.returncode or len(value) != 64 or any(c not in 'abcdef0123456789' for c in value):
