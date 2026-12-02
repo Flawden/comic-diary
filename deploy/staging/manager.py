@@ -147,6 +147,17 @@ def main():
                 compose(['stop','proxy','app','db'],identity(state['sha'],state['digest']));print('STAGE_PAUSED_HOST_PRESSURE; PRODUCTION_UNTOUCHED')
             return
         print(json.dumps(deploy(args.sha,args.digest) if args.action=='deploy' else probe(args.sha)))
+    if args.action=='deploy':
+        # Locks are released first. This hook cannot trigger a deployment,
+        # rollback or cleanup without Disk Guard's separate approval gate.
+        guard=pathlib.Path('/usr/local/lib/comic-diary/disk-guard/guard.py')
+        if guard.is_file() and not guard.is_symlink():
+            try:
+                result=subprocess.run(['python3',str(guard),'--run','--scope','staging'],
+                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=240,check=False)
+                print('STAGE_RETENTION_CHECK='+('PASS' if result.returncode==0 else 'DEFERRED'),file=sys.stderr)
+            except Exception:
+                print('STAGE_RETENTION_CHECK=DEFERRED',file=sys.stderr)
 
 if __name__=='__main__':
     try: main()

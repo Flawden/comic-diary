@@ -166,13 +166,33 @@ def timer_active():
     return True
 
 
+def resource_status(now):
+    """Consume Disk Guard's one resource report; do not build a second monitor."""
+    path = Path('/var/lib/comic-diary-disk-guard/last-run.json')
+    try:
+        value = read_json(path, private=True)
+        age = now - timestamp(value['at'])
+        if age < dt.timedelta(0) or age > dt.timedelta(hours=1):
+            raise ValueError('Stale resource report')
+        return {'status': value['status'], 'at': value['at'], 'metrics': value['metrics'],
+                'lastRunMeasuredFreeDeltaBytes': value.get('freeSpaceDeltaBytes'),
+                'warnings': value.get('warnings', [])}
+    except Exception:
+        return {'status': 'UNKNOWN', 'reason': 'MISSING_STALE_OR_INVALID_DISK_GUARD_REPORT',
+                'offHostBackup': 'UNKNOWN'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Read-only health check; no Telegram delivery')
+    parser.add_argument('--resources', action='store_true', help='Read-only Disk Guard resource metrics')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError('Root required')
     now = dt.datetime.now(dt.timezone.utc)
+    if args.resources:
+        print(json.dumps(resource_status(now), indent=2))
+        return 0
     current = health(BACKUPS, now, timer_active())
     if args.check:
         print('KEEPER_HEALTH='+('FAIL; '+','.join(current['problems']) if current['problems'] else 'PASS'))

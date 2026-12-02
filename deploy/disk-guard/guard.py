@@ -54,66 +54,6 @@ def needs_pruning(usage):
     return usage['percent'] >= 75 or usage['free'] < MIN_FREE_PRUNE
 
 
-def collect_images(run=command):
-    """Only tagged or digest-addressed application images; never another repo.
-
-    A single image may have a SHA tag AND repository digest. Both references
-    need removal before its old layers can become reclaimable.
-    """
-    records, seen = [], set()
-    for line in run('docker', 'image', 'ls', '--digests', '--no-trunc', '--format', '{{json .}}').splitlines():
-        item = json.loads(line)
-        if item.get('Repository') != REPO:
-            continue
-        tag, digest = item.get('Tag', ''), item.get('Digest', '')
-        refs = []
-        if tag == 'master':
-            refs.append(REPO + ':master')  # Protect moving pointer; never remove it.
-        if SHA_TAG.fullmatch(tag):
-            refs.append(REPO + ':' + tag)
-        if DIGEST.fullmatch(digest):
-            refs.append(REPO + '@' + digest)
-        for ref in refs:
-            if ref in seen:
-                continue
-            seen.add(ref)
-            data = json.loads(run('docker', 'image', 'inspect', ref, '--format', '{{json .}}'))
-            records.append({'ref': ref, 'id': data['Id'], 'created': data['Created'],
-                            'pinned': tag == 'master'})
-    return records
-
-
-def running_app_id(run=command):
-    """Fail closed if the active production app container cannot be identified."""
-    app_ids = run('docker', 'compose', '-f', COMPOSE, 'ps', '-q', 'app').split()
-    if len(app_ids) != 1:
-        raise RuntimeError('Cannot uniquely identify the production app container')
-    details = json.loads(run('docker', 'inspect', app_ids[0], '--format', '{{json .}}'))
-    if not details.get('State', {}).get('Running'):
-        raise RuntimeError('Production app container is not running')
-    image_id = details.get('Image')
-    if not isinstance(image_id, str) or not image_id.startswith('sha256:'):
-        raise RuntimeError('Cannot identify running production image')
-    return image_id
-
-
-def cleanup_plan(images, active_id, rollback_count=2):
-    """Keep current plus newest rollback_count DISTINCT earlier image IDs.
-
-    Never try removing the image associated with a running app, including a
-    second commit SHA tag pointing to that image.
-    """
-    ordered = sorted(images, key=lambda item: (item['created'], item['ref']), reverse=True)
-    protected = {active_id} | {image['id'] for image in ordered if image.get('pinned')}
-    rollback = []
-    for image in ordered:
-        if image['id'] not in protected and len(rollback) < rollback_count:
-            protected.add(image['id'])
-            rollback.append(image['id'])
-    return ([image['ref'] for image in ordered if image['id'] not in protected],
-            [image['ref'] for image in ordered if image['id'] in protected])
-
-
 def read_secure(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError('Missing/linked configuration')
@@ -176,101 +116,80 @@ def telegram_send(text):
     send(config, text)
 
 
-def preview(usage, do_list=True):
-    print('DISK=%.1f%%; FREE=%.2fGiB' % (usage['percent'], usage['free']/1024**3))
-    print('LEVEL='+severity(usage))
-    print('PRUNE_THRESHOLD='+('YES' if needs_pruning(usage) else 'NO'))
-    if do_list:
-        images = collect_images()
-        active = running_app_id()
-        remove, keep = cleanup_plan(images, active)
-        print('KEEP_SHA_IMAGES='+str(len(keep)))
-        print('OLD_SHA_TAGS_ELIGIBLE='+str(len(remove)))
-        for ref in remove:
-            print('ELIGIBLE='+ref)
-
-
 def main():
+    from retention_service import audit, public_result, alert_signature
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument('--dry-run', action='store_true', help='Read-only space and scoped cleanup preview')
-    modes.add_argument('--check', action='store_true', help='Read-only space status without Docker calls')
-    modes.add_argument('--run', action='store_true', help='Monitor and (if enabled) prune on threshold')
-    modes.add_argument('--test-alert', action='store_true', help='Send test alert to existing Telegram keeper chat')
-    modes.add_argument('--enable-auto-prune', action='store_true', help='Explicitly opt in to safe auto prune')
-    modes.add_argument('--disable-auto-prune', action='store_true', help='Opt out of automatic prune')
+    for flag in ('dry-run', 'audit', 'check', 'run', 'manual-clean', 'test-alert', 'enable-auto-prune', 'disable-auto-prune'):
+        modes.add_argument('--' + flag, action='store_true')
+    parser.add_argument('--scope', choices=('all', 'production', 'staging'), default='all')
     args = parser.parse_args()
     if args.check:
-        preview(disk(), False)
-        return 0
-    if args.dry_run:
-        preview(disk())
-        return 0
-    if os.geteuid() != 0:
-        raise ValueError('Root required')
-    if args.test_alert:
-        telegram_send('☕ BR01: тест тревоги о свободном месте доставлен. Действий с Docker не выполнялось.')
-        print('ALERT=TEST_SENT')
-        return 0
-    if args.enable_auto_prune or args.disable_auto_prune:
-        config = read_secure(CONFIG)
-        if config.get('managedBy') != MANAGED:
-            raise ValueError('Unrecognized configuration')
-        config['autoPruneEnabled'] = bool(args.enable_auto_prune)
-        atomic_write(CONFIG, config)
-        print('AUTO_PRUNE='+('ENABLED' if args.enable_auto_prune else 'DISABLED'))
+        usage = disk()
+        print(json.dumps({'disk': usage, 'level': severity(usage), 'thresholdExceeded': needs_pruning(usage)}))
         return 0
     config = read_secure(CONFIG)
     if config.get('managedBy') != MANAGED or type(config.get('autoPruneEnabled')) is not bool:
         raise ValueError('Invalid disk guard configuration')
-    if STATE.is_symlink() or not STATE.is_dir():
-        raise ValueError('Missing/linked state directory')
-    lock_fd = os.open(STATE/'.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    if args.test_alert:
+        telegram_send('☕ Disk Guard: тест существующего канала. Очистка не выполнялась.')
+        print('ALERT=TEST_SENT')
+        return 0
+    if args.enable_auto_prune or args.disable_auto_prune:
+        if args.enable_auto_prune and config.get('destructiveApproval') != 'INFRA-RETENTION-01-APPROVED':
+            raise ValueError('Separate destructive approval required')
+        config['autoPruneEnabled'] = bool(args.enable_auto_prune)
+        atomic_write(CONFIG, config)
+        print('AUTO_PRUNE=' + ('ENABLED' if args.enable_auto_prune else 'DISABLED'))
+        return 0
+    scopes = None if args.scope == 'all' else (args.scope,)
+    if args.dry_run or args.audit:
+        result = audit(config, disk, scopes, dry_run=True)
+        print(json.dumps(public_result(result), indent=2))
+        return 0
+    if os.geteuid() != 0 or STATE.is_symlink() or not STATE.is_dir():
+        raise ValueError('Private root-owned state required')
+    lock_fd = os.open(STATE / '.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(lock_fd, 'w') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print('GUARD=SKIPPED; previous run still active')
+            print('GUARD=SKIPPED; previous run active')
             return 0
-        before = disk()
-        count = 0
-        prune_failed = False
-        if config['autoPruneEnabled'] and needs_pruning(before):
-            try:
-                # Fail closed before deletion when Docker, Compose or app is unavailable.
-                images = collect_images()
-                active = running_app_id()
-                remove, keep = cleanup_plan(images, active)
-                print('IMAGE_RETENTION=active+2_previous; PROTECTED_REFS='+str(len(keep)))
-                for ref in remove:
-                    # Removing one reference may drop another alias. Check before rmi.
-                    exists = subprocess.run(['docker', 'image', 'inspect', ref],
-                        text=True, capture_output=True, timeout=30, check=False)
-                    if exists.returncode == 0:
-                        command('docker', 'image', 'rm', ref)  # No --force, volumes or prune.
-                        count += 1
-            except Exception:
-                # Disk warning must still be sent if cleanup could not run.
-                prune_failed = True
-                print('AUTO_PRUNE=FAILED; no broad fallback cleanup performed')
-        after = disk()
-        level = severity(after)
-        if prune_failed and level == 'ok':
-            level = 'warning'
         now = dt.datetime.now(dt.timezone.utc)
-        state_path = STATE/'state.json'
+        try:
+            result = audit(config, disk, scopes, dry_run=False, manual=args.manual_clean, clock=now)
+        except Exception:
+            # Keep disk alerts working even when inventory/evidence fails.
+            result = {'status': 'BLOCKED', 'warnings': ['INVENTORY_UNAVAILABLE'],
+                      'metrics': {'disk': disk()}, 'removedReferences': [], 'freeSpaceDeltaBytes': None}
+        public = public_result(result)
+        atomic_write(STATE / 'last-run.json', public)
+        if '_cache' in result:
+            atomic_write(STATE / 'receipts.json', result['_cache'])
+            atomic_write(STATE / 'metrics.json', {'samples': result['_history']})
+        if result.get('removedReferences') or any(r.get('removed') for r in result.get('artifacts', [])):
+            atomic_write(STATE / 'last-cleanup.json', {key: public.get(key) for key in ('at', 'status', 'freeSpaceDeltaBytes', 'removedReferences', 'artifacts')})
+        usage = result['metrics']['disk']
+        warnings = alert_signature(result) if 'plan' in result else result['warnings']
+        failed = result['status'] in ('BLOCKED', 'PARTIAL')
+        level = severity(usage)
+        if warnings and level == 'ok':
+            level = 'warning'
+        state_path = STATE / 'state.json'
         previous = read_secure(state_path) if state_path.exists() else {}
-        if previous and previous.get('managedBy') != MANAGED:
-            raise ValueError('Unrecognized previous state')
-        if should_notify(level, previous, now):
-            telegram_send(notify_message(after, level, count, prune_failed))
-            atomic_write(state_path, {'managedBy':MANAGED, 'level':level, 'sentAt':now.isoformat()})
-            print('ALERT=SENT')
-        else:
-            print('ALERT=UNCHANGED')
-        print('GUARD=%s; LEVEL=%s; FREE=%.2fGiB; REMOVED_REFS=%d' %
-              ('FAIL' if prune_failed else 'PASS', level, after['free']/1024**3, count))
-        return int(prune_failed)
+        fingerprint = json.dumps(warnings, sort_keys=True)
+        # A changed cause gets one immediate notification; repeat is six-hourly.
+        changed = previous.get('fingerprint') != fingerprint
+        if should_notify(level, previous, now) or (warnings and changed):
+            message = notify_message(usage, level, len(result['removedReferences']), failed)
+            if warnings:
+                message += '\nПричины: ' + ', '.join(warnings)
+            message += '\nВнешняя копия: UNKNOWN без подтверждения отдельного хранилища.'
+            telegram_send(message)
+            atomic_write(state_path, {'managedBy': MANAGED, 'level': level, 'sentAt': now.isoformat(), 'fingerprint': fingerprint})
+        print(json.dumps(public, indent=2))
+        return int(failed)
 
 
 if __name__ == '__main__':
