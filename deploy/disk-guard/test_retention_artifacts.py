@@ -63,6 +63,12 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(result['action'], 'WOULD_DELETE')
         self.assertTrue((self.operation / 'captured-media/scene.webp').exists())
 
+    def test_interrupted_removal_of_part_of_a_copy_resumes_without_recreating_files(self):
+        (self.operation / 'captured-media/scene.webp').unlink()
+        result = self.clean()
+        self.assertEqual(result['action'], 'REMOVED')
+        self.assertEqual({p.name: p.read_bytes() for p in self.bundle.iterdir()}, self.saved)
+
     def test_unknown_historical_record_is_kept(self):
         for patch in ({'managedBy': 'unknown'}, {'id': '../../backup'}, {'purpose': 'historical-image-export'}):
             self.assertEqual(self.clean(record={**self.record, **patch})['action'], 'KEEP')

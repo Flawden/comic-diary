@@ -91,9 +91,14 @@ def archive_matches(archive_path, folder):
             if member.isdir():
                 continue
             normalized = name.as_posix()
-            if normalized in archived or normalized not in actual:
+            if normalized in archived:
                 raise UnsafeFacts('MEDIA_ARCHIVE_MEMBERS_DIFFER')
             archived.add(normalized)
+            # A previous interrupted rmtree may already have removed part of a
+            # verified copy. Every remaining byte must match; missing archived
+            # files cannot contain unique data and need not be reconstructed.
+            if normalized not in actual:
+                continue
             path = folder / normalized
             descriptor = os.open(unlinked(path), os.O_RDONLY | os.O_NOFOLLOW)
             with os.fdopen(descriptor, 'rb') as disk, archive.extractfile(member) as saved:
@@ -103,7 +108,7 @@ def archive_matches(archive_path, folder):
                         raise UnsafeFacts('MEDIA_COPY_BYTES_DIFFER')
                     if not left:
                         break
-    if actual != archived:
+    if not actual.issubset(archived):
         raise UnsafeFacts('MEDIA_COPY_CONTAINS_UNARCHIVED_DATA')
 
 

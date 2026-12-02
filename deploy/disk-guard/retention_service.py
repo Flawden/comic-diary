@@ -122,6 +122,9 @@ def audit(config, usage, scopes=None, dry_run=True, manual=False, clock=None):
         with Leases():
             sources = [source for c in collect()['containers'] for source in c['mountSources']]
             for record in records:
+                if scopes is not None and 'production' not in scopes:
+                    execution['artifacts'].append({'id': record['id'], 'action': 'KEEP', 'reason': 'OUTSIDE_SELECTED_SCOPE'})
+                    continue
                 execution['artifacts'].append(clean_media_copies(record, now, sources,
                     dry_run=dry_run or not enabled))
     except Exception as error:

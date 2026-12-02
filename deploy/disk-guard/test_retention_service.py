@@ -82,6 +82,13 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(service.deltas(history, NOW, 100)['24h'], -150)
         self.assertIsNone(service.deltas(history, NOW + dt.timedelta(days=1), 100)['24h'])
 
+    def test_stage_only_operation_cannot_clean_production_restore_artifacts(self):
+        record = {'id': '12345678-1234-4234-8234-123456789abc', 'state': 'SUCCEEDED', 'expired': True}
+        with patch.object(service, 'operations', return_value=[record]), patch.object(service, 'clean_media_copies') as cleaner:
+            value = service.audit(self.config, lambda: self.usage, scopes=['staging'], clock=NOW)
+        cleaner.assert_not_called()
+        self.assertEqual(value['artifacts'][0]['reason'], 'OUTSIDE_SELECTED_SCOPE')
+
     def test_notification_failure_never_acknowledges_delivery(self):
         with patch.object(guard, 'disk', return_value=self.usage), patch.object(service, 'audit', side_effect=RuntimeError('inventory')), \
              patch.object(guard, 'telegram_send', side_effect=RuntimeError('synthetic token-bearing URL suppressed')), \
