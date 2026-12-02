@@ -76,3 +76,19 @@ class ReceiptTests(unittest.TestCase):
         import hashlib
         expected = hashlib.sha256(json.dumps([hashlib.sha256(b'SELECT 1;\n').hexdigest()], separators=(',', ':')).encode()).hexdigest()
         self.assertEqual(schema_fingerprint(self.root), expected)
+
+
+class WorkflowPlacementTests(unittest.TestCase):
+    @unittest.skipUnless((Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml').is_file(), 'Workflow belongs to full repository checkout')
+    def test_receipt_is_published_only_by_actual_deployment_jobs_not_promotion_probe(self):
+        import re
+        text = (Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        matches = list(re.finditer(r'^  ([a-z0-9-]+):\s*$', text, re.M))
+        jobs = {match[1]: text[match.end():matches[i + 1].start() if i + 1 < len(matches) else len(text)]
+                for i, match in enumerate(matches)}
+        self.assertNotIn('RETENTION_PREPARED_RECEIPT', jobs['staging-release-gate'])
+        self.assertNotIn('needs.publish', jobs['staging-release-gate'])
+        self.assertIn('promotion.py', jobs['staging-release-gate'])
+        for job, environment in (('deploy-staging', 'staging'), ('deploy', 'production')):
+            self.assertEqual(jobs[job].count('release_receipt.py accept --environment ' + environment), 1)
+            self.assertIn('needs.publish.outputs.retention_receipt', jobs[job])
