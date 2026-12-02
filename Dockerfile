@@ -29,6 +29,12 @@ RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build npm run build
 FROM node:22-alpine AS runner
 
 ARG COMIC_DIARY_BUILD_SHA=unversioned
+ARG COMIC_DIARY_BUILD_CREATED=unknown
+
+LABEL org.opencontainers.image.source="https://github.com/Flawden/comic-diary" \
+      org.opencontainers.image.revision="${COMIC_DIARY_BUILD_SHA}" \
+      org.opencontainers.image.version="${COMIC_DIARY_BUILD_SHA}" \
+      org.opencontainers.image.created="${COMIC_DIARY_BUILD_CREATED}"
 
 WORKDIR /app
 

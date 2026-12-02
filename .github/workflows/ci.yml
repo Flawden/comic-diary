@@ -249,7 +249,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           bash -n deploy/disk-guard/install.sh
-          python3 -m unittest discover -s deploy/disk-guard -p test_guard.py -v
+          python3 -m unittest discover -s deploy/disk-guard -p 'test*.py' -v
 
       - name: BR02 post-deploy smoke logic tests
         env:
@@ -819,6 +819,11 @@ jobs:
           echo "STAGE_KEY_PATH=$HOME/.ssh/comic-stage" >> "$GITHUB_ENV"
       - name: Require exact staged source and fresh acceptance
         run: python3 deploy/staging/promotion.py
+      - name: Record accepted stage retention evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETENTION_PREPARED_RECEIPT: ${{ needs.publish.outputs.retention_receipt }}
+        run: python3 deploy/disk-guard/release_receipt.py accept --environment staging --revision "$GITHUB_SHA"
       - name: Remove stage identity
         if: always()
         run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
@@ -839,6 +844,7 @@ jobs:
 
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
+      retention_receipt: ${{ steps.receipt.outputs.retention_receipt }}
 
     steps:
       - name: Checkout repository
@@ -861,6 +867,7 @@ jobs:
 
           docker build \
             --build-arg "COMIC_DIARY_BUILD_SHA=$GITHUB_SHA" \
+            --build-arg "COMIC_DIARY_BUILD_CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             -t comic-diary:release \
             .
@@ -945,6 +952,15 @@ jobs:
             echo "\`$sha_ref\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Prepare verified manifest and schema retention evidence
+        id: receipt
+        env:
+          IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary${{ github.ref == 'refs/heads/staging' && '-stage' || '' }}
+          RELEASE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          python3 deploy/disk-guard/release_receipt.py prepare --repository "$IMAGE_REPOSITORY" \
+            --revision "$GITHUB_SHA" --digest "$RELEASE_DIGEST" --github-output "$GITHUB_OUTPUT"
+
       - name: Log out of GitHub Container Registry
         if: always()
         run: |
@@ -1001,6 +1017,11 @@ jobs:
           python3 deploy/staging/verify_receipt.py --file "$RUNNER_TEMP/stage-receipt.json" \
             --sha "$GITHUB_SHA" --digest "$RELEASE_DIGEST"
           cat "$RUNNER_TEMP/stage-receipt.json"
+      - name: Record accepted stage retention evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETENTION_PREPARED_RECEIPT: ${{ needs.publish.outputs.retention_receipt }}
+        run: python3 deploy/disk-guard/release_receipt.py accept --environment staging --revision "$GITHUB_SHA"
       - name: Remove stage identity
         if: always()
         run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
@@ -1016,6 +1037,7 @@ jobs:
     permissions:
       contents: read
       packages: read
+      deployments: write
 
     concurrency:
       group: comic-diary-production
@@ -1143,6 +1165,12 @@ jobs:
             --expected-sha "$GITHUB_SHA" \
             --attempts 18 \
             --delay-seconds 6
+
+      - name: Record accepted production retention evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETENTION_PREPARED_RECEIPT: ${{ needs.publish.outputs.retention_receipt }}
+        run: python3 deploy/disk-guard/release_receipt.py accept --environment production --revision "$GITHUB_SHA"
 
       - name: Record successful production deployment
         run: |

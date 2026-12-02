@@ -7,7 +7,7 @@ if [[ $EUID -ne 0 ]]; then
   echo 'Run with sudo bash CHECK_COMIC_DIARY_FULL_RESTORE.sh' >&2
   exit 1
 fi
-for tool in docker sha256sum mktemp python3 tar; do
+for tool in docker sha256sum mktemp python3 tar flock; do
   command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; exit 1; }
 done
 
@@ -16,6 +16,15 @@ diary_probe="$script_dir/CHECK_COMIC_DIARY_RESTORED_DIARY.cjs"
 [[ -f $diary_probe && ! -L $diary_probe ]] || { echo 'Copy CHECK_COMIC_DIARY_RESTORED_DIARY.cjs next to this script.'; exit 1; }
 compose_file=/opt/comic-diary/compose.yml
 [[ -f $compose_file ]] || { echo "Compose file not found: $compose_file" >&2; exit 1; }
+# Shared with Disk Guard; held through creation, verification and teardown.
+# Missing lock/registry means stop before taking snapshots or creating resources.
+registry=/usr/local/lib/comic-diary/disk-guard/retention_registry.py
+[[ -f $registry && -f /run/lock/comic-diary-artifacts.lock ]] || { echo 'Install audited retention infrastructure first.'; exit 1; }
+exec 8</run/lock/comic-diary-artifacts.lock
+flock -sn 8 || { echo 'Artifact cleanup in progress; retry later.'; exit 1; }
+operation_id=$(python3 "$registry" begin --owner-pid "$$")
+[[ $operation_id =~ ^[a-f0-9-]{36}$ ]] || exit 1
+scratch=/var/lib/comic-diary-disk-guard/scratch/$operation_id
 cd /opt/comic-diary
 source_db=$(docker compose -f "$compose_file" ps -q db)
 [[ $source_db =~ ^[a-f0-9]{12,64}$ ]] || { echo 'Expected exactly one running database service.' >&2; exit 1; }
@@ -62,10 +71,32 @@ cleanup() {
     echo 'RESULT=FAIL; backup and log retained; production database was not restored or changed'
   fi
   echo "BACKUP=$backup_dir"
+  if [[ $code -eq 0 ]]; then
+    python3 - "$backup_dir" "$operation_id" "$app_image" "$image" <<'PYREPORT' || code=1
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1])
+(root/'restore-report.json').write_text(json.dumps({'status':'PASS','requiresExpandedMedia':False,
+ 'operationId':sys.argv[2],'appLocalImageId':sys.argv[3],'databaseLocalImageId':sys.argv[4],
+ 'checks':['database-restore','media-roundtrip','authenticated-diary','isolated-application']}))
+PYREPORT
+    (cd "$backup_dir" && sha256sum database.dump media.tar.gz media-manifest.json restore-report.json > SHA256SUMS && sha256sum -c SHA256SUMS) || code=1
+  fi
+  if [[ $code -eq 0 ]]; then
+    python3 "$registry" finish --id "$operation_id" --status SUCCEEDED --bundle "$backup_dir" || code=1
+  else
+    python3 "$registry" finish --id "$operation_id" --status FAILED || true
+  fi
+  # Copies remain tracked until the approved Disk Guard cleanup pass. The
+  # protected report and checksums reference only the preserved bundle.
+  echo "OPERATION=$operation_id; SCRATCH=$scratch"
   # Drain tee before the remote SSH command closes its output channel.
   exec 1>&3 2>&4
   exec 3>&- 4>&-
   wait "$log_pid" || code=1
+  flock -u 8
+  if [[ $code -eq 0 ]]; then
+    python3 /usr/local/lib/comic-diary/disk-guard/guard.py --run >/dev/null 2>&1 || echo 'RESTORE_RETENTION=DEFERRED'
+  fi
   exit "$code"
 }
 trap cleanup EXIT
@@ -85,21 +116,21 @@ mv "$backup_dir/database.dump.partial" "$backup_dir/database.dump"
 # Media copy follows the database snapshot. Every local cover referenced in that
 # snapshot must exist in the archived/restored media or this drill fails.
 echo '===== MEDIA BACKUP ====='
-mkdir "$backup_dir/captured-media"
-docker cp "$source_app:$media_root/." "$backup_dir/captured-media/"
-python3 - "$backup_dir/captured-media" <<'PYMEDIA'
+mkdir "$scratch/captured-media"
+docker cp "$source_app:$media_root/." "$scratch/captured-media/"
+python3 - "$scratch/captured-media" <<'PYMEDIA'
 import pathlib,sys
 root=pathlib.Path(sys.argv[1])
 for p in root.rglob('*'):
     if p.is_symlink() or not (p.is_file() or p.is_dir()):
         raise SystemExit('Media contains unsupported links or special files')
 PYMEDIA
-tar -czf "$backup_dir/media.tar.gz" -C "$backup_dir/captured-media" .
+tar -czf "$backup_dir/media.tar.gz" -C "$scratch/captured-media" .
 (cd "$backup_dir" && sha256sum database.dump media.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
-mkdir "$backup_dir/restored-media"
-python3 - "$backup_dir" <<'PYMEDIA'
+mkdir "$scratch/restored-media"
+python3 - "$backup_dir" "$scratch" <<'PYMEDIA'
 import hashlib,json,pathlib,sys,tarfile
-root=pathlib.Path(sys.argv[1]); target=root/'restored-media'
+root=pathlib.Path(sys.argv[1]); scratch=pathlib.Path(sys.argv[2]); target=scratch/'restored-media'
 with tarfile.open(root/'media.tar.gz','r:gz') as archive:
     for m in archive.getmembers():
         path=pathlib.PurePosixPath(m.name)
@@ -109,7 +140,7 @@ with tarfile.open(root/'media.tar.gz','r:gz') as archive:
 def manifest(folder):
     return {str(p.relative_to(folder)):hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(folder.rglob('*')) if p.is_file()}
-expected=manifest(root/'captured-media'); actual=manifest(target)
+expected=manifest(scratch/'captured-media'); actual=manifest(target)
 if expected!=actual: raise SystemExit('Restored media differs from captured files')
 (root/'media-manifest.json').write_text(json.dumps(actual,indent=2))
 target.chmod(0o755)
@@ -119,17 +150,19 @@ PYMEDIA
 
 echo '===== ISOLATED NETWORK ====='
 network_name="cd07-$(basename "$backup_dir")"
-network_id=$(docker network create --internal --label comic-diary.cd07.restore-probe=true "$network_name")
+network_id=$(docker network create --internal --label comic-diary.cd07.restore-probe=true --label "io.dracoteka.operation=$operation_id" "$network_name")
 [[ $network_id =~ ^[a-f0-9]{64}$ ]] || exit 1
+python3 "$registry" resource --id "$operation_id" --kind network --resource "$network_id"
 printf 'APP_IMAGE=%s\n' "$app_image"
 # Use the exact local DB image on an isolated internal network, without published ports.
 # Its data volume is disposable and is removed together with this container.
 echo '===== ISOLATED POSTGRESQL ====='
-restore_id=$(docker create --network "$network_id" --network-alias restore-db --label comic-diary.cd07.restore-probe=true \
+restore_id=$(docker create --network "$network_id" --network-alias restore-db --label comic-diary.cd07.restore-probe=true --label "io.dracoteka.operation=$operation_id" \
   --memory 192m --cpus 0.5 --pids-limit 64 \
   -e POSTGRES_USER=restore_probe -e POSTGRES_DB=restore_probe \
   -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
 [[ $restore_id =~ ^[a-f0-9]{64}$ ]] || { echo 'Failed to create isolated container.'; exit 1; }
+python3 "$registry" resource --id "$operation_id" --kind container --resource "$restore_id"
 docker start "$restore_id" >/dev/null
 ready=false
 for ((attempt=0; attempt<60; attempt++)); do
@@ -169,14 +202,15 @@ auth_off=()
 for flag in PASSWORD_RESET_REQUEST_ENABLED PASSWORD_RESET_REQUEST_MAIL_READY PASSWORD_RESET_REDEEM_ENABLED AUTH_RECOVERY_WORKER_ENABLED AUTH_RECOVERY_DISPATCH_ENABLED AUTH_RECOVERY_SENDER_VERIFIED AUTH_RECOVERY_RESEND_CONFIG_READY REGISTRATION_ENABLED REGISTRATION_ACTIVATION_REDEEM_ENABLED AUTH_ACTIVATION_RESEND_CONFIG_READY AUTH_ACTIVATION_SENDER_VERIFIED AUTH_ACTIVATION_DISPATCH_ENABLED AUTH_ACTIVATION_WORKER_ENABLED AUTH_ACTIVATION_OPERATOR_CONTROL_ENABLED AUTH_LEGACY_EMAIL_VERIFICATION_ENABLED AUTH_LEGACY_EMAIL_VERIFICATION_REQUEST_ENABLED AUTH_BETA_INVITATION_REGISTRATION_ENABLED AUTH_BETA_INVITATION_DISPATCH_ENABLED; do
   auth_off+=(-e "$flag=false")
 done
-app_id=$(docker create --network "$network_id" --label comic-diary.cd07.restore-probe=true \
+app_id=$(docker create --network "$network_id" --label comic-diary.cd07.restore-probe=true --label "io.dracoteka.operation=$operation_id" \
   --memory 384m --cpus 0.5 --pids-limit 64 "${auth_off[@]}" \
   --security-opt no-new-privileges:true --cap-drop ALL \
-  --mount "type=bind,src=$backup_dir/restored-media,dst=/app/data/media,readonly" \
+  --mount "type=bind,src=$scratch/restored-media,dst=/app/data/media,readonly" \
   -e DATABASE_URL=postgresql://restore_probe@restore-db:5432/restore_probe \
   -e MEDIA_ROOT=/app/data/media -e ADMIN_IMPORT_ENABLED=false \
   -e NEXT_TELEMETRY_DISABLED=1 -e CD07_ISOLATED_RESTORE=true "$app_image")
 [[ $app_id =~ ^[a-f0-9]{64}$ ]] || exit 1
+python3 "$registry" resource --id "$operation_id" --kind container --resource "$app_id"
 docker start "$app_id" >/dev/null
 ready=false
 for ((attempt=0; attempt<60; attempt++)); do
