@@ -1,0 +1,41 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,copyFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {Pool} from 'pg';import {drizzle} from 'drizzle-orm/node-postgres';import {migrate} from 'drizzle-orm/node-postgres/migrator';
+const target=new URL(process.env.PRESENTATION_TEST_DATABASE_URL??'');
+const local=target.hostname==='127.0.0.1'&&target.port==='55576'&&target.username==='comic_diary_ci'&&target.pathname==='/comic_diary_release';
+const ci=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY==='Flawden/comic-diary'&&target.hostname==='127.0.0.1'&&target.port==='5432'&&target.username==='comic_diary_ci'&&target.pathname==='/comic_diary_release';
+if(target.protocol!=='postgresql:'||(!local&&!ci)||target.search||target.hash)throw Error('Refused non-disposable target');
+test('0056→0057: all historical tables, hashes and settings preserved; DB guards, replay and personal cascade',async()=>{
+ const root=new Pool({connectionString:target.href}),name='whole_upgrade_'+randomUUID().replaceAll('-',''),folder=mkdtempSync(join(tmpdir(),'whole-upgrade-'));let pool:Pool|undefined,created=false;
+ try{
+  assert.equal((await root.query("SELECT current_setting('server_version_num')::int/10000 n")).rows[0].n,17);
+  await root.query('CREATE DATABASE "'+name+'"');created=true;const child=new URL(target);child.pathname='/'+name;pool=new Pool({connectionString:child.href});const q=pool.query.bind(pool),db=drizzle(pool);
+  const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')),base={...journal,entries:journal.entries.filter((e:{idx:number})=>e.idx<=56)};
+  mkdirSync(join(folder,'meta'));writeFileSync(join(folder,'meta/_journal.json'),JSON.stringify(base));for(const e of base.entries)copyFileSync('drizzle/'+e.tag+'.sql',join(folder,e.tag+'.sql'));
+  await migrate(db,{migrationsFolder:folder});
+  const user=(await q("INSERT INTO users(email,password_hash,role,email_verified_at) VALUES('preserved@example.invalid','untouched','ADMIN',now()) RETURNING id")).rows[0].id;
+  const old=(await q("INSERT INTO comics(slug,title) VALUES('old','Preserved') RETURNING id")).rows[0].id;
+  const chapter=(await q("INSERT INTO chapters(comic_id,display_code,sort_order,status) VALUES($1,'1',0,'RELEASED') RETURNING id",[old])).rows[0].id;
+  await q('INSERT INTO user_comics(user_id,comic_id,rating_plot,personal_note) VALUES($1,$2,4,\'Preserve\')',[user,old]);
+  await q('INSERT INTO user_chapter_reads(user_id,chapter_id,rating) VALUES($1,$2,5)',[user,chapter]);
+  await q("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,repeat('a',64),now()+interval '1 hour')",[user]);
+  const tables=(await q("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(r=>r.tablename);
+  const snapshot=()=>Promise.all(tables.map(async t=>(await q(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') v FROM "${t}" t`)).rows[0].v));
+  const before=await snapshot(),hashes=(await q('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
+  await migrate(db,{migrationsFolder:'drizzle'});assert.deepEqual(await snapshot(),before);
+  const after=(await q('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows;assert.deepEqual(after.slice(0,57),hashes);assert.equal(after.length,58);
+  assert.equal((await q('SELECT count(*)::int n FROM comic_reading_settings')).rows[0].n,0);
+  await assert.rejects(q("INSERT INTO comic_reading_settings(comic_id,mode,total_pages,revision) VALUES($1,'WHOLE',160,1)",[old]),{code:'23514'});
+  const whole=(await q("INSERT INTO comics(slug,title) VALUES('whole','Whole') RETURNING id")).rows[0].id;
+  await q("INSERT INTO comic_reading_settings(comic_id,mode,total_pages,revision) VALUES($1,'WHOLE',160,1)",[whole]);
+  await assert.rejects(q("INSERT INTO chapters(comic_id,display_code,sort_order) VALUES($1,'1',0)",[whole]),{code:'23514'});
+  await q('INSERT INTO user_comics(user_id,comic_id) VALUES($1,$2)',[user,whole]);
+  await assert.rejects(q('INSERT INTO whole_comic_progress(user_id,comic_id,pages,revision) VALUES($1,$2,161,1)',[user,whole]),{code:'23514'});
+  await q('INSERT INTO whole_comic_progress(user_id,comic_id,pages,revision) VALUES($1,$2,96,1)',[user,whole]);
+  await assert.rejects(q('UPDATE comic_reading_settings SET total_pages=90 WHERE comic_id=$1',[whole]),{code:'23514'});
+  await assert.rejects(q("UPDATE comic_reading_settings SET mode='SINGLE' WHERE comic_id=$1",[whole]),{code:'23514'});
+  await migrate(db,{migrationsFolder:'drizzle'});assert.deepEqual((await q('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows,after);
+  await q('DELETE FROM user_comics WHERE user_id=$1 AND comic_id=$2',[user,whole]);assert.equal((await q('SELECT count(*)::int n FROM whole_comic_progress')).rows[0].n,0);
+  assert.equal((await q('SELECT count(*)::int n FROM user_chapter_reads WHERE chapter_id=$1',[chapter])).rows[0].n,1);
+ }finally{await pool?.end();if(created)await root.query('DROP DATABASE "'+name+'"');await root.end();rmSync(folder,{recursive:true,force:true});}
+});

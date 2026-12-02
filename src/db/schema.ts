@@ -1367,3 +1367,24 @@ export const teahouseNoteEvents = pgTable("teahouse_note_events", {
   revision: integer("revision").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [check("teahouse_note_events_action", sql`${t.action} IN ('CREATED','UPDATED','DELETED')`)]);
+
+
+export const comicReadingSettings = pgTable("comic_reading_settings", {
+  comicId: integer("comic_id").primaryKey().references(() => comics.id, {onDelete:"cascade"}),
+  mode: varchar("mode", {length:8}).$type<"SINGLE"|"MULTI"|"WHOLE">().notNull(),
+  totalPages: integer("total_pages"),
+  readingMinutes: integer("reading_minutes"),
+  pageUrlTemplate: varchar("page_url_template", {length:700}),
+  revision: integer("revision").notNull(),
+}, t => [check("comic_reading_settings_mode",sql`${t.mode} IN ('SINGLE','MULTI','WHOLE')`),check("comic_reading_settings_pages",sql`${t.totalPages} BETWEEN 1 AND 100000`),check("comic_reading_settings_minutes",sql`${t.readingMinutes} BETWEEN 1 AND 100000`),check("comic_reading_settings_revision",sql`${t.revision}>0`),check("comic_reading_settings_whole_pages",sql`${t.mode}<>'WHOLE' OR ${t.totalPages} IS NOT NULL`)]);
+export const wholeComicScenes = pgTable("whole_comic_scenes", {
+  comicId: integer("comic_id").notNull().references(() => comicReadingSettings.comicId, {onDelete:"cascade"}),
+  threshold: integer("threshold").notNull(),
+  desktop: text("desktop"), mobile: text("mobile"), wide: text("wide"),
+}, t => [primaryKey({columns:[t.comicId,t.threshold]}),check("whole_comic_scenes_threshold",sql`${t.threshold} BETWEEN 0 AND 100 AND ${t.threshold}%10=0`),check("whole_comic_scenes_desktop",sql`(${t.mobile} IS NULL AND ${t.wide} IS NULL) OR ${t.desktop} IS NOT NULL`)]);
+export const wholeComicProgress = pgTable("whole_comic_progress", {
+  userId: integer("user_id").notNull().references(() => users.id, {onDelete:"cascade"}),
+  comicId: integer("comic_id").notNull().references(() => comics.id, {onDelete:"cascade"}),
+  pages: integer("pages").notNull().default(0), revision: integer("revision").notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone:true}).notNull().defaultNow(),
+}, t => [primaryKey({columns:[t.userId,t.comicId]}),foreignKey({columns:[t.userId,t.comicId],foreignColumns:[userComics.userId,userComics.comicId]}).onDelete("cascade"),check("whole_comic_progress_pages",sql`${t.pages} BETWEEN 0 AND 100000`),check("whole_comic_progress_revision",sql`${t.revision}>0`)]);

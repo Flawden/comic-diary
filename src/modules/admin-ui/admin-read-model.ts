@@ -14,6 +14,7 @@ import {
   administrativeAuditEvents,
   categories,
   chapters,
+  comicReadingSettings,
   comicVolumeTitles,
   comics,
   userEntitlements,
@@ -53,6 +54,7 @@ export async function listAdminComics() {
   const comicRows =
     await db
     .select({
+      readingMode: comicReadingSettings.mode,
       id:
         comics.id,
       slug:
@@ -90,6 +92,7 @@ export async function listAdminComics() {
     .from(
       comics,
     )
+    .leftJoin(comicReadingSettings, eq(comicReadingSettings.comicId, comics.id))
     .leftJoin(
       categories,
       eq(

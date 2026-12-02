@@ -22,9 +22,9 @@ import { WorkIcon } from "@/shared/components/WorkIcon";
 import { readingMeasures } from "@/modules/catalog/work-presentation-policy";
 
 type Chapter = Omit<ComicChapter, "releasedAt">;
-type Props = { comicId: number; readerId: number | null; chapters: Chapter[]; ratings: Record<number, number>; canMark: boolean; workSourceUrl: string | null; volumeTitles?: Record<number, string>; communityRatings?: Record<number, RatingAggregate>; volumeRatings?:Record<number,RatingAggregate>;unassignedRating?:RatingAggregate;viewerRatings?:Record<number,{rating:number|null;source:'review'|'diary'|'withdrawn';hidden:boolean}>; ratingsEnabled?: boolean };
+type Props = { volumeDisplay?:"SINGLE"|"MULTI"; comicId: number; readerId: number | null; chapters: Chapter[]; ratings: Record<number, number>; canMark: boolean; workSourceUrl: string | null; volumeTitles?: Record<number, string>; communityRatings?: Record<number, RatingAggregate>; volumeRatings?:Record<number,RatingAggregate>;unassignedRating?:RatingAggregate;viewerRatings?:Record<number,{rating:number|null;source:'review'|'diary'|'withdrawn';hidden:boolean}>; ratingsEnabled?: boolean };
 
-export function ChapterReadingPanel({ comicId, readerId, chapters, ratings, canMark, workSourceUrl, volumeTitles = {}, communityRatings = {}, volumeRatings={},unassignedRating,viewerRatings={},ratingsEnabled = false }: Props) {
+export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters, ratings, canMark, workSourceUrl, volumeTitles = {}, communityRatings = {}, volumeRatings={},unassignedRating,viewerRatings={},ratingsEnabled = false }: Props) {
   const [discussion, setDiscussion] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [mainLimit, setMainLimit] = useState(30);
@@ -91,7 +91,7 @@ export function ChapterReadingPanel({ comicId, readerId, chapters, ratings, canM
   const groups = groupChaptersByVolume(visibleMain);
   // Full membership, never a filtered/paginated subset, defines progress and grouping.
   const allVolumeGroups = groupChaptersByVolume(allMain);
-  const hasVolumes = allVolumeGroups.some(group => group.number !== null);
+  const hasVolumes = volumeDisplay !== "SINGLE" && (volumeDisplay === "MULTI" || allVolumeGroups.some(group => group.number !== null));
   const showGroupProgress = allVolumeGroups.length > 1;
   const specialProgress = readingMeasures(allSpecials, read, 'SPECIAL');
   const nextChapterId = main.find(chapter => !read.has(chapter.id))?.id ?? null;

@@ -144,6 +144,7 @@ export default async function Home({
           [
             item.comicId,
             {
+              wholeProgress: item.wholeProgress,
               status: item.status,
               chapterReading: { registered: item.chapterReading.registered },
               currentChapter:
