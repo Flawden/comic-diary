@@ -118,10 +118,22 @@ try {
 
   const now=new Date(),minute=(now.getUTCHours()*60+now.getUTCMinutes()+180)%1440;
   latest=await api(admin,'PATCH',{id:latest.id,revision:latest.revision,note:{...base,startMinute:minute,endMinute:(minute+2)%1440,title:'Исчезает после диапазона'}});
-  const timed=await context(actors[0].token),tp=await timed.newPage();await tp.clock.install();await tp.goto(origin+'/');
+  const timed=await context(actors[0].token),tp=await timed.newPage();
+  // Wait for the real effect, not merely SSR markup. Simulate OS sleep by moving
+  // wall time only; performance.now and interval scheduling remain unchanged.
+  await tp.addInitScript(()=>{
+    const nativeNow=Date.now.bind(Date),nativeInterval=window.setInterval.bind(window);let offset=0;
+    Date.now=()=>nativeNow()+offset;
+    window.setInterval=(callback,delay,...args)=>{
+      const id=nativeInterval(callback,delay,...args);
+      if(delay===12000)window.__qaNotesTimerReady=true;
+      return id;
+    };
+    window.__qaResumeNotes=()=>{offset=144000;document.dispatchEvent(new Event('visibilitychange'));};
+  });
+  await tp.goto(origin+'/');await tp.waitForFunction(()=>window.__qaNotesTimerReady===true);
   assert.equal(await tp.locator('.catalog-editorial-rail-copy').count(),1);
-  await tp.clock.setSystemTime(Date.now()+144000);
-  await tp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await tp.evaluate(()=>window.__qaResumeNotes());
   await tp.locator('.catalog-editorial-rail-copy').waitFor({state:'detached'});
   await api(admin,'DELETE',{id:latest.id,revision:latest.revision});await p.goto(origin+'/');
   assert.equal(await p.locator('.catalog-editorial-rail-copy').count(),0);assert.equal(await p.locator('.catalog-rail-reader').count(),1);
