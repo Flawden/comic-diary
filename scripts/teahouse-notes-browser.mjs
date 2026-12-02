@@ -119,12 +119,14 @@ try {
   const now=new Date(),minute=(now.getUTCHours()*60+now.getUTCMinutes()+180)%1440;
   latest=await api(admin,'PATCH',{id:latest.id,revision:latest.revision,note:{...base,startMinute:minute,endMinute:(minute+2)%1440,title:'Исчезает после диапазона'}});
   const timed=await context(actors[0].token),tp=await timed.newPage();await tp.clock.install();await tp.goto(origin+'/');
-  assert.equal(await tp.locator('.catalog-editorial-rail-copy').count(),1);await tp.clock.fastForward(144000);
-  assert.equal(await tp.locator('.catalog-editorial-rail-copy').count(),0);
+  assert.equal(await tp.locator('.catalog-editorial-rail-copy').count(),1);
+  await tp.clock.setSystemTime(Date.now()+144000);
+  await tp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await tp.locator('.catalog-editorial-rail-copy').waitFor({state:'detached'});
   await api(admin,'DELETE',{id:latest.id,revision:latest.revision});await p.goto(origin+'/');
   assert.equal(await p.locator('.catalog-editorial-rail-copy').count(),0);assert.equal(await p.locator('.catalog-rail-reader').count(),1);
   await api(admin,'DELETE',{id:desk.id,revision:desk.revision});await p.goto(origin+'/admin');assert.equal(await p.locator('.admin-dashboard-guidance').count(),0);
-  result.checks.push('OPEN_PAGE_TIME_EXPIRY_EMPTY_COLLECTION_NO_RESURRECTED_DEFAULTS');
+  result.checks.push('DEVICE_SLEEP_RESUME_TIME_EXPIRY_EMPTY_COLLECTION_NO_RESURRECTED_DEFAULTS');
   assert.deepEqual(result.errors,[]);assert.deepEqual(result.external,[]);
   assert.deepEqual((await q('SELECT row_to_json(t) r FROM activation_mail_dispatch_control t UNION ALL SELECT row_to_json(t) FROM password_reset_mail_dispatch_control t')).rows,controls);
   result.status='PASS';

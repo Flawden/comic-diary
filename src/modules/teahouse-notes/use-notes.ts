@@ -5,10 +5,12 @@ import { eligibleNotes, type TeahouseNote } from "./policy";
 export function useNotes(notes: TeahouseNote[], serverNow: number) {
   const [tick, setTick] = useState({ now: serverNow, index: 0 });
   useEffect(() => {
-    const start = performance.now();
+    // Wall-clock delta includes device sleep; anchoring to serverNow cancels an
+    // initially incorrect device clock and does not depend on its timezone.
+    const start = Date.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const refresh = (advance: boolean) => setTick(current => ({
-      now: serverNow + performance.now() - start,
+      now: serverNow + Math.max(0, Date.now() - start),
       index: advance && !motion.matches ? current.index + 1 : current.index,
     }));
     const interval = window.setInterval(() => refresh(true), 12_000);
