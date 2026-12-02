@@ -249,7 +249,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           bash -n deploy/disk-guard/install.sh
-          python3 -m unittest discover -s deploy/disk-guard -p 'test*.py' -v
+          docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m --memory 128m --cpus 1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+            --workdir /work python:3.12-alpine \
+            python -m unittest discover -s deploy/disk-guard -p 'test*.py' -v
 
       - name: BR02 post-deploy smoke logic tests
         env:
