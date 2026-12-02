@@ -4767,3 +4767,25 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
 .avatar-editor-dialog > button {margin-top:20px;}
 .avatar-file-label {display:grid;gap:12px;cursor:pointer;}
 .avatar-file-label input::file-selector-button {cursor:pointer;padding:10px 16px;margin-right:12px;border:1px solid var(--border);border-radius:12px;background:var(--primary);color:var(--primary-foreground);font:inherit;}
+
+/* Managed teahouse notes: plain text, responsive controls, theme tokens. */
+.teahouse-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.catalog-editorial-rail-copy h2, .admin-dashboard-guidance h2 { overflow-wrap: anywhere; }
+.notes-page > h1 { font-size: clamp(1.7rem, 4vw, 2.7rem); margin-bottom: 1rem; }
+.notes-page > p { max-width: 70ch; line-height: 1.6; }
+.notes-form, .notes-list > article { border: 1px solid var(--border); background: var(--surface); padding: clamp(1rem, 3vw, 2rem); border-radius: 1rem; margin-block: 1.2rem; min-width: 0; overflow-wrap: anywhere; }
+.notes-form fieldset { display: grid; gap: 1rem; min-width: 0; }
+.notes-form label { display: grid; gap: .4rem; font-weight: 600; min-width: 0; }
+.notes-form input:not([type=checkbox]), .notes-form select, .notes-form textarea { width: 100%; min-width: 0; padding: .7rem; color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: .5rem; }
+.notes-form .notes-check { display: flex; align-items: center; gap: .7rem; }
+.notes-check input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; }
+.notes-time, .notes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
+.notes-time > label { flex: 1 1 7rem; }
+.notes-actions button { padding: .65rem 1rem; min-height: 44px; border: 1px solid var(--border); border-radius: .5rem; font-weight: 600; background: var(--surface); cursor: pointer; }
+.notes-actions button:hover { border-color: var(--primary); }
+.notes-actions button:disabled { opacity: .6; cursor: wait; }
+.notes-preview { border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; }
+.notes-preview h3, .notes-form h2 { margin-bottom: .8rem; font-size: 1.3rem; }
+.notes-status { min-height: 1.5em; margin-top: 1rem; }
+.notes-list article h3 { font-size: 1.3rem; }
+.notes-list article p { margin-block: .7rem; }

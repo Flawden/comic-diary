@@ -41,6 +41,6 @@ test('0055 redacts historical deleted-account invitation email once, preserving 
   assert.deepEqual((await pool.query('SELECT * FROM beta_registration_invitations ORDER BY id')).rows,after);
   assert.deepEqual(await controls(),gates);
   const migrated=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-  assert.equal(migrated.length,56);assert.deepEqual(migrated.slice(0,55),history);
+  assert.equal(migrated.length,journal.entries.length);assert.deepEqual(migrated.slice(0,55),history);
  }finally{if(pool)await pool.end();await root.query('DROP DATABASE IF EXISTS "'+name+'"');await root.end();rmSync(folder,{recursive:true,force:true});}
 });
