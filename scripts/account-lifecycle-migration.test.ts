@@ -28,7 +28,7 @@ test('0053 -> 0054 preserves users, sessions, discussions, controls and history;
   const snapshot=async()=>{const rows:unknown[]=[];for(const t of tables)rows.push((await pool!.query(`SELECT coalesce(jsonb_agg(to_jsonb(t)-$1::text[] ORDER BY (to_jsonb(t)-$1::text[])::text),'[]') v FROM "${t}" t`,[t==='users'?['deleted_at']:[]])).rows[0].v);return rows;};
   const before=await snapshot(),old=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
   await migrate(db,{migrationsFolder:'drizzle'});const after=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-  assert.equal(old.length,54);assert.equal(after.length,56);assert.deepEqual(after.slice(0,54),old);assert.deepEqual(await snapshot(),before);
+  assert.equal(old.length,54);assert.equal(after.length,journal.entries.length);assert.deepEqual(after.slice(0,54),old);assert.deepEqual(await snapshot(),before);
   after.forEach((r,i)=>assert.equal(r.hash,createHash('sha256').update(readFileSync('drizzle/'+journal.entries[i].tag+'.sql')).digest('hex')));
   assert.equal((await pool.query('SELECT deleted_at FROM users WHERE id=$1',[id])).rows[0].deleted_at,null);
   await pool.query("INSERT INTO users(email,password_hash) VALUES('old-image-insert@example.invalid','synthetic-hash')");

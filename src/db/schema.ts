@@ -1339,3 +1339,31 @@ export const communityModerationEvents = pgTable("community_comment_moderation_e
   index("community_events_actor_idx").on(t.actorUserId),
   check("community_events_action_check", sql`${t.action} IN ('HIDE','RESTORE','RESOLVE','REJECT','RESTRICT','UNRESTRICT')`),
 ]);
+
+
+export const teahouseNotes = pgTable("teahouse_notes", {
+  id: serial("id").primaryKey(),
+  placement: varchar("placement", { length: 16 }).$type<"CATALOG" | "ADMIN">().notNull(),
+  title: varchar("title", { length: 120 }).notNull(),
+  body: varchar("body", { length: 1000 }).notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  startMinute: integer("start_minute"),
+  endMinute: integer("end_minute"),
+  revision: integer("revision").notNull().default(1),
+}, t => [
+  check("teahouse_notes_placement", sql`${t.placement} IN ('CATALOG','ADMIN')`),
+  check("teahouse_notes_title", sql`length(trim(${t.title}))>0`),
+  check("teahouse_notes_body", sql`length(trim(${t.body}))>0`),
+  check("teahouse_notes_order", sql`${t.sortOrder} BETWEEN 0 AND 9999`),
+  check("teahouse_notes_revision", sql`${t.revision}>0`),
+  check("teahouse_notes_schedule", sql`(${t.startMinute} IS NULL AND ${t.endMinute} IS NULL) OR (${t.startMinute} IS NOT NULL AND ${t.endMinute} IS NOT NULL AND ${t.startMinute} BETWEEN 0 AND 1439 AND ${t.endMinute} BETWEEN 0 AND 1439 AND ${t.startMinute}<>${t.endMinute})`),
+]);
+export const teahouseNoteEvents = pgTable("teahouse_note_events", {
+  id: serial("id").primaryKey(),
+  noteId: integer("note_id").notNull(),
+  actorUserId: integer("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  action: varchar("action", { length: 16 }).notNull(),
+  revision: integer("revision").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [check("teahouse_note_events_action", sql`${t.action} IN ('CREATED','UPDATED','DELETED')`)]);
