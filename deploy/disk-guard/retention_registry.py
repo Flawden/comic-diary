@@ -16,6 +16,7 @@ from retention_artifacts import SCRATCH, UUID, unlinked, file_hash, CORE
 from retention_policy import MANAGED, UnsafeFacts, timestamp
 
 ROOT = Path('/var/lib/comic-diary-disk-guard/operations')
+PURPOSES = ('full-restore', 'checkout', 'image-export', 'load-test', 'infrastructure-install')
 
 
 def atomic(path, value):
@@ -56,17 +57,19 @@ def alive(owner, proc=Path('/proc')):
         raise UnsafeFacts('OPERATION_OWNER_UNCONFIRMED') from None
 
 
-def begin(pid, now, root=ROOT, scratch=SCRATCH):
+def begin(pid, now, root=ROOT, scratch=SCRATCH, purpose='full-restore'):
+    if purpose not in PURPOSES:
+        raise UnsafeFacts('UNKNOWN_OPERATION_PURPOSE')
     private_directory(root)
     private_directory(scratch)
     identity = str(uuid.uuid4())
     folder = scratch / identity
     folder.mkdir(mode=0o700)
     atomic(folder / '.managed.json', {'managedBy': MANAGED, 'id': identity})
-    record = {'managedBy': MANAGED, 'id': identity, 'purpose': 'full-restore',
+    record = {'managedBy': MANAGED, 'id': identity, 'purpose': purpose,
               'owner': process_identity(pid), 'createdAt': now.isoformat(),
               'expiresAt': (now + dt.timedelta(days=7)).isoformat(), 'state': 'RUNNING',
-              'keep': False, 'cleanupMethod': 'verified-expanded-media-only',
+              'keep': False, 'cleanupMethod': ('verified-expanded-media-only' if purpose == 'full-restore' else 'producer-owned cleanup; otherwise report-only'),
               'scratch': str(folder), 'resources': []}
     atomic(root / (identity + '.json'), record)
     return record
@@ -92,7 +95,7 @@ def finish(identity, succeeded, now, bundle=None, root=ROOT):
         raise UnsafeFacts('OPERATION_ALREADY_FINISHED')
     record.update(state='SUCCEEDED' if succeeded else 'FAILED', finishedAt=now.isoformat(),
                   expiresAt=now.isoformat() if succeeded else (now + dt.timedelta(days=7)).isoformat())
-    if succeeded:
+    if succeeded and record['purpose'] == 'full-restore':
         if bundle is None:
             raise UnsafeFacts('PRESERVED_BUNDLE_REQUIRED')
         bundle = unlinked(bundle)
@@ -100,6 +103,9 @@ def finish(identity, succeeded, now, bundle=None, root=ROOT):
         # Validate independence before publishing a successful state.
         from retention_artifacts import verify_bundle
         verify_bundle(record)
+    elif succeeded:
+        # A registered checkout/export is not automatically a safe delete root.
+        record['expiresAt'] = (now + dt.timedelta(days=1)).isoformat()
     atomic(root / (identity + '.json'), record)
     return record
 
@@ -135,6 +141,7 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     start = sub.add_parser('begin')
     start.add_argument('--owner-pid', type=int, required=True)
+    start.add_argument('--purpose', choices=PURPOSES, default='full-restore')
     end = sub.add_parser('finish')
     end.add_argument('--id', required=True)
     end.add_argument('--status', choices=['SUCCEEDED', 'FAILED'], required=True)
@@ -152,7 +159,7 @@ def main():
         raise UnsafeFacts('ROOT_REQUIRED')
     now = dt.datetime.now(dt.timezone.utc)
     if args.command == 'begin':
-        print(begin(args.owner_pid, now)['id'])
+        print(begin(args.owner_pid, now, purpose=args.purpose)['id'])
     elif args.command == 'finish':
         finish(args.id, args.status == 'SUCCEEDED', now, args.bundle)
     elif args.command == 'resource':

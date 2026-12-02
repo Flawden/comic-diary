@@ -56,3 +56,12 @@ class RegistryTests(unittest.TestCase):
         self.registry.chmod(0o777)
         with self.assertRaises(UnsafeFacts):
             self.start()
+
+    def test_generic_checkout_is_tracked_with_review_ttl_without_automatic_adoption(self):
+        from retention_registry import resource
+        record = begin(os.getpid(), NOW, self.registry, self.scratch, purpose='checkout')
+        resource(record['id'], 'checkout', '/tmp/owned-disposable-checkout', self.registry)
+        result = finish(record['id'], True, NOW, root=self.registry)
+        self.assertEqual(result['expiresAt'], (NOW + dt.timedelta(days=1)).isoformat())
+        self.assertEqual(result['resources'][0]['kind'], 'checkout')
+        self.assertIn('report-only', result['cleanupMethod'])

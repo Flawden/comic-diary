@@ -83,7 +83,7 @@ class ServiceTests(unittest.TestCase):
         self.assertIsNone(service.deltas(history, NOW + dt.timedelta(days=1), 100)['24h'])
 
     def test_stage_only_operation_cannot_clean_production_restore_artifacts(self):
-        record = {'id': '12345678-1234-4234-8234-123456789abc', 'state': 'SUCCEEDED', 'expired': True}
+        record = {'id': '12345678-1234-4234-8234-123456789abc', 'purpose': 'full-restore', 'state': 'SUCCEEDED', 'expired': True}
         with patch.object(service, 'operations', return_value=[record]), patch.object(service, 'clean_media_copies') as cleaner:
             value = service.audit(self.config, lambda: self.usage, scopes=['staging'], clock=NOW)
         cleaner.assert_not_called()

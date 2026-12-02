@@ -122,6 +122,9 @@ def audit(config, usage, scopes=None, dry_run=True, manual=False, clock=None):
         with Leases():
             sources = [source for c in collect()['containers'] for source in c['mountSources']]
             for record in records:
+                if record.get('purpose') != 'full-restore':
+                    execution['artifacts'].append({'id': record['id'], 'action': 'KEEP', 'reason': 'REGISTERED_REPORT_ONLY_RESOURCE'})
+                    continue
                 if scopes is not None and 'production' not in scopes:
                     execution['artifacts'].append({'id': record['id'], 'action': 'KEEP', 'reason': 'OUTSIDE_SELECTED_SCOPE'})
                     continue
@@ -147,8 +150,9 @@ def audit(config, usage, scopes=None, dry_run=True, manual=False, clock=None):
         'temporaryBytes': directory_bytes(SCRATCH),
         'backupBytes': directory_bytes(Path('/opt/comic-diary/backups')),
         'offHostBackup': {'status': 'UNKNOWN', 'reason': 'NO_CONFIRMED_EXTERNAL_COPY_RECEIPT'},
-        'expiredOperations': sum(r['expired'] and r['state'] != 'RUNNING' and any(
-            (SCRATCH / r['id'] / name).exists() for name in ('captured-media', 'restored-media')) for r in records),
+        'expiredOperations': sum(r['expired'] and r['state'] != 'RUNNING' and (any(
+            (SCRATCH / r['id'] / name).exists() for name in ('captured-media', 'restored-media')) or
+            (r.get('purpose') != 'full-restore' and bool(r.get('resources')))) for r in records),
         'lastCleanup': ({key: last_cleanup.get(key) for key in ('at', 'status', 'freeSpaceDeltaBytes')}
                         if last_cleanup else None),
     }
