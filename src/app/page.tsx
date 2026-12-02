@@ -1,3 +1,4 @@
+import { noteDisplay } from "@/modules/teahouse-notes/service";
 import { comicListHref } from "@/modules/library/list-navigation";
 import { isWorkType, isWorkFormat, workTypeLabels, workFormatLabels } from "@/modules/comics/work-metadata";
 import { isSeriesStatus, seriesStatusLabels } from "@/modules/comics/series-status";
@@ -151,6 +152,8 @@ export default async function Home({
           ] as const,
       ),
     );
+
+  const notesDisplay = await noteDisplay("CATALOG");
 
   return (
     <div className="reader-page catalog-page">
@@ -356,6 +359,7 @@ export default async function Home({
       </section>
     </div>
     <CatalogEditorialRail
+      {...notesDisplay}
       readingNow={readingNow ? {
         title: readingNow.title,
         href: comicListHref(readingNow.slug, "catalog", resolvedSearchParams),

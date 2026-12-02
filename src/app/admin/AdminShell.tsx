@@ -82,6 +82,7 @@ export function AdminShell({ children, role, permissions }: AdminShellProps) {
       key: "management",
       label: "Администрирование",
       items: [
+        ...(role === "ADMIN" ? [{href:"/admin/teahouse-notes",label:"Записки чайной",icon:"audit" as const,active:pathname.startsWith("/admin/teahouse-notes")}] : []),
         ...(permissions.manageUsers ? [
           { href: "/admin/users", label: "Пользователи", icon: "users" as const, active: pathname.startsWith("/admin/users") },
           ...(role === "ADMIN" ? [{href:"/admin/invitations",label:"Приглашения",icon:"users" as const,active:pathname.startsWith("/admin/invitations")}] : []),

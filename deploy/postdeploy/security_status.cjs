@@ -10,7 +10,7 @@ const c=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutM
   await c.query('BEGIN READ ONLY');
   const journal=JSON.parse(fs.readFileSync('drizzle/meta/_journal.json','utf8')).entries;
   const rows=(await c.query('SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-  assert.equal(rows.length,56);assert.equal(rows.length,journal.length);assert.equal(journal.at(-1).tag,'0055_invitation_email_redaction');
+  assert.equal(rows.length,57);assert.equal(rows.length,journal.length);assert.equal(journal[55].tag,'0055_invitation_email_redaction');assert.equal(journal.at(-1).tag,'0056_teahouse_notes');
   rows.forEach((row,i)=>assert.equal(row.hash,crypto.createHash('sha256').update(fs.readFileSync('drizzle/'+journal[i].tag+'.sql')).digest('hex')));
   const activation=(await c.query('SELECT enabled,generation,pilot_id,pilot_outbox_id,pilot_dispatch_used_at,pilot_closed_at FROM activation_mail_dispatch_control WHERE id=1')).rows[0];
   const recovery=(await c.query('SELECT enabled,generation FROM password_reset_mail_dispatch_control WHERE id=1')).rows[0];

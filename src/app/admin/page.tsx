@@ -1,3 +1,5 @@
+import { noteDisplay } from "@/modules/teahouse-notes/service";
+import { AdminDeskNote } from "@/modules/teahouse-notes/AdminDeskNote";
 import Link from "next/link";
 
 import {
@@ -53,6 +55,8 @@ export default async function AdminPage() {
 
   const counts =
     await getAdminDashboardCounts();
+
+  const notesDisplay = await noteDisplay("ADMIN");
 
   return (
     <div className="reader-page admin-page admin-dashboard">
@@ -133,6 +137,7 @@ export default async function AdminPage() {
               <DashboardAction href="/admin/catalog-import/vk" name="import"
                 title="Импорт из VK" description="Перенос и проверка материалов" />
             ) : null}
+            {access.currentUser.role === "ADMIN" && <DashboardAction href="/admin/teahouse-notes" name="audit" title="Записки чайной" description="Текст, место показа и расписание" />}
             {access.canAdminUsers ? (
               <DashboardAction href="/admin/users" name="users"
                 title="Пользователи" description="Аккаунты и права доступа" />
@@ -144,28 +149,7 @@ export default async function AdminPage() {
           </div>
         </section>
 
-        <aside className="admin-dashboard-panel admin-dashboard-guidance" aria-labelledby="admin-dashboard-guidance-heading">
-          <div className="admin-dashboard-section-heading">
-            <div>
-              <p className="admin-dashboard-eyebrow">Записка на столике</p>
-              <h2 id="admin-dashboard-guidance-heading">Перед публикацией</h2>
-            </div>
-          </div>
-          <p>
-            Проверь обложку, порядок глав и статус произведения.
-            Всё готово? Тогда читатели смогут продолжить свою историю.
-          </p>
-          {access.canEditCatalog ? (
-            <Link href="/admin/comics#chapters" className="admin-dashboard-guidance-link">
-              Проверить главы <span aria-hidden="true">↗</span>
-            </Link>
-          ) : (
-            <p className="admin-dashboard-guidance-muted">
-              Действия в панели зависят от прав твоей роли.
-            </p>
-          )}
-          <div className="admin-dashboard-guidance-ornament" aria-hidden="true">✦ ─── ✦</div>
-        </aside>
+        <AdminDeskNote {...notesDisplay} canEditCatalog={access.canEditCatalog} />
       </div>
     </div>
   );
