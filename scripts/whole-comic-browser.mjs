@@ -27,6 +27,14 @@ async function context(token,theme='tea',width=1440){
    const response=await c.request.fetch(req.url(),{method:req.method(),headers,data:req.postDataBuffer(),maxRedirects:0});return r.fulfill({response});}
   return r.continue();});c.on('page',p=>p.on('pageerror',e=>result.errors.push(e.message)));return c;
 }
+// Browser pages can still be fetching review summaries after their assertions.
+// Drain the owned route handlers before disposing their APIRequestContext;
+// do not swallow handler errors or abandon requests with ignoreErrors.
+async function closeContext(c){
+ await c.unrouteAll({behavior:'wait'});
+ await c.close();
+ const index=contexts.indexOf(c);if(index>=0)contexts.splice(index,1);
+}
 async function api(c,path,method='GET',data,expected=200,extra={}){
  const r=await c.request.fetch(origin+path,{method,headers:{Host:'reader.example.invalid',Origin:canonical,...extra},...(data===undefined?{}:{data}),maxRedirects:0});assert.equal(r.status(),expected,`${method} ${path}: ${await r.text()}`);return r.json();
 }
@@ -96,7 +104,7 @@ try{
   assert.equal(await card.getByRole('link',{name:'Продолжить чтение',exact:true}).getAttribute('href'),'https://example.invalid/story?page=97');
   const content=await p.content();assert.equal(content.includes(futureUrl.split('/').at(-1)),false,'future stage must not enter reader props');
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  const image=resolve(out,theme+'-'+width+'.png');await p.screenshot({path:image,fullPage:true});result.screenshots.push(image);await c.close();
+  const image=resolve(out,theme+'-'+width+'.png');await p.screenshot({path:image,fullPage:true});result.screenshots.push(image);await closeContext(c);
  }
  // Real form updates, reset and completion, persisted reload (lost response recovery).
  const p=await reader.newPage();await p.goto(origin+'/comics/'+prefix+'-whole');const card=p.locator('[data-whole-story]');
@@ -119,7 +127,7 @@ try{
   assert.equal((await api(admin,endpoint)).readingMinutes,newMinutes);
   assert.equal(await workspace.locator('.admin-studio-chapters-panel').isVisible(),false);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  const image=resolve(out,'admin-'+theme+'-'+width+'.png');await p.screenshot({path:image,fullPage:true});result.screenshots.push(image);await c.close();
+  const image=resolve(out,'admin-'+theme+'-'+width+'.png');await p.screenshot({path:image,fullPage:true});result.screenshots.push(image);await closeContext(c);
  }
  result.checks.push('ADMIN_EDITOR_FORMAT_FORM_SAVE_NO_NESTED_FORM_3_THEMES_MOBILE_DESKTOP');
 
@@ -127,6 +135,7 @@ try{
  result.status='PASS';console.log('WHOLE_COMIC_BROWSER=PASS');
 }catch(e){result.status='FAIL';result.failure=String(e.stack??e);console.error(e);process.exitCode=1;}
 finally{
+ for(const c of [...contexts])await closeContext(c);
  await browser.close();await q('UPDATE site_access_policy SET public_registration=$1,beta_only=$2,revision=$3,updated_at=$4 WHERE id=1',[policy.public_registration,policy.beta_only,policy.revision,policy.updated_at]);
  await q('DELETE FROM administrative_audit_events WHERE actor_user_id=ANY($1::int[])',[users.map(u=>u.id)]);
  await q('DELETE FROM comics WHERE id=ANY($1::int[])',[books]);await q('DELETE FROM users WHERE id=ANY($1::int[])',[users.map(u=>u.id)]);await pool.end();await writeFile(resolve(out,'RESULTS.json'),JSON.stringify(result,null,2)+'\n');
