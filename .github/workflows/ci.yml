@@ -824,11 +824,6 @@ jobs:
           echo "STAGE_KEY_PATH=$HOME/.ssh/comic-stage" >> "$GITHUB_ENV"
       - name: Require exact staged source and fresh acceptance
         run: python3 deploy/staging/promotion.py
-      - name: Record accepted stage retention evidence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RETENTION_PREPARED_RECEIPT: ${{ needs.publish.outputs.retention_receipt }}
-        run: python3 deploy/disk-guard/release_receipt.py accept --environment staging --revision "$GITHUB_SHA"
       - name: Remove stage identity
         if: always()
         run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
