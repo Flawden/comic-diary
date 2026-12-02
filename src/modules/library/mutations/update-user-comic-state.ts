@@ -3,6 +3,7 @@ import { and, eq, or } from "drizzle-orm";
 
 import { db } from "@/db";
 import {
+  comicReadingSettings,
   comics,
   userComics,
   users,
@@ -141,6 +142,8 @@ async function getUserComicContext(
     );
   }
 
+  const [structure] = await db.select({mode:comicReadingSettings.mode}).from(comicReadingSettings).where(eq(comicReadingSettings.comicId,comicId));
+  const isWhole = structure?.mode === "WHOLE";
   const chapterReading = await getChapterReading(userId, comicId);
   const progressCeiling =
     await getChapterProgressCeiling(
@@ -159,7 +162,7 @@ async function getUserComicContext(
     ...context,
     currentChapter,
     progressCeiling: chapterReading.registered ? progressCeiling : null,
-    hasRegistry: chapterReading.registered,
+    hasRegistry: chapterReading.registered, isWhole,
   };
 }
 
@@ -311,7 +314,7 @@ export async function changeUserComicProgress(
       comicId,
     );
 
-  if (context.hasRegistry) throw new Error("Use chapter reading actions for registered titles");
+  if (context.isWhole || context.hasRegistry) throw new Error("Use chapter reading actions for registered titles");
 
   let nextChapter =
     context.currentChapter + delta;
@@ -435,7 +438,7 @@ export async function updateUserComicDiary(
 
 export async function setLegacyComicProgress(userId: number, comicId: number, count: number) {
   const context = await getUserComicContext(userId, comicId);
-  if (context.hasRegistry || !Number.isSafeInteger(count) || count < 0 || count > 2147483647 ||
+  if (context.isWhole || context.hasRegistry || !Number.isSafeInteger(count) || count < 0 || count > 2147483647 ||
       (context.progressCeiling !== null && count > context.progressCeiling)) throw new Error("Invalid legacy progress");
   await db.update(userComics).set({ currentChapter: count, updatedAt: new Date(),
     status: count > 0 && context.status === "WANT_TO_READ" ? "READING" : context.status,

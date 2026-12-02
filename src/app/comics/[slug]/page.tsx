@@ -1,3 +1,6 @@
+import "@/modules/whole-comic/whole-comic.css";
+import { WholeStory } from "@/modules/whole-comic/WholeStory";
+import { wholeReaderView } from "@/modules/whole-comic/service";
 import { randomUUID } from "node:crypto";
 import { hasPermission } from "@/modules/auth/permissions";
 import { Reviews } from "@/modules/community/Reviews";
@@ -74,6 +77,8 @@ export default async function ComicPage({
     notFound();
   }
 
+  const whole = await wholeReaderView(comic.id, currentUser?.id ?? null);
+  const isWhole = whole?.mode === "WHOLE";
   const commentsRefreshToken = randomUUID();
   const communityRatings = await getCommunityRatings(comic.id, currentUser?.id ?? null);
   const back = listReturn(await searchParams, comic.id);
@@ -137,7 +142,7 @@ export default async function ComicPage({
         <div className="wd-identity">
           <p className="wd-hero-eyebrow">{comic.categoryName}</p>
           <h1 className={Array.from(comic.title).length > 20 ? "wd-title--long" : undefined}>{comic.title}</h1>
-          <span className="wd-hero-meta">{[comic.workType!=="UNKNOWN" && workTypeLabels[comic.workType],new Intl.NumberFormat("ru").format(total)+" "+({one:"глава",few:"главы",many:"глав"}[new Intl.PluralRules("ru").select(total) as "one"|"few"|"many"]??"глав")].filter(Boolean).join(" · ")}</span>
+          <span className="wd-hero-meta">{[comic.workType!=="UNKNOWN" && workTypeLabels[comic.workType],isWhole ? `Цельный комикс · ${whole.totalPages} стр.` : new Intl.NumberFormat("ru").format(total)+" "+({one:"глава",few:"главы",many:"глав"}[new Intl.PluralRules("ru").select(total) as "one"|"few"|"many"]??"глав")].filter(Boolean).join(" · ")}</span>
           <div className="wd-hero-badges">
             {comic.ageRating!==null&&<small className="wd-age-rating">{comic.ageRating}+</small>}
             <a href="#reviews" className="wd-hero-rating" aria-label={communityRatings?.overall.average==null?'Рейтинг читателей: оценок пока нет':`Рейтинг читателей: ${communityRatings.overall.average.toFixed(1)} из 5`}><WorkIcon name="star"/>{communityRatings?.overall.average==null?'—':communityRatings.overall.average.toLocaleString('ru',{maximumFractionDigits:1,minimumFractionDigits:1})}{communityRatings&&communityRatings.overall.votes>0&&<span> · {formatRatingVotes(communityRatings.overall.votes)}</span>}</a>
@@ -147,7 +152,7 @@ export default async function ComicPage({
               <small>{comic.publicationStatus === "HIDDEN" ? "Скрыт из публичного каталога" : "Архивный комикс"}</small>
             ) : null}
           </div>
-          {readingState?.inLibrary && readingState.chapterReading.registered ?
+          {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
             <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
           <div className="wd-hero-actions">
             <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
@@ -159,8 +164,8 @@ export default async function ComicPage({
           {genreNames.length>0&&<ul className="wd-genre-tags" aria-label="Жанры произведения">{genreNames.map(name=><li key={name}>{name}</li>)}</ul>}
         </aside>
       </header>
-      <WorkTabs count={total} reviews={<>
-        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={
+      <WorkTabs firstLabel={isWhole ? "Страницы" : "Главы"} count={isWhole ? whole.totalPages! : total} reviews={<>
+        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :
         <div className={`wd-chapter-content${visibleChapters.length === 0 ? " wd-chapter-content--empty" : ""}`}>
           {visibleChapters.length === 0 ? (
             <div className="wd-empty-state">
@@ -180,6 +185,7 @@ export default async function ComicPage({
             </div>
           ) : null}
           <ChapterReadingPanel
+            volumeDisplay={whole?.mode === "SINGLE" || whole?.mode === "MULTI" ? whole.mode : undefined}
             comicId={comic.id}
             readerId={currentUser?.id ?? null}
             chapters={visibleChapters.map((chapter) => ({ id: chapter.id, displayCode: chapter.displayCode, title: chapter.title, coverUrl: chapterCoverUrls.get(chapter.id) ?? null, pageCount:chapterMeasures.get(chapter.id)?.pageCount??null,readingMinutes:chapterMeasures.get(chapter.id)?.readingMinutes??null,sourceUrl: chapter.status === "RELEASED" ? chapter.sourceUrl : null, sortOrder: chapter.sortOrder, volumeNumber: chapter.volumeNumber, status: chapter.status, kind: chapter.kind, supersedesChapterId: chapter.supersedesChapterId, expectedRelease: chapter.expectedRelease }))}
@@ -231,7 +237,7 @@ export default async function ComicPage({
         {(comic.workFormat !== "UNKNOWN" || comic.totalChapters !== null) && (
           <dl className="wd-about-facts">
             {comic.workFormat !== "UNKNOWN" && <div><dt>Формат</dt><dd>{workFormatLabels[comic.workFormat]}</dd></div>}
-            {comic.totalChapters !== null && <div><dt>Заявлено глав</dt><dd>{comic.totalChapters}</dd></div>}
+            {!isWhole && comic.totalChapters !== null && <div><dt>Заявлено глав</dt><dd>{comic.totalChapters}</dd></div>}
           </dl>
         )}
         {!comic.translatorNote && !comic.authorName && !comic.translatorName && comic.workFormat === "UNKNOWN" && comic.totalChapters === null && <p className="wd-about-placeholder">Дополнительные сведения пока не добавлены.</p>}
@@ -389,6 +395,7 @@ export default async function ComicPage({
 
               {readingState?.inLibrary ? (
                 <div className="wd-dashboard">
+                  {isWhole ? <p>{whole.pages} из {whole.totalPages} стр. · {whole.percent}%. <a href="#chapters">Изменить прогресс истории</a></p> : <>
                   <details className="wd-edit"><summary>Статус <b>{{WANT_TO_READ:"Хочу прочитать",READING:"Читаю",COMPLETED:"Прочитано",ON_HOLD:"На паузе"}[readingState.status]} ⌄</b></summary>
                   <ReadingStatusForm key={`${comic.id}:${comic.seriesStatus}:${readingState.status}:${readingState.currentChapter}:${readingState.chapterReading.specialReadCount}`}
                     comicId={comic.id} status={readingState.status}
@@ -435,6 +442,7 @@ export default async function ComicPage({
                     return <p key={kind} className="mt-1 text-sm">{kind === "MAIN" ? "Средняя по главам" : "По спецвыпускам"}: <strong>{average === null ? "Без оценки" : average.toLocaleString("ru", {minimumFractionDigits:1, maximumFractionDigits:1}) + " / 5"}</strong> · оценено {rated} из {read} прочитанных</p>;
                   })}
                   <div className="wd-diary-prompt-card"><PromptSwitch/></div>
+                  </>}
                   <details className="journal-editor"><summary>Обновления <span>{!readingState.inLibrary ? "При возврате" : readingState.trackingEnabled ? "Включены" : "Выключены"}</span></summary><TrackingControl comicId={comic.id} enabled={readingState.trackingEnabled} inLibrary={readingState.inLibrary} /></details>
                 </div>
               ) : readingState ? (

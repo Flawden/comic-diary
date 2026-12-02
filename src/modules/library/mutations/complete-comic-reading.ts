@@ -1,6 +1,6 @@
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { chapters, comics, userChapterReads, userComics } from "@/db/schema";
+import { comicReadingSettings, chapters, comics, userChapterReads, userComics } from "@/db/schema";
 import { SHARED_CATALOG_ADVISORY_LOCK } from "@/modules/catalog/canonical-catalog-write";
 import { completionSnapshot, isCompletionScope, type CompletionScope } from "../completion-model";
 
@@ -10,6 +10,8 @@ export async function completeComicReading(userId: number, comicId: number, scop
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${SHARED_CATALOG_ADVISORY_LOCK})`);
     await tx.select({ id: comics.id }).from(comics).where(eq(comics.id, comicId)).for("update");
+    const [structure]=await tx.select().from(comicReadingSettings).where(eq(comicReadingSettings.comicId,comicId));
+    if(structure?.mode === "WHOLE") throw new Error("Save the exact pages read on the story page");
     const [context] = await tx.select({ slug: comics.slug, total: comics.totalChapters, seriesStatus: comics.seriesStatus, status: userComics.status,
       currentChapter: userComics.currentChapter, startedAt: userComics.startedAt, completedAt: userComics.completedAt })
       .from(userComics).innerJoin(comics, eq(comics.id, userComics.comicId))

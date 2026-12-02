@@ -13,6 +13,7 @@ import {
 } from "@/db";
 
 import {
+  comicReadingSettings,
   categories,
   comics,
 } from "@/db/schema";
@@ -89,6 +90,7 @@ export async function getComics(
 
   return db
     .select({
+      readingMode: comicReadingSettings.mode, wholeTotal: comicReadingSettings.totalPages,
       id: comics.id,
       slug: comics.slug,
       title: comics.title,
@@ -117,6 +119,7 @@ export async function getComics(
         categories.name,
     })
     .from(comics)
+    .leftJoin(comicReadingSettings, eq(comicReadingSettings.comicId, comics.id))
     .leftJoin(
       categories,
       eq(
