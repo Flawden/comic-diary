@@ -7,6 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import pg from 'pg';
+import { readerOrigin, readerTlsOptions } from './reader-browser-fixture.mjs';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (process.env.CI !== 'true' || !databaseUrl ||
@@ -16,7 +17,8 @@ if (process.env.CI !== 'true' || !databaseUrl ||
 }
 if (!process.env.WD_BROWSER_ROOT) throw new Error('WD_BROWSER_ROOT is required');
 const { chromium } = createRequire(join(process.env.WD_BROWSER_ROOT, 'package.json'))('playwright-core');
-const origin = 'http://127.0.0.1:3102';
+const origin = readerOrigin();
+const tlsOptions = readerTlsOptions(origin);
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 });
 const stamp = `admin-core-${randomUUID().slice(0, 12)}`;
 const title = `ADMIN CORE fixture ${stamp}`;
@@ -25,6 +27,9 @@ const categorySlug = `category-${stamp}`;
 const output = process.env.ADMIN_CORE_OUTPUT ?? '/tmp/admin-core-01';
 const fixture = { adminId: null, readerId: null, categoryId: null, extraCategoryId: null, comicId: null };
 let browser, adminPage, stage = 'setup';
+// Paths/status only: never record cookies, authorization headers or query data.
+const serverFailures = [];
+const nativeFormNavigations = [];
 
 // Screenshots are visual-only. All data is a synthetic disposable CI fixture.
 async function adminPreview(filename) {
@@ -138,15 +143,32 @@ async function main() {
   const readerToken = await addSession(fixture.readerId);
 
   browser = await chromium.launch({ channel: 'chrome', headless: true });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ ...tlsOptions,  viewport: { width: 1440, height: 900 } });
   await context.addCookies([{ name: 'comic_diary_session', value: adminToken, url: origin }]);
   adminPage = await context.newPage();
+  adminPage.on('response', response => {
+    if (response.status() >= 500 && new URL(response.url()).origin === origin) {
+      serverFailures.push({ path: new URL(response.url()).pathname, status: response.status() });
+    }
+  });
+  adminPage.on('request', request => {
+    const url = new URL(request.url());
+    if (request.isNavigationRequest() && request.method() === 'GET' &&
+        url.origin === origin && url.pathname === '/admin/comics' &&
+        (url.searchParams.has('title') || url.searchParams.has('coverUrl'))) {
+      nativeFormNavigations.push({ path: url.pathname, method: 'GET' });
+    }
+  });
   adminPage.setDefaultTimeout(25000);
 
   stage = 'admin page authorization';
   await adminPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
   assert.equal(new URL(adminPage.url()).pathname, '/admin/comics', 'admin unexpectedly redirected');
   await adminPage.getByRole('heading', { name: 'Управление комиксами' }).waitFor();
+  const foreignOrigin = await context.request.post(`${origin}/api/admin/catalog/comics`, {
+    headers: { Origin: 'https://untrusted.example.invalid' }, data: {},
+  });
+  assert.equal(foreignOrigin.status(), 403, 'production Origin protection must remain enforced');
 
   stage = 'UX05 admin navigation and category modal create/edit';
   assert.equal(await adminPage.locator('.admin-shell-nav').getByRole('link', { name: 'Главы', exact: true }).count(), 0,
@@ -512,7 +534,7 @@ async function main() {
       {name:'tablet768',width:768,height:900},
       {name:'desktop1440',width:1440,height:900},
     ]) {
-      const qaContext = await browser.newContext({
+      const qaContext = await browser.newContext({ ...tlsOptions,
         viewport:{width:view.width,height:view.height},
         reducedMotion:'reduce',locale:'ru-RU',
       });
@@ -703,7 +725,7 @@ async function main() {
   assert.equal(assignToReaderChapter.status(),200,'UX09: reader chapter artwork update');
 
   stage = 'public reader view';
-  const guestContext = await browser.newContext({ viewport: { width: 900, height: 800 } });
+  const guestContext = await browser.newContext({ ...tlsOptions,  viewport: { width: 900, height: 800 } });
   const guest = await guestContext.newPage();
   const published = await guest.goto(`${origin}/comics/${stamp}`, { waitUntil: 'load' });
   assert.equal(published?.status(), 200, 'published work must be accessible to guests');
@@ -852,7 +874,7 @@ async function main() {
   console.log('ADMIN_CORE_UX051_DESKTOP_PROFILE=PASS');
 
   stage = 'reader forbidden from admin UI/API';
-  const readerContext = await browser.newContext();
+  const readerContext = await browser.newContext(tlsOptions);
   await readerContext.addCookies([{ name: 'comic_diary_session', value: readerToken, url: origin }]);
   const readerPage = await readerContext.newPage();
   await readerPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
@@ -865,8 +887,11 @@ async function main() {
   console.log('ADMIN_CORE_READER_FORBIDDEN=PASS');
 
   stage = 'complete';
+  assert.deepEqual(serverFailures, [], 'admin journey must not encounter transient server 5xx');
+  assert.deepEqual(nativeFormNavigations, [], 'admin saves must use the hydrated client handler');
   await writeFile(join(output, 'admin-core-result.json'), JSON.stringify({
     pass: true, stages: ['draft', 'cover', 'edit/reload', 'chapter', 'chapter edit', 'advanced atomic revision', 'publication', 'reader authorization'],
+    serverFailures, nativeFormNavigations,
   }, null, 2));
   console.log('ADMIN_CORE_01=PASS');
 }
@@ -878,6 +903,7 @@ try {
   await mkdir(output, { recursive: true }).catch(() => {});
   await writeFile(join(output, 'admin-core-result.json'), JSON.stringify({
     pass: false, stage, error: error instanceof Error ? error.message : String(error),
+    serverFailures, nativeFormNavigations,
   }, null, 2)).catch(() => {});
   if (adminPage) await adminPage.screenshot({ path: join(output, 'admin-core-failure.png'), fullPage: true, caret: 'initial' }).catch(() => {});
   process.exitCode = 1;
