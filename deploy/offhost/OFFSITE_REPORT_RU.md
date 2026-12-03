@@ -93,8 +93,34 @@ python deploy/offhost/check_local_restore.py --rclone-exe C:\QA\rclone.exe --pro
 На Linux: unittest discover offhost `test*.py` и keeper `test_keeper.py`.
 Для crypt/PG нужны reviewed Windows rclone с зафиксированным digest и уже
 имеющийся postgres:17-alpine; скрипт не pull/build и не читает реальные backups.
-Обычный действующий CI пока не включает Windows real crypt/PG offsite drill:
-для него требуется отдельный reviewed workflow change, а не формальный skip.
+Действующий CI включает Python offhost suite через `test*.py` и PowerShell 5.1
+BackupPull suite. Windows real crypt/PG offsite drill и KeePass SDK drill пока
+выполняются отдельно: для них нужен reviewed workflow change, а не формальный skip.
+
+## Продолжение: Recovery Kit и планы внедрения
+
+Подготовлены owner-only GUI `New-RecoveryKit.ps1`, KeePass SDK core и synthetic
+`Test-RecoveryKit.ps1`. Проверен KeePass 2.62 Portable: официальный ZIP SHA-256 и
+Valid Authenticode. Рабочая operational база ещё не создана: мастер-пароль вводит
+сам владелец, затем подтверждает независимое сохранение KDBX. Выбран KeePass,
+дополнительная USB-копия будет отдельным шагом. GUI construction и PowerShell 5.1
+parser PASS; Windows UTF-8 BOM задан для корректного русского текста. Полный
+Linux offhost suite повторно 37 PASS, Windows offsite 29 PASS. Предложенная
+будущая policy: 24 Linux regression tests PASS без skips и extra negative matrix
+PASS, действующая policy не изменена. Повторный VPS read-only status: 8 контейнеров
+работают, timers active, свободно 8 646 176 768 B (около 8,05 GiB).
+
+Synthetic KDBX4/Argon2id roundtrip PASS: правильный/неправильный пароль,
+запрет overwrite, отсутствие plaintext secrets в файле, открытие копии после
+удаления исходного synthetic KDBX без DPAPI. Это не подтверждает сохранность
+реального Kit и не заменяет проверку на другом компьютере.
+
+Планы: `docs/infra-offsite/RECOVERY_KIT_OWNER_RU.md`,
+`RECEIPT_TRANSPORT_PLAN_RU.md`, `HOST_ONLY_INTEGRATION_PLAN_RU.md`.
+Host-only patch подготовлен **как неприменённое предложение**; текущая policy и
+build context не изменены. Применение только со следующим отдельно разрешённым
+продуктовым релизом. SSH-транспорт/receiver/Keeper installation требуют отдельного
+согласования. Google preflight и реальный cloud restore всё ещё НЕ ВЫПОЛНЕНЫ.
 
 ## Внедрение и оставшиеся действия
 
