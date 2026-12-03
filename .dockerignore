@@ -9,3 +9,8 @@ README.md
 # Runtime media is mounted separately
 .media
 .qa
+
+# INFRA-CI-01: independent host tooling and docs never enter application builds.
+deploy/disk-guard/
+deploy/keeper/
+docs/
