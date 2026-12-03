@@ -52,12 +52,27 @@ jobs:
   verify:
     name: Verify
     needs: [classify]
+    if: always()
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
 
     steps:
+      - name: Require a successful and consistent classification (never a skipped required check)
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.classify.result }}
+          REQUIRES_DEPLOYMENT: ${{ needs.classify.outputs.requires_deployment }}
+          SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
+          CATEGORY: ${{ needs.classify.outputs.category }}
+        run: |
+          test "$CLASSIFICATION_RESULT" = success
+          case "$REQUIRES_DEPLOYMENT:$SAFE_SOURCE_ONLY" in
+            true:false) ;;
+            false:true) test "$CATEGORY" = INFRASTRUCTURE || test "$CATEGORY" = DOCUMENTATION ;;
+            *) exit 1 ;;
+          esac
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -846,7 +861,7 @@ jobs:
   staging-release-gate:
     name: Staging release gate
     needs: [classify]
-    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -858,6 +873,10 @@ jobs:
       STAGING_DEPLOY_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
       STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
     steps:
+      - name: Reject failed classification before accessing stage credentials
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.classify.result }}
+        run: test "$CLASSIFICATION_RESULT" = success
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -1030,8 +1049,8 @@ jobs:
 
   deploy-staging:
     name: Deploy staging
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
-    needs: [publish]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.classify.outputs.requires_deployment != 'false'
+    needs: [classify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staging
@@ -1088,8 +1107,9 @@ jobs:
 
   deploy:
     name: Deploy production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'
     needs:
+      - classify
       - publish
 
     runs-on: ubuntu-latest

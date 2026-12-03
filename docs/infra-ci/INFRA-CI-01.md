@@ -77,6 +77,13 @@ existing names. Verify depends on successful classification. Product and mixed
 changes retain Docker verification build, publication, exact stage acceptance,
 fresh stage SSH probe, production deployment and HTTPS smoke.
 
+Verify runs with `always()` and explicitly rejects failed classification or
+inconsistent decision outputs before checking out or testing the source. A
+broken classification job therefore fails a required check instead of turning
+it into a skipped dependency. The master gate likewise rejects classification
+failure before stage credential setup. Both deployment jobs also have explicit
+decision guards, in addition to their dependency on a successful Publish job.
+
 Only an explicit `requires_deployment=false` suppresses the Docker verification
 build and Publish job. With Publish skipped, both downstream Deploy jobs are
 skipped without runner/SSH/provider-token setup or VPS connection. Dependency

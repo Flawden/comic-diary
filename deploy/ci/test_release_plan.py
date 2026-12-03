@@ -76,6 +76,7 @@ class GitPlanningTests(unittest.TestCase):
                 result = self.plan(self.commit())
                 self.assertEqual(result['category'], category)
                 self.assertEqual(result['requiresDeployment'], release)
+                self.assertEqual(result['safeSourceOnly'], not release)
 
     def test_mixed_documentation_and_infrastructure_requires_release(self):
         self.write('README.md', 'updated')
@@ -320,6 +321,14 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertIn("needs.classify.outputs.requires_deployment != 'false'", workflow)
         self.assertIn("needs.classify.outputs.safe_source_only != 'true'", workflow)
         self.assertIn('needs: [classify]', workflow)
+        verify = workflow.split('\n  verify:\n', 1)[1].split('\n  windows-backup-client:', 1)[0]
+        self.assertIn('if: always()', verify)
+        self.assertIn('test "$CLASSIFICATION_RESULT" = success', verify)
+        self.assertIn('case "$REQUIRES_DEPLOYMENT:$SAFE_SOURCE_ONLY"', verify)
+        for job in ('publish', 'deploy-staging', 'deploy'):
+            section = workflow.split('\n  ' + job + ':\n', 1)[1].split('\n    runs-on:', 1)[0]
+            self.assertIn("needs.classify.outputs.requires_deployment != 'false'", section)
+            self.assertIn('classify', section.split('needs:', 1)[1])
         self.assertNotIn('skip-ci', workflow)
         self.assertNotIn('pull_request.labels', workflow)
         for name in ('Verify', 'Windows backup client', 'PostgreSQL release checks', 'Staging release gate'):
