@@ -11,14 +11,76 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  classify:
+    name: Classify complete release diff
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    outputs:
+      requires_deployment: ${{ steps.plan.outputs.requires_deployment }}
+      safe_source_only: ${{ steps.plan.outputs.safe_source_only }}
+      category: ${{ steps.plan.outputs.category }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Plan using the trusted base classifier, never PR policy code
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF:$BASE_BRANCH" in
+            pull_request:*:master|pull_request:*:staging) ;;
+            push:refs/heads/master:|push:refs/heads/staging:) ;;
+            push:refs/heads/*:) TRUSTED_BASE="$(git rev-parse --verify refs/remotes/origin/staging 2>/dev/null || true)" ;;
+            *) TRUSTED_BASE='' ;;
+          esac
+          if [[ "$TRUSTED_BASE" =~ ^[0-9a-f]{40}$ ]] && \
+             git show "$TRUSTED_BASE:deploy/ci/release_plan.py" > "$RUNNER_TEMP/trusted-release-plan.py"; then
+            python3 "$RUNNER_TEMP/trusted-release-plan.py" --output "$RUNNER_TEMP/release-plan.json"
+          else
+            # Bootstrap/missing policy is a full release, never a self-exemption.
+            printf 'requires_deployment=true\nsafe_source_only=false\ncategory=UNKNOWN\n' >> "$GITHUB_OUTPUT"
+            printf '{"category":"UNKNOWN","requiresDeployment":true,"safeSourceOnly":false,"reason":"NO_TRUSTED_BASE_POLICY"}\n' > "$RUNNER_TEMP/release-plan.json"
+          fi
+          cat "$RUNNER_TEMP/release-plan.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve source/deployment distinction (no deployment record written)
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-plan-${{ github.run_id }}-${{ github.event_name }}
+          path: ${{ runner.temp }}/release-plan.json
+          retention-days: 7
+
   verify:
     name: Verify
+    needs: [classify]
+    if: always()
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
 
     steps:
+      - name: Require a successful and consistent classification (never a skipped required check)
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.classify.result }}
+          REQUIRES_DEPLOYMENT: ${{ needs.classify.outputs.requires_deployment }}
+          SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
+          CATEGORY: ${{ needs.classify.outputs.category }}
+        run: |
+          set -euo pipefail
+          test "$CLASSIFICATION_RESULT" = success
+          case "$REQUIRES_DEPLOYMENT:$SAFE_SOURCE_ONLY" in
+            true:false) ;;
+            false:true) test "$CATEGORY" = INFRASTRUCTURE || test "$CATEGORY" = DOCUMENTATION ;;
+            *) exit 1 ;;
+          esac
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -30,6 +92,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: INFRA-CI-01 complete diff and release boundary tests
+        run: python3 -m unittest discover -s deploy/ci -p 'test*.py' -v
 
       - name: Check runner clock before temporal security assertions
         run: node scripts/clock-health.mjs
@@ -256,6 +321,13 @@ jobs:
             --workdir /work python:3.12-alpine \
             python -m unittest discover -s deploy/disk-guard -p 'test*.py' -v
 
+      - name: Retention boot locks with real systemd-tmpfiles in a disposable filesystem
+        if: hashFiles('deploy/disk-guard/test_retention_boot_locks.py') != ''
+        run: |
+          command -v systemd-tmpfiles
+          sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+            -s deploy/disk-guard -p test_retention_boot_locks.py -v
+
       - name: BR02 post-deploy smoke logic tests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -273,6 +345,7 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
 
       - name: Build Docker verification image
+        if: needs.classify.outputs.requires_deployment != 'false'
         run: docker build -t comic-diary:ci .
 
   windows-backup-client:
@@ -795,7 +868,8 @@ jobs:
 
   staging-release-gate:
     name: Staging release gate
-    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    needs: [classify]
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -807,10 +881,15 @@ jobs:
       STAGING_DEPLOY_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
       STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
     steps:
+      - name: Reject failed classification before accessing stage credentials
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.classify.result }}
+        run: test "$CLASSIFICATION_RESULT" = success
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Install stage-only identity
+        if: needs.classify.outputs.safe_source_only != 'true'
         env:
           STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
           STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
@@ -823,15 +902,23 @@ jobs:
           printf '%s\n' "$STAGE_HOST_KEYS" > "$HOME/.ssh/known_hosts"
           echo "STAGE_KEY_PATH=$HOME/.ssh/comic-stage" >> "$GITHUB_ENV"
       - name: Require exact staged source and fresh acceptance
-        run: python3 deploy/staging/promotion.py
+        env:
+          SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
+        run: |
+          if [ "$SAFE_SOURCE_ONLY" = true ]; then
+            python3 deploy/staging/promotion.py --source-only
+          else
+            python3 deploy/staging/promotion.py
+          fi
       - name: Remove stage identity
         if: always()
         run: rm -f "$HOME/.ssh/comic-stage" "$HOME/.ssh/known_hosts"
 
   publish:
     name: Publish immutable image
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.classify.outputs.requires_deployment != 'false'
     needs:
+      - classify
       - verify
       - database
       - windows-backup-client
@@ -970,8 +1057,8 @@ jobs:
 
   deploy-staging:
     name: Deploy staging
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
-    needs: [publish]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.classify.outputs.requires_deployment != 'false'
+    needs: [classify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staging
@@ -1028,8 +1115,9 @@ jobs:
 
   deploy:
     name: Deploy production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'
     needs:
+      - classify
       - publish
 
     runs-on: ubuntu-latest

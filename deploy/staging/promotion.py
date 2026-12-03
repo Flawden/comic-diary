@@ -16,7 +16,13 @@ def validate_event(event,repository):
 def gh(path): return json.loads(subprocess.check_output(['gh','api',path],text=True))
 
 def main():
-    repo=os.environ['GITHUB_REPOSITORY'];sha=validate_event(json.load(open(os.environ['GITHUB_EVENT_PATH'])),repo)
+    repo=os.environ['GITHUB_REPOSITORY']
+    with open(os.environ['GITHUB_EVENT_PATH']) as handle: event=json.load(handle)
+    sha=validate_event(event,repo)
+    if sys.argv[1:]==['--source-only']:
+        print('STAGING_RELEASE_GATE=PASS; SOURCE_ONLY; BRANCH_AND_TREE_VERIFIED; NO_DEPLOYMENT_RECORDED; '+sha)
+        return
+    if sys.argv[1:]: raise ValueError('Unknown promotion arguments')
     deployments=gh(f'repos/{repo}/deployments?environment=staging&sha={sha}&per_page=100')
     passed=False
     for deployment in deployments:
