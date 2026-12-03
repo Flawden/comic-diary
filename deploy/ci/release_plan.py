@@ -111,7 +111,7 @@ def context_safe(head, run=git):
 
 
 def gh(path):
-    return json.loads(command('gh', 'api', path))
+    return json.loads(command('gh', 'api', '--hostname', 'github.com', path))
 
 
 def deployed(environment, api=gh):
@@ -216,9 +216,13 @@ def event_range(event, event_name, sha, ref, repository, run=git):
         base = pr['base']['sha']
         if run('rev-parse', sha + '^2').decode().strip() != pr['head']['sha']:
             raise Uncertain('NOT_EXACT_PR_MERGE')
+        if run('rev-parse', sha + '^1').decode().strip() != base:
+            raise Uncertain('NOT_CURRENT_BASE_MERGE')
         target = pr['base']['ref']
     elif event_name == 'push':
         base, target = event['before'], ref.removeprefix('refs/heads/')
+        if not ref.startswith('refs/heads/'):
+            raise Uncertain('NOT_A_BRANCH_PUSH')
         if event.get('after') != sha or event.get('forced') is not False or event.get('deleted') is not False:
             raise Uncertain('UNTRUSTED_PUSH')
     else:

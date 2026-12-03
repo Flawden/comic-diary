@@ -197,6 +197,10 @@ class GitPlanningTests(unittest.TestCase):
                                                'refs/pull/1/merge', 'Flawden/comic-diary')
         result = policy.plan(base, merge, environments, lambda _: {'sha': self.base})
         self.assertTrue(result['safeSourceOnly'])
+        event['pull_request']['base']['sha'] = head
+        with self.assertRaises(policy.Uncertain):
+            policy.event_range(event, 'pull_request', merge, 'refs/pull/1/merge', 'Flawden/comic-diary')
+        event['pull_request']['base']['sha'] = self.base
         # Exercise the actual gate, including branch and identical tree checks.
         sys.path.insert(0, str(self.old / 'deploy/staging'))
         self.addCleanup(sys.path.pop, 0)
