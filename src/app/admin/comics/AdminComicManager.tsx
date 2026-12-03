@@ -1,4 +1,6 @@
 "use client";
+import "@/modules/whole-comic/whole-comic.css";
+import { WholeComicEditor } from "@/modules/whole-comic/WholeComicEditor";
 
 import { expectedReleasePrecision, formatExpectedRelease, formatReleasedAt, isValidExpectedRelease, type ExpectedReleasePrecision } from "@/modules/catalog/chapter-release-dates";
 import { AdminComicList } from "@/modules/catalog/components/AdminComicList";
@@ -69,6 +71,7 @@ type AdminChapter = {
 };
 
 type AdminComic = {
+  readingMode?: "SINGLE"|"MULTI"|"WHOLE"|null;
   id: number;
   slug: string;
   title: string;
@@ -792,6 +795,8 @@ export function AdminComicManager({
   } | null>(null);
   const [comicDirty, setComicDirty] = useState<Record<number, boolean>>({});
   const [volumeTitleDirty, setVolumeTitleDirty] = useState<Record<number, boolean>>({});
+  const [readingModes, setReadingModes] = useState<Record<number, string>>({});
+  const [wholeDirty, setWholeDirty] = useState<Record<number, boolean>>({});
   const [presentationDirty, setPresentationDirty] = useState<Record<number, boolean>>({});
   const [volumeTitleRevision, setVolumeTitleRevision] = useState<Record<number, number>>({});
   const [comicCoverUrls, setComicCoverUrls] = useState<Record<number, string>>({});
@@ -924,7 +929,7 @@ export function AdminComicManager({
     Object.values(comicDirty).some(Boolean) ||
     Object.values(coverUploads).some(Boolean) ||
     Object.values(volumeTitleDirty).some(Boolean) ||
-    Object.values(presentationDirty).some(Boolean) ||
+    Object.values(presentationDirty).some(Boolean) || Object.values(wholeDirty).some(Boolean) ||
     createDirty;
 
   function requestComicSwitchConfirmation(): Promise<boolean> {
@@ -1741,7 +1746,7 @@ export function AdminComicManager({
       <AdminComicList comics={initialComics} categories={categories}
         onCreate={openCreateWizard}
         onSelectionChange={async currentId => {
-          if (currentId !== null && (comicDirty[currentId] || volumeTitleDirty[currentId] || presentationDirty[currentId])) {
+          if (currentId !== null && (comicDirty[currentId] || volumeTitleDirty[currentId] || presentationDirty[currentId] || wholeDirty[currentId])) {
             const confirmed = await requestComicSwitchConfirmation();
             if (!confirmed) return false;
             discardComicChanges(currentId);
@@ -1803,6 +1808,9 @@ export function AdminComicManager({
                     ))}
                   </nav>
 
+                  <div hidden={studioTab !== "metadata" && studioTab !== "chapters"}>
+                      <WholeComicEditor onModeChange={mode => setReadingModes(previous => ({...previous,[comic.id]:mode}))} comicId={comic.id} disabled={busyKey !== null || editingChapterId !== null} onDirtyChange={dirty => setWholeDirty(previous => ({...previous,[comic.id]:dirty}))}/>
+                  </div>
                   <form
                     ref={form => {
                       if (!form) {
@@ -1860,7 +1868,7 @@ export function AdminComicManager({
                       </p>
                     ) : null}
 
-                    <section hidden={studioTab !== "chapters"} className="admin-studio-chapters-panel mt-6 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
+                    <section hidden={studioTab !== "chapters" || (readingModes[comic.id] ?? comic.readingMode) === "WHOLE"} className="admin-studio-chapters-panel mt-6 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
                       <div className="admin-chapter-section-heading">
                         <p className="admin-chapter-kicker">РЕДАКТОРСКАЯ МАСТЕРСКАЯ</p>
                         <h4>Главы</h4>

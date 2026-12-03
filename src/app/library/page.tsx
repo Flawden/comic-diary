@@ -203,7 +203,7 @@ export default async function LibraryPage({
         ...item,
         averageRating,
         progressPercent:
-          getLibraryProgressPercent(
+          item.wholeProgress?.percent ?? getLibraryProgressPercent(
             item.currentChapter,
             item.progressCeiling,
           ),

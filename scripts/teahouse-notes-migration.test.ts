@@ -32,7 +32,7 @@ test("0055→0056 preserves historical hashes/accounts/settings and seeds notes 
     assert.deepEqual((await pool.query("SELECT row_to_json(t) r FROM users t")).rows,before);
     assert.deepEqual((await pool.query("SELECT * FROM site_access_policy")).rows,settings);
     const after=(await pool.query('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-    assert.deepEqual(after.slice(0,hashes.length),hashes);assert.equal(after.length,hashes.length+1);
+    assert.deepEqual(after.slice(0,hashes.length),hashes);assert.equal(after.length,journal.entries.length);
     assert.equal((await pool.query("SELECT count(*)::int n FROM teahouse_notes WHERE placement='CATALOG'")).rows[0].n,6);
     assert.equal((await pool.query("SELECT count(*)::int n FROM teahouse_notes WHERE placement='ADMIN'")).rows[0].n,1);
     await pool.query("DELETE FROM teahouse_notes");await migrate(db,{migrationsFolder:"drizzle"});

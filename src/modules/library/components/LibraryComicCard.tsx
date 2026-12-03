@@ -13,7 +13,7 @@ const statuses = {
 } as const;
 
 export function LibraryComicCard({ item, href }: { item: UserLibraryItem; href: string }) {
-  const percent = item.chapterReading.registered ? getLibraryProgressPercent(item.currentChapter, item.progressCeiling) : null;
+  const percent = item.wholeProgress?.percent ?? (item.chapterReading.registered ? getLibraryProgressPercent(item.currentChapter, item.progressCeiling) : null);
   const rating = calculateAverageRating(item);
   const note = item.personalNote?.trim();
   const metadata = [item.visibility === "PRIVATE" ? "Личное произведение" : item.categoryName,
@@ -29,7 +29,7 @@ export function LibraryComicCard({ item, href }: { item: UserLibraryItem; href: 
       {metadata.length ? <p className="shelf-metadata">{metadata.join(" · ")}</p> : null}
       <div className="shelf-reading">
         <span className={`shelf-status status-${item.status}`}>{statuses[item.status]}</span>
-        <span className="shelf-count">{item.chapterReading.registered ? "Основные главы" : "Общий счётчик"}: {item.currentChapter}{item.progressCeiling === null ? "" : ` из ${item.progressCeiling}`}</span>
+        <span className="shelf-count">{item.wholeProgress ? `${item.wholeProgress.pages} из ${item.wholeProgress.totalPages} стр. · ${item.wholeProgress.percent}%` : <>{item.chapterReading.registered ? "Основные главы" : "Общий счётчик"}: {item.currentChapter}{item.progressCeiling === null ? "" : ` из ${item.progressCeiling}`}</>}</span>
       </div>
       {percent !== null ? <div role="progressbar" aria-label={`Прочитано основных глав: ${item.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="shelf-progress"><span style={{ width: `${percent}%` }} /></div> : null}
       <div className="shelf-extras">
@@ -51,7 +51,7 @@ export function LibraryComicCard({ item, href }: { item: UserLibraryItem; href: 
         {item.chapterReading.registered ? <>
           {item.chapterReading.lastReadLabel ? <p>Последняя отмеченная: {item.chapterReading.lastReadLabel}</p> : null}
           <p>{item.chapterReading.caughtUp ? caughtUpLabel(item.seriesStatus) : `Непрочитанных основных глав: ${item.chapterReading.unreadChapters}`}</p>
-        </> : <p>Список глав пока не заполнен. Прогресс хранится общим счётчиком.</p>}
+        </> : item.wholeProgress ? <p>Личный прогресс по страницам сохраняется на странице истории.</p> : <p>Список глав пока не заполнен. Прогресс хранится общим счётчиком.</p>}
         {note ? <blockquote>{note}</blockquote> : null}
         <Link href={href + "#my-reading"} className="tea-text-action">Оценки и заметка <span aria-hidden="true">→</span></Link>
         <TrackingControl comicId={item.comicId} enabled={item.trackingEnabled} />

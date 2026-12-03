@@ -1,3 +1,5 @@
+import { pagePercent } from "@/modules/whole-comic/policy";
+import { comicReadingSettings, wholeComicProgress } from "@/db/schema";
 import { getChapterReading } from "./get-chapter-reading";
 import {
   and,
@@ -21,6 +23,7 @@ export async function getUserLibrary(
 ) {
   const rows = await db
     .select({
+      readingMode: comicReadingSettings.mode, wholeTotal: comicReadingSettings.totalPages, wholePages: wholeComicProgress.pages,
       trackingEnabled: userComics.trackingEnabled,
       comicId: comics.id,
       slug: comics.slug,
@@ -66,6 +69,8 @@ export async function getUserLibrary(
         categories.id,
       ),
     )
+    .leftJoin(comicReadingSettings, eq(comicReadingSettings.comicId, comics.id))
+    .leftJoin(wholeComicProgress, and(eq(wholeComicProgress.comicId, comics.id), eq(wholeComicProgress.userId, userId)))
     .where(
       and(
         eq(
@@ -105,6 +110,7 @@ export async function getUserLibrary(
 
         return {
           ...item,
+          wholeProgress: item.readingMode === "WHOLE" && item.wholeTotal ? {pages:item.wholePages??0,totalPages:item.wholeTotal,percent:pagePercent(item.wholePages??0,item.wholeTotal)} : null,
           currentChapter: chapterReading.registered ? chapterReading.currentChapter : currentChapter,
           progressCeiling,
           chapterReading,

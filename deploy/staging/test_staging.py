@@ -40,10 +40,13 @@ class StageBoundary(unittest.TestCase):
             (source/'compose.yml').write_text('different host configuration')
             with self.assertRaises(ValueError):receipt.validate_receipt(value,'a'*40,source=source)
     def test_stage_image_is_not_a_production_rollback_candidate(self):
-        import json
-        spec=importlib.util.spec_from_file_location('production_guard',ROOT.parent/'disk-guard/guard.py');guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(guard)
-        def run(*args):
-            self.assertEqual(args[:3],('docker','image','ls'))
-            return json.dumps({'Repository':manager.REPOSITORY,'Tag':'a'*40,'Digest':'sha256:'+'b'*64})
-        self.assertEqual(guard.collect_images(run),[])
+        import datetime as dt
+        sys.path.insert(0,str(ROOT.parent/'disk-guard'))
+        from retention_policy import plan, REPOSITORIES
+        image={'id':'sha256:'+'b'*64,'refs':[manager.REPOSITORY+'@sha256:'+'b'*64]}
+        result=plan([image],[],{}, {},{},[],dt.datetime.now(dt.timezone.utc),scopes=['production'])
+        self.assertEqual(result['environments']['production']['ownedUniqueImages'],0)
+        self.assertEqual(result['environments']['production']['rollbackImageIds'],[])
+        self.assertEqual(result['resources'][0]['action'],'KEEP')
+        self.assertEqual(result['resources'][0]['owners'],[])
 if __name__=='__main__':unittest.main()

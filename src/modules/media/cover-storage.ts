@@ -19,7 +19,7 @@ export const MAX_COVER_REQUEST_BYTES =
 export const MAX_COVER_PIXELS = 16_000_000;
 
 /** Decode pixels before persisting, reject animation and strip all metadata. */
-export async function normalizeCover(bytes: Uint8Array): Promise<Buffer> {
+export async function normalizeCover(bytes: Uint8Array, size?: {width:number;height:number}): Promise<Buffer> {
   if (!bytes.length || bytes.length > MAX_COVER_BYTES) throw new Error("Invalid cover size");
   if (!detectCoverFormat(bytes)) throw new Error("Unsupported cover format");
   try {
@@ -28,7 +28,9 @@ export async function normalizeCover(bytes: Uint8Array): Promise<Buffer> {
     if (!["jpeg", "png", "webp"].includes(metadata.format ?? "") || (metadata.pages ?? 1) !== 1 ||
         !metadata.width || !metadata.height || metadata.width * metadata.height > MAX_COVER_PIXELS)
       throw new Error("Unsupported cover format");
-    const normalized = await image.autoOrient().webp({ quality: 90, effort: 4 }).toBuffer();
+    const oriented = image.autoOrient();
+    if (size) oriented.resize(size.width, size.height, {fit:"cover",position:"centre"});
+    const normalized = await oriented.webp({ quality: 90, effort: 4 }).toBuffer();
     if (!normalized.length || normalized.length > MAX_COVER_BYTES) throw new Error("Invalid cover size");
     return normalized;
   } catch (error) {
@@ -219,6 +221,7 @@ export type StoredCover = {
 
 export async function storeCover(
   bytes: Uint8Array,
+  size?: {width:number;height:number},
 ): Promise<StoredCover> {
   if (
     bytes.byteLength === 0 ||
@@ -230,7 +233,7 @@ export async function storeCover(
     );
   }
 
-  const normalized = await normalizeCover(bytes);
+  const normalized = await normalizeCover(bytes, size);
 
   await mkdir(
     coverDirectory(),

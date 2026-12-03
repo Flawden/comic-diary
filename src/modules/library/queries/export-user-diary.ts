@@ -20,6 +20,7 @@ export async function exportUserDiary(userId: number) {
         'diary', jsonb_build_object(
           'status', uc.status, 'trackingEnabled', uc.tracking_enabled, 'inLibrary', uc.in_library, 'promptChapterRating', uc.prompt_chapter_rating,
           'storedCurrentChapter', uc.current_chapter,
+          'wholeProgress', (SELECT jsonb_build_object('pages',coalesce(wp.pages,0),'totalPages',rs.total_pages) FROM comic_reading_settings rs LEFT JOIN whole_comic_progress wp ON wp.comic_id=rs.comic_id AND wp.user_id=${userId} WHERE rs.comic_id=c.id AND rs.mode='WHOLE'),
           'hasChapterRegistry', EXISTS (SELECT 1 FROM chapters ch WHERE ch.comic_id = c.id),
           'ratings', jsonb_build_object('plot', uc.rating_plot, 'characters', uc.rating_characters,
             'art', uc.rating_art, 'depth', uc.rating_depth, 'world', uc.rating_world),

@@ -8,6 +8,7 @@ import { CoverImage } from "@/shared/components/media";
 import { Badge } from "@/shared/components/ui";
 
 type PersonalState = {
+  wholeProgress?: {pages:number;totalPages:number;percent:number}|null;
   status: "WANT_TO_READ" | "READING" | "COMPLETED" | "ON_HOLD";
   currentChapter: number;
   chapterReading: { registered: boolean };
@@ -33,9 +34,9 @@ export function ComicCard({ href, comic, progressCeiling, personalState = null }
       ? personalState.currentChapter
       : Math.min(personalState.currentChapter, progressCeiling)
     : 0;
-  const percent = personalState?.chapterReading.registered
+  const percent = personalState?.wholeProgress?.percent ?? (personalState?.chapterReading.registered
     ? getLibraryProgressPercent(currentChapter, progressCeiling)
-    : null;
+    : null);
 
   return (
 
@@ -51,12 +52,12 @@ export function ComicCard({ href, comic, progressCeiling, personalState = null }
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {comic.seriesStatus !== "UNKNOWN" ? <Badge variant={comic.seriesStatus === "FINISHED" ? "success" : "neutral"}>{seriesStatusLabels[comic.seriesStatus]}</Badge> : null}<span className="text-xs text-[var(--text-secondary)]">{[comic.workType !== "UNKNOWN" ? workTypeLabels[comic.workType] : null, comic.workFormat !== "UNKNOWN" ? workFormatLabels[comic.workFormat] : null].filter(Boolean).join(" · ")}</span>
             <span className="text-xs text-[var(--text-secondary)]">
-              {progressCeiling !== null && progressCeiling > 0 ? `Основных глав: ${progressCeiling}` : ""}
+              {comic.readingMode === "WHOLE" ? `${comic.wholeTotal} стр.` : progressCeiling !== null && progressCeiling > 0 ? `Основных глав: ${progressCeiling}` : ""}
             </span>
           </div>
           {personalState ? (
             <div className="catalog-personal">
-              <p><span>{statusLabels[personalState.status]}</span><span>{currentChapter}{personalState.chapterReading.registered && progressCeiling !== null ? ` / ${progressCeiling}` : " гл."}</span></p>
+              <p><span>{statusLabels[personalState.status]}</span><span>{personalState.wholeProgress ? `${personalState.wholeProgress.pages} / ${personalState.wholeProgress.totalPages} стр.` : <>{currentChapter}{personalState.chapterReading.registered && progressCeiling !== null ? ` / ${progressCeiling}` : " гл."}</>}</span></p>
               {percent !== null ? <div role="progressbar" aria-label={`Прогресс чтения: ${comic.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="catalog-progress"><span style={{ width: `${percent}%` }} /></div> : null}
             </div>
           ) : null}
