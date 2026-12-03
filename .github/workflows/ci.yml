@@ -66,6 +66,7 @@ jobs:
           SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
           CATEGORY: ${{ needs.classify.outputs.category }}
         run: |
+          set -euo pipefail
           test "$CLASSIFICATION_RESULT" = success
           case "$REQUIRES_DEPLOYMENT:$SAFE_SOURCE_ONLY" in
             true:false) ;;

@@ -313,6 +313,34 @@ class DeploymentEvidenceTests(unittest.TestCase):
 
 
 class WorkflowBoundaryTests(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'Runs the actual Linux CI shell guard')
+    def test_actual_required_check_guard_rejects_failure_and_inconsistent_outputs(self):
+        root = Path(__file__).resolve().parents[2]
+        text = (root / '.github/workflows/ci.yml').read_text()
+        step = text.split('      - name: Require a successful and consistent classification', 1)[1]
+        block = step.split('        run: |\n', 1)[1].split('\n\n', 1)[0]
+        script = '\n'.join(line[10:] for line in block.splitlines())
+        cases = [
+            ('success', 'true', 'false', 'UNKNOWN', True),
+            ('success', 'true', 'false', 'APPLICATION', True),
+            ('success', 'false', 'true', 'INFRASTRUCTURE', True),
+            ('success', 'false', 'true', 'DOCUMENTATION', True),
+            ('failure', 'false', 'true', 'INFRASTRUCTURE', False),
+            ('skipped', 'false', 'true', 'INFRASTRUCTURE', False),
+            ('cancelled', 'true', 'false', 'UNKNOWN', False),
+            ('success', 'false', 'true', 'APPLICATION', False),
+            ('success', 'false', 'true', 'MIXED', False),
+            ('success', 'false', 'true', 'UNKNOWN', False),
+            ('success', '', '', '', False),
+            ('success', 'false', 'false', 'DOCUMENTATION', False),
+        ]
+        for result, release, safe, category, expected in cases:
+            with self.subTest(result=result, release=release, safe=safe, category=category):
+                process = subprocess.run(['bash', '-c', script], capture_output=True, timeout=5,
+                    env={**os.environ, 'CLASSIFICATION_RESULT': result, 'REQUIRES_DEPLOYMENT': release,
+                         'SAFE_SOURCE_ONLY': safe, 'CATEGORY': category})
+                self.assertEqual(process.returncode == 0, expected)
+
     def test_required_jobs_and_secrets_are_gated_without_skip_ci_or_labels(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/ci.yml').read_text()
