@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
+import { readerOrigin, readerTlsOptions } from "./reader-browser-fixture.mjs";
 const ciDbUrl = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
 if (process.env.CI !== "true" || !ciDbUrl ||
     !["postgres:", "postgresql:"].includes(ciDbUrl.protocol) ||
@@ -13,7 +14,8 @@ if (process.env.CI !== "true" || !ciDbUrl ||
   throw new Error("This probe requires the local disposable CI database");
 const { chromium } = createRequire(process.env.WD_BROWSER_ROOT+"/package.json")("playwright-core");
 const pool = new pg.Pool({connectionString:process.env.DATABASE_URL});
-const prefix="reader-"+randomUUID(), origin="http://127.0.0.1:3102";
+const prefix="reader-"+randomUUID(), origin=readerOrigin();
+const tlsOptions=readerTlsOptions(origin);
 let user,comic,browser;
 try {
   // CI-only synthetic legacy account: 0034 defaults NEW users to pending.
@@ -25,7 +27,7 @@ try {
   await pool.query("INSERT INTO user_comics(user_id,comic_id) VALUES ($1,$2)",[user,comic]);
   await pool.query("INSERT INTO chapters(comic_id,display_code,title,source_url,sort_order,status,expected_release) VALUES ($1,'1','Охота на быка','https://example.com/one',1,'RELEASED',NULL),($1,'','УРГА','https://example.com/two',2,'RELEASED',NULL),($1,'3','Просыпание','https://example.com/unreleased-secret',3,'SCHEDULED','2026-11')",[comic]);
   browser=await chromium.launch({channel:"chrome",headless:true});
-  const ctx=await browser.newContext({viewport:{width:360,height:800}});
+  const ctx=await browser.newContext({...tlsOptions, viewport:{width:360,height:800}});
   await ctx.addCookies([{name:"comic_diary_session",value:token,url:origin}]);
   const page=await ctx.newPage();
   page.setDefaultTimeout(25000);
@@ -273,7 +275,7 @@ try {
     try {
       // Control: navigate without taking any screenshots. If React still warns
       // about hydration here, the issue is independent of screenshot capture.
-      controlContext=await browser.newContext({viewport:{width:1440,height:900}});
+      controlContext=await browser.newContext({...tlsOptions, viewport:{width:1440,height:900}});
       await controlContext.addCookies([{name:"comic_diary_session",value:token,url:origin}]);
       const controlPage=await controlContext.newPage();
       recordEvents(controlPage,"no-screenshot-control");
@@ -288,7 +290,7 @@ try {
       recordEvents(page,"original-mobile");
       await page.evaluate(() => document.fonts.ready);
       await capture(page,"01-mobile-360.png",{fullPage:true});
-      desktopContext=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1});
+      desktopContext=await browser.newContext({...tlsOptions, viewport:{width:1440,height:900},deviceScaleFactor:1});
       await desktopContext.addCookies([{name:"comic_diary_session",value:token,url:origin}]);
       const desktopPage=await desktopContext.newPage();
       recordEvents(desktopPage,"desktop-1440");
@@ -320,7 +322,7 @@ try {
       if(diagnostics.viewportChecks.tablet.scrollWidth > 769)
         diagnostics.violations.push("tablet horizontal overflow");
 
-      mobileContext=await browser.newContext({viewport:{width:360,height:800},deviceScaleFactor:1});
+      mobileContext=await browser.newContext({...tlsOptions, viewport:{width:360,height:800},deviceScaleFactor:1});
       await mobileContext.addCookies([{name:"comic_diary_session",value:token,url:origin}]);
       const mobilePage=await mobileContext.newPage();
       recordEvents(mobilePage,"mobile-fresh");
@@ -443,7 +445,7 @@ try {
   await chapters.getByRole("checkbox",{name:/Скрыть запланированные/}).uncheck();
   await planned.getByText("Просыпание", { exact: true }).waitFor();
   // Public visitor also sees the announcement, but no reading link or controls.
-  const guest=await browser.newContext({viewport:{width:360,height:800}});
+  const guest=await browser.newContext({...tlsOptions, viewport:{width:360,height:800}});
   const guestPage=await guest.newPage();
   await guestPage.goto(url+"#chapters");
   const guestPlanned=guestPage.locator(".wd-row--scheduled");
@@ -626,7 +628,7 @@ try {
       {name:"tablet768", width:768, height:900},
       {name:"desktop1440", width:1440, height:900},
     ]) {
-      const ux08Context = await browser.newContext({
+      const ux08Context = await browser.newContext({...tlsOptions,
         viewport:{width:view.width, height:view.height},
         reducedMotion:"reduce", locale:"ru-RU",
       });
@@ -710,7 +712,7 @@ try {
   // UX-08: manually chosen volume state must survive an actual reading-progress
   // change, even when automatic next-chapter focus moves between volumes.
   // This uses ONLY the disposable-CI reader fixture and makes a real UI mutation.
-  const ux08ProgressContext = await browser.newContext({viewport:{width:360,height:800}});
+  const ux08ProgressContext = await browser.newContext({...tlsOptions, viewport:{width:360,height:800}});
   try {
     await ux08ProgressContext.addCookies([{name:"comic_diary_session",value:token,url:origin}]);
     const ux08ProgressPage = await ux08ProgressContext.newPage();
