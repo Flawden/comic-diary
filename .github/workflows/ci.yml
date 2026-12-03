@@ -256,6 +256,12 @@ jobs:
             --workdir /work python:3.12-alpine \
             python -m unittest discover -s deploy/disk-guard -p 'test*.py' -v
 
+      - name: Retention boot locks with real systemd-tmpfiles in a disposable filesystem
+        run: |
+          command -v systemd-tmpfiles
+          sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+            -s deploy/disk-guard -p test_retention_boot_locks.py -v
+
       - name: BR02 post-deploy smoke logic tests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
