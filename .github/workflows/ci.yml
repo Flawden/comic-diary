@@ -599,11 +599,19 @@ jobs:
       - name: Mobile reader in Chrome
         timeout-minutes: 8
         run: |
+          set -euo pipefail
           export WD_BROWSER_ROOT="$RUNNER_TEMP/wd-browser"
           npm install --prefix "$WD_BROWSER_ROOT" --no-audit --no-fund playwright-core@1.56.1
-          ./node_modules/.bin/next dev --webpack -H 127.0.0.1 -p 3102 > "$RUNNER_TEMP/wd-next.log" 2>&1 &
+          # Exercise the unchanged browser suites against immutable production
+          # manifests, not dev compilation/HMR while upload routes are loaded.
+          npm run build
+          mkdir -p .next/standalone/.next .next/standalone/public
+          cp -R .next/static .next/standalone/.next/
+          cp -R public/. .next/standalone/public/
+          export MEDIA_ROOT="$RUNNER_TEMP/reader-media"
+          HOSTNAME=127.0.0.1 PORT=3102 node .next/standalone/server.js > "$RUNNER_TEMP/wd-next.log" 2>&1 &
           app_pid=$!
-          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 25 --retry-delay 1 --retry-connrefused http://127.0.0.1:3102/login -o /dev/null
           node --input-type=module <<'JS'
           const response = await fetch('http://127.0.0.1:3102/api/health/ready');
@@ -612,6 +620,7 @@ jobs:
             throw new Error('BR02 database readiness route failed in CI');
           }
           console.log('BR02_CI_READINESS=PASS');
+          console.log('READER_FIXTURE=PRODUCTION_STANDALONE; NO_DEV_COMPILER');
           JS
           export WD_VISUAL_OUTPUT="$RUNNER_TEMP/wd-visual"
           mkdir -p "$WD_VISUAL_OUTPUT"

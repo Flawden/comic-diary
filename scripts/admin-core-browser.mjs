@@ -25,6 +25,9 @@ const categorySlug = `category-${stamp}`;
 const output = process.env.ADMIN_CORE_OUTPUT ?? '/tmp/admin-core-01';
 const fixture = { adminId: null, readerId: null, categoryId: null, extraCategoryId: null, comicId: null };
 let browser, adminPage, stage = 'setup';
+// Paths/status only: never record cookies, authorization headers or query data.
+const serverFailures = [];
+const nativeFormNavigations = [];
 
 // Screenshots are visual-only. All data is a synthetic disposable CI fixture.
 async function adminPreview(filename) {
@@ -141,6 +144,19 @@ async function main() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addCookies([{ name: 'comic_diary_session', value: adminToken, url: origin }]);
   adminPage = await context.newPage();
+  adminPage.on('response', response => {
+    if (response.status() >= 500 && new URL(response.url()).origin === origin) {
+      serverFailures.push({ path: new URL(response.url()).pathname, status: response.status() });
+    }
+  });
+  adminPage.on('request', request => {
+    const url = new URL(request.url());
+    if (request.isNavigationRequest() && request.method() === 'GET' &&
+        url.origin === origin && url.pathname === '/admin/comics' &&
+        (url.searchParams.has('title') || url.searchParams.has('coverUrl'))) {
+      nativeFormNavigations.push({ path: url.pathname, method: 'GET' });
+    }
+  });
   adminPage.setDefaultTimeout(25000);
 
   stage = 'admin page authorization';
@@ -865,8 +881,11 @@ async function main() {
   console.log('ADMIN_CORE_READER_FORBIDDEN=PASS');
 
   stage = 'complete';
+  assert.deepEqual(serverFailures, [], 'admin journey must not encounter transient server 5xx');
+  assert.deepEqual(nativeFormNavigations, [], 'admin saves must use the hydrated client handler');
   await writeFile(join(output, 'admin-core-result.json'), JSON.stringify({
     pass: true, stages: ['draft', 'cover', 'edit/reload', 'chapter', 'chapter edit', 'advanced atomic revision', 'publication', 'reader authorization'],
+    serverFailures, nativeFormNavigations,
   }, null, 2));
   console.log('ADMIN_CORE_01=PASS');
 }
@@ -878,6 +897,7 @@ try {
   await mkdir(output, { recursive: true }).catch(() => {});
   await writeFile(join(output, 'admin-core-result.json'), JSON.stringify({
     pass: false, stage, error: error instanceof Error ? error.message : String(error),
+    serverFailures, nativeFormNavigations,
   }, null, 2)).catch(() => {});
   if (adminPage) await adminPage.screenshot({ path: join(output, 'admin-core-failure.png'), fullPage: true, caret: 'initial' }).catch(() => {});
   process.exitCode = 1;
