@@ -183,6 +183,8 @@ class GitPlanningTests(unittest.TestCase):
                 policy.event_range(bad, 'push', self.base, 'refs/heads/staging', 'Flawden/comic-diary')
         with self.assertRaises(policy.Uncertain):
             policy.event_range(event, 'push', self.base, 'refs/heads/staging', 'attacker/fork')
+        with self.assertRaises(policy.Uncertain):
+            policy.event_range(event, 'push', self.base, 'refs/tags/unreviewed', 'Flawden/comic-diary')
 
     def test_real_pr_merge_and_source_only_gate_never_call_api_or_ssh(self):
         self.git('checkout', '-qb', 'staging')
@@ -239,6 +241,38 @@ class GitPlanningTests(unittest.TestCase):
 
     def test_missing_target_cannot_remove_deployed_baseline_requirement(self):
         result = policy.plan(self.base, self.base, [])
+        self.assertTrue(result['requiresDeployment'])
+        self.assertEqual(result['category'], 'UNKNOWN')
+
+    @unittest.skipIf(os.name == 'nt', 'Runs the actual trusted-policy selection shell')
+    def test_feature_push_never_executes_policy_from_its_unreviewed_previous_commit(self):
+        workflow = (self.old / '.github/workflows/ci.yml').read_text()
+        step = workflow.split('      - name: Plan using the trusted base classifier', 1)[1]
+        block = step.split('        run: |\n', 1)[1].split('      - name:', 1)[0].rstrip()
+        script = '\n'.join(line[10:] for line in block.splitlines())
+        def stub(marker):
+            return ('import sys,json\nfrom pathlib import Path\n'
+                    'Path(sys.argv[-1]).write_text(json.dumps({"marker":' + repr(marker) + '}))\n')
+        self.write('deploy/ci/release_plan.py', stub('PROTECTED'))
+        protected = self.commit()
+        self.git('update-ref', 'refs/remotes/origin/staging', protected)
+        self.write('deploy/ci/release_plan.py', stub('UNREVIEWED'))
+        unreviewed = self.commit()
+        self.write('README.md', 'a second innocent-looking push')
+        self.commit()
+        runtime = Path('runtime').resolve()
+        runtime.mkdir()
+        env = {**os.environ, 'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/heads/feature',
+               'BASE_BRANCH': '', 'TRUSTED_BASE': unreviewed, 'RUNNER_TEMP': str(runtime),
+               'GITHUB_OUTPUT': str(runtime / 'output'), 'GITHUB_STEP_SUMMARY': str(runtime / 'summary')}
+        process = subprocess.run(['bash', '-c', script], env=env, capture_output=True, timeout=15)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(json.loads((runtime / 'release-plan.json').read_text())['marker'], 'PROTECTED')
+        # If protected policy cannot be retrieved, never fall back to feature code.
+        self.git('update-ref', '-d', 'refs/remotes/origin/staging')
+        process = subprocess.run(['bash', '-c', script], env=env, capture_output=True, timeout=15)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        result = json.loads((runtime / 'release-plan.json').read_text())
         self.assertTrue(result['requiresDeployment'])
         self.assertEqual(result['category'], 'UNKNOWN')
 
@@ -345,6 +379,7 @@ class WorkflowBoundaryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/ci.yml').read_text()
         self.assertIn('git show "$TRUSTED_BASE:deploy/ci/release_plan.py"', workflow)
+        self.assertIn('TRUSTED_BASE="$(git rev-parse --verify refs/remotes/origin/staging', workflow)
         self.assertIn('fetch-depth: 0', workflow)
         self.assertIn("needs.classify.outputs.requires_deployment != 'false'", workflow)
         self.assertIn("needs.classify.outputs.safe_source_only != 'true'", workflow)

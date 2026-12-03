@@ -41,7 +41,12 @@ by the initial normal release before source-only merges can rely on them.
 ## Trust and prior undeployed changes
 
 The classification job extracts its single, self-contained planner from the
-PR's base commit (push: before SHA). It never executes a planner contributed by
+protected PR base commit (protected-branch push: before SHA). For feature-branch
+pushes, policy is extracted from the fetched protected `origin/staging` tip,
+never from the feature's unreviewed previous commit. The diff still uses the
+actual event before/after pair and deployed baseline; a first push with no known
+before commit stays UNKNOWN/full checks. The wrapper selects a protected source
+before extracting or executing any planner. It never executes a planner contributed by
 the PR to authorize that PR. Missing trusted code selects UNKNOWN/full release.
 Changes to that planner, CI or promotion gate are themselves APPLICATION and
 remain non-exempt even after bootstrap.

@@ -31,8 +31,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRUSTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_BRANCH: ${{ github.base_ref }}
         run: |
           set -euo pipefail
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF:$BASE_BRANCH" in
+            pull_request:*:master|pull_request:*:staging) ;;
+            push:refs/heads/master:|push:refs/heads/staging:) ;;
+            push:refs/heads/*:) TRUSTED_BASE="$(git rev-parse --verify refs/remotes/origin/staging 2>/dev/null || true)" ;;
+            *) TRUSTED_BASE='' ;;
+          esac
           if [[ "$TRUSTED_BASE" =~ ^[0-9a-f]{40}$ ]] && \
              git show "$TRUSTED_BASE:deploy/ci/release_plan.py" > "$RUNNER_TEMP/trusted-release-plan.py"; then
             python3 "$RUNNER_TEMP/trusted-release-plan.py" --output "$RUNNER_TEMP/release-plan.json"
