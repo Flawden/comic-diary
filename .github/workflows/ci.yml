@@ -96,6 +96,9 @@ jobs:
       - name: INFRA-CI-01 complete diff and release boundary tests
         run: python3 -m unittest discover -s deploy/ci -p 'test*.py' -v
 
+      - name: Reader production HTTPS fixture security boundaries
+        run: node --test scripts/reader-browser-fixture.test.mjs
+
       - name: Check runner clock before temporal security assertions
         run: node scripts/clock-health.mjs
 
@@ -609,18 +612,26 @@ jobs:
           cp -R .next/static .next/standalone/.next/
           cp -R public/. .next/standalone/public/
           export MEDIA_ROOT="$RUNNER_TEMP/reader-media"
-          HOSTNAME=127.0.0.1 PORT=3102 node .next/standalone/server.js > "$RUNNER_TEMP/wd-next.log" 2>&1 &
+          umask 077
+          mkdir -p "$RUNNER_TEMP/reader-tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+            -addext subjectAltName=IP:127.0.0.1 \
+            -keyout "$RUNNER_TEMP/reader-tls/key.pem" -out "$RUNNER_TEMP/reader-tls/cert.pem"
+          export READER_QA_ORIGIN=https://127.0.0.1:3102
+          export COMIC_DIARY_PUBLIC_ORIGIN="$READER_QA_ORIGIN"
+          export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/reader-tls/cert.pem"
+          node scripts/reader-browser-fixture.mjs > "$RUNNER_TEMP/wd-next.log" 2>&1 &
           app_pid=$!
           trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
-          curl -fsS --retry 25 --retry-delay 1 --retry-connrefused http://127.0.0.1:3102/login -o /dev/null
+          curl --cacert "$RUNNER_TEMP/reader-tls/cert.pem" -fsS --retry 25 --retry-delay 1 --retry-connrefused "$READER_QA_ORIGIN/login" -o /dev/null
           node --input-type=module <<'JS'
-          const response = await fetch('http://127.0.0.1:3102/api/health/ready');
+          const response = await fetch(process.env.READER_QA_ORIGIN + '/api/health/ready');
           const data = await response.json();
           if (!response.ok || data.status !== 'ready') {
             throw new Error('BR02 database readiness route failed in CI');
           }
           console.log('BR02_CI_READINESS=PASS');
-          console.log('READER_FIXTURE=PRODUCTION_STANDALONE; NO_DEV_COMPILER');
+          console.log('READER_FIXTURE=PRODUCTION_HTTPS_STANDALONE; NO_DEV_COMPILER');
           JS
           export WD_VISUAL_OUTPUT="$RUNNER_TEMP/wd-visual"
           mkdir -p "$WD_VISUAL_OUTPUT"
@@ -629,6 +640,8 @@ jobs:
           export ADMIN_CHAPTER_VISUAL_CAPTURE=1
           mkdir -p "$ADMIN_CORE_OUTPUT"
           node scripts/admin-core-browser.mjs || { tail -60 "$RUNNER_TEMP/wd-next.log"; exit 1; }
+          kill -0 "$app_pid"
+          curl --cacert "$RUNNER_TEMP/reader-tls/cert.pem" -fsS "$READER_QA_ORIGIN/api/health/ready" -o /dev/null
 
       - name: AUTH-01 D1 isolated browser QA OFF-only (Chrome; NO mail)
         timeout-minutes: 8
@@ -872,6 +885,7 @@ jobs:
           path: |
             ${{ runner.temp }}/admin-core-01/*.json
             ${{ runner.temp }}/admin-core-01/*.png
+            ${{ runner.temp }}/wd-next.log
           if-no-files-found: ignore
           retention-days: 7
 
