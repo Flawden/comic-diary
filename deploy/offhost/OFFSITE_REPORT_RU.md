@@ -1,0 +1,126 @@
+# INFRA-OFFSITE-01 — подготовка, 03.12.2026
+
+**Не активировано. Задача не закрыта.** Выполнены аудит, отключённая реализация,
+локальные тесты и репетиция восстановления. Для реального облака требуется
+участие владельца согласно пункту 10 ТЗ. Реальных uploads: **0**.
+
+## Аудит и место
+
+Перепроверены SHA-256 всех семи файлов каждой из 30 копий BackupPull на ПК и
+семи исторических архивов. Существующий restricted list/get канал работает;
+в момент инвентаризации на VPS 14 копий, latest
+`backup-20261203T001749Z-639ca585`. Существующие task/retention не изменены.
+
+| Набор | Объём |
+|---|---:|
+| 30 production backups на ПК | 2 537 384 170 B |
+| Семь historical archives | 1 605 895 005 B |
+| Всего payload | 4 143 279 175 B ≈ 3,86 GiB |
+| Уникальные файлы по SHA-256 | 4 143 244 524 B |
+| Экономия whole-file dedup | 34 651 B, практически нулевая |
+
+Дополнительно резервируются небольшие recovery-файлы/манифесты и crypt overhead.
+Фактический **облачный** объём и квота UNKNOWN: Google не авторизован. Первоначальный
+объём ожидается около 4,15 GB; это прогноз, не результат загрузки. Лимит примера
+12 GiB + запас account quota 512 MiB — выключенная конфигурация, не тариф.
+Без очистки при верхней оценке 196 MB/день дополнительные 30 дней дают около
+5,9 GB; вместе около 10 GB. До 12 GiB от текущего payload примерно 44 дня при
+таком темпе, а реальный запас меньше из-за Gmail/Photos/других данных и overhead.
+Неизвестная или недостаточная quota останавливает передачу до первого upload.
+
+Места на VPS offsite сейчас не освободил: локальные backups и retention сохранены.
+Аудит опирается на отдельные подтверждения VPS и ПК; факт существования одной
+копии не выдаётся за факт проверки другой. Последнее измерение VPS после
+INFRA-LEGACY-01: 8 654 942 208 B свободно. Финальная read-only проверка в этой
+задаче: 8 654 729 216 B (около 8,06 GiB); восемь рабочих контейнеров запущены,
+семь с Docker healthcheck healthy, proxy без healthcheck запущен. Keeper,
+Disk Guard и backup timers active. Проверка не выполняла никаких host mutations.
+
+## Реализация
+
+- Существующий BackupPull расширен optional hook, без установки на ПК. При hook
+  существующие локальные копии сохраняются. Disabled profile отказывает загрузке.
+- Шифрование rclone crypt, encrypted config + DPAPI на ПК, проверка binary pin,
+  private ACL, scope drive.file и private root metadata. Нет operational key/token.
+- Исходные SHA, строгий fixed allowlist, immutable адресованные объекты, commit
+  манифеста последним, расшифрованный полный read-back. Повторный цикл не создаёт
+  upload без необходимости; локальное удаление не распространяется в облако.
+- Блокировки, атомарные checkpoint, bounded retry, quota preflight. Частичный
+  upload не считается успехом. Возобновление между циклами идёт по целым объектам,
+  а не гарантированно с последнего байта большого файла.
+- Root-local receiver и signed receipt outbox готовы к отдельному подключению.
+  Fresh nonce, real OpenSSH Ed25519 verification, replay/response-loss/expiry
+  проверены. Keeper отображает независимые copy states через прежний канал.
+- SSH-транспорт квитанций ещё не подключён, CLI честно сообщает NOT_YET_DELIVERED.
+  Нельзя включить receiptTransportEnabled=true в текущем профиле. Установка
+  receiver/Keeper и разрешение нового транспорта — отдельный контролируемый шаг.
+
+## Проверки
+
+| Проверка | Результат |
+|---|---|
+| Windows offsite unit/integration | 29 PASS |
+| Linux offhost, включая старый exporter | 37 PASS |
+| Linux Keeper, включая старые регрессии | 16 PASS |
+| Windows PowerShell 5.1 parser + существующий BackupPull suite | PASS |
+| Реальный rclone 1.76.0 crypt, только synthetic local backend | PASS |
+| Шифрование имён/данных, обратные SHA семи файлов | PASS |
+| Повторный локальный crypt цикл | 0 дополнительных uploads |
+| Изменение ciphertext | MAC corruption отклонена |
+| Изолированный PostgreSQL 17.11 + media restore | PASS |
+| Источник перед восстановлением | source PG container удалён, прежний PC path недоступен |
+| DB/media | 1 story, 2 pages, 0 unvalidated constraints; 2 media SHA/ссылки совпали |
+| Сеть/host mounts/drill app | none / 0 / не запускалось |
+| Утечки exception-секретов в state/уведомлениях | отдельные тесты PASS |
+| Реальный Drive, privacy/quota/OAuth refresh, cloud restore | НЕ ПРОВЕРЕНО |
+| Установка/доставка квитанций в действующий Keeper | НЕ ВКЛЮЧЕНО |
+
+Локальные crypt/PG тесты используют настоящий rclone и disposable credentials,
+которые удалены с собственными synthetic fixtures. Это не доказательство
+доступности Google или восстановления production backup из Google.
+Typecheck/ESLint/Next build к host Python/PowerShell изменениям не применялись
+локально; изменения приложения отсутствуют. Обязательные CI не отключаются.
+
+Воспроизводимые команды из корня checkout:
+
+```powershell
+python -m unittest discover -s deploy/offhost -p test_offsite.py -v
+powershell.exe -NoProfile -File deploy/offhost/Test-WindowsPull.ps1
+python deploy/offhost/check_local_crypt.py --rclone-exe C:\QA\rclone.exe --proof C:\QA\crypt-proof.json
+python deploy/offhost/check_local_restore.py --rclone-exe C:\QA\rclone.exe --proof C:\QA\pg-proof.json
+```
+
+На Linux: unittest discover offhost `test*.py` и keeper `test_keeper.py`.
+Для crypt/PG нужны reviewed Windows rclone с зафиксированным digest и уже
+имеющийся postgres:17-alpine; скрипт не pull/build и не читает реальные backups.
+Обычный действующий CI пока не включает Windows real crypt/PG offsite drill:
+для него требуется отдельный reviewed workflow change, а не формальный skip.
+
+## Внедрение и оставшиеся действия
+
+Исходники находятся в отдельной feature worktree. Ни одного host-файла не
+установлено; VPS, BackupPull task, Retention v2, SSH, сеть и соседние проекты
+в этой задаче не менялись. Deployed SHA приложения не обновлялся.
+
+Новые deploy/offhost пути не входят в строгий source-only allowlist и находятся
+в application build context: текущий результат классификации UNKNOWN/full.
+Merge с автоматическим release запрещён до отдельного согласования. Нужен
+reviewed план точного allowlist/context разделения с полным bootstrap либо
+следующий отдельно разрешённый product release. Самоосвобождение классификатора
+и manual skip не предлагаются. Draft PR допустим, merge пока нет.
+
+Следующий этап этой же задачи: выбор независимого recovery key storage → отдельное
+разрешение OAuth/реальной загрузки → owner auth → фактическая quota/privacy проверка
+→ первый seed/read-back → реальный cloud restore без VPS → согласованная установка
+hook и ограниченного receipt transport → проверки Keeper/планировщика.
+Инструкции: [OFFSITE_RUNBOOK_RU.md](OFFSITE_RUNBOOK_RU.md).
+
+## Рекомендации INFRA-BACKUP-02, без реализации
+
+После успешного cloud restore рассмотреть дневные/недельные/месячные поколения,
+отдельное подтверждение облачного pruning, независимый монитор stale ПК и ещё
+одну recovery copy ключей. Измерить реальную chunk-дедупликацию прежде миграции
+на restic. Только затем оценивать сокращение локальных копий: текущая потенциальная
+экономия production set ~2,54 GB, но **удаление сейчас не разрешено**. Исторические
+архивы отдельно сохраняются. Прямой VPS upload требует отдельного решения по
+постоянным токенам/ключам или внешнему broker и сейчас не реализуется.
