@@ -1,5 +1,25 @@
 # INFRA-OFFSITE-01 — подготовка, 03.12.2026
 
+Актуальное состояние 04.12.2026: owner preflight рабочего аккаунта УСПЕШЕН,
+exact drive.file + refresh, private parent/repository, encrypted config.
+Uploads/receipts OFF. Владелец подтвердил обновлённую независимую KDBX в Telegram.
+Повторно сверены SHA всех 30 production backups и семи исторических архивов:
+4 332 013 716 B (~4,03 GiB), latest backup-20261204T001901Z-54e5489b. Новый состав
+отличается от вчерашнего из-за штатного daily backup; старый перечень не используется.
+Cloud quota свободно 16 105 986 630 B. До передачи ещё проверять frozen plan,
+точный quota budget и актуальный CI. Real backup uploads: 0.
+
+Второго ПК у владельца нет. Подготовлена, но ещё НЕ СОГЛАСОВАНА как замена
+проверка скачанной из Telegram KDBX с fresh config на том же ПК, без старого
+config/DPAPI, с новой owner authorization и сверкой прежних folder IDs. Это
+явно SAME_PC, не физический другой компьютер. До согласования замены и успешного
+теста начальная загрузка не разрешается. Kit verify-only не изменяет; тесты
+на это и на client/folder rebind PASS. 10 connection unit tests PASS.
+
+Последняя read-only проверка VPS: восемь рабочих контейнеров running, healthchecks
+healthy, Keeper/Disk Guard/backup timers active, свободно 8 483 971 072 B (~7,90 GiB).
+Никаких host mutations, application deployment, merge и retention changes.
+
 Последнее исправление 04.12.2026: причина PRIVATE_FOLDER_OR_ID_NOT_CONFIRMED_STOP
 установлена в pinned rclone source — lsjson --stat для remote root синтезирует
 директорию без native ID/metadata. Теперь проверяется точный уникальный child из

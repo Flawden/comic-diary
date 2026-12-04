@@ -1,6 +1,7 @@
 ﻿param([Parameter(Mandatory=$true)][string]$KeePassExe,
       [Parameter(Mandatory=$true)][string]$RcloneExe,
-      [Parameter(Mandatory=$true)][string]$PythonExe,[switch]$VerifyFormOnly,[string]$ExistingConnectionRoot='')
+      [Parameter(Mandatory=$true)][string]$PythonExe,[switch]$VerifyFormOnly,[string]$ExistingConnectionRoot='',
+      [switch]$RecoveryVerificationOnly)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try {
@@ -23,6 +24,11 @@ try {
         $form.Text='Dracoteka — продолжение проверки Google Drive'
         $intro.Text="Сохрани и закрой KeePass. Выбери существующий Recovery Kit.`r`nМастер-пароль введи только здесь, агент его не получает.`r`nПродолжаем уже выданное разрешение БЕЗ нового входа Google.`r`nПроверим совпадение клиента, crypt-ключей, refresh, квоту и приватность.`r`nЭто проверка: backup-файлы не читаются и не загружаются."
     }
+    if ($RecoveryVerificationOnly) {
+        if ($ExistingConnectionRoot) { throw 'INVALID_CONNECTION_ROOT' }
+        $form.Text='Dracoteka — проверка восстановленного Recovery Kit'
+        $intro.Text="Скачай ОБНОВЛЁННУЮ KDBX из Telegram в отдельную папку. Закрой KeePass.`r`nВыбери скачанную копию. Мастер-пароль введи только в этой форме.`r`nСоздаём чистый config: старый config и DPAPI НЕ используются.`r`nБудет новый Google-вход. Проверим доступ к тем же ID папок.`r`nЭто тест НА ТОМ ЖЕ ПК: облачные папки и backups не создаём."
+    }
     $file=New-Object Windows.Forms.TextBox;$file.SetBounds(18,135,570,25);$form.Controls.Add($file)
     $browse=New-Object Windows.Forms.Button;$browse.Text='Выбрать KDBX';$browse.SetBounds(595,133,105,29);$form.Controls.Add($browse)
     $browse.Add_Click({
@@ -40,6 +46,7 @@ try {
     $status.Text='Не присылай пароли, токены или содержимое KDBX в чат.';$form.Controls.Add($status)
     $connect=New-Object Windows.Forms.Button;$connect.Text='Авторизоваться и проверить — без загрузки backups';$connect.SetBounds(18,305,680,32);$form.Controls.Add($connect)
     if ($ExistingConnectionRoot) { $connect.Text='Продолжить проверку — без нового входа и загрузки backups' }
+    if ($RecoveryVerificationOnly) { $connect.Text='Проверить восстановленный Kit — чистый config, только чтение' }
     $script:ownerConnectionBusy=$false
     $form.Add_FormClosing({param($sender,$eventArgs) if($script:ownerConnectionBusy){$eventArgs.Cancel=$true}})
     $connect.Add_Click({
@@ -51,9 +58,17 @@ try {
         try {
             $lockPath=Join-Path $env:LOCALAPPDATA 'ComicDiaryRecovery\.connect.lock'
             [void](Assert-LocalPath $lockPath)
+            $lockDirectory=[IO.Path]::GetDirectoryName($lockPath)
+            if (-not (Test-Path -LiteralPath $lockDirectory)) {
+                [void](New-Item -ItemType Directory -Path $lockDirectory)
+                Set-PrivateAcl $lockDirectory
+            }
             $connectionLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
             $stage='READ_RECOVERY_KIT'
-            $secrets=Read-OwnerRecoveryMaterial $file.Text $password.Text
+            if ($RecoveryVerificationOnly -and [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.Text)) -ieq
+                (Join-Path $env:LOCALAPPDATA 'ComicDiaryRecovery')) { throw 'USE_INDEPENDENTLY_RECOVERED_KIT_COPY' }
+            $sourceKitHash=(Get-FileHash -LiteralPath $file.Text -Algorithm SHA256).Hash
+            $secrets=Read-OwnerRecoveryMaterial $file.Text $password.Text -RequireFolderIds:$RecoveryVerificationOnly
             $stage='PREPARE_PRIVATE_FOLDER'
             if ($ExistingConnectionRoot) {
                 $root=[IO.Path]::GetFullPath($ExistingConnectionRoot)
@@ -76,6 +91,7 @@ try {
             $info=New-Object Diagnostics.ProcessStartInfo
             $helperArgs=@($helper,'--rclone-exe',$privateRclone,'--state-root',$root)
             if ($ExistingConnectionRoot) { $helperArgs+='--resume-existing' }
+            if ($RecoveryVerificationOnly) { $helperArgs+='--verify-recovery' }
             $info.FileName=$PythonExe;$info.Arguments=Get-WindowsArguments $helperArgs
             $info.UseShellExecute=$false;$info.CreateNoWindow=$true
             $info.RedirectStandardInput=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
@@ -105,8 +121,14 @@ try {
             $proof=$stdout.Result|ConvertFrom-Json
             if ($proof.status -ne 'CONNECTED_PREFLIGHT_ONLY' -or $proof.backupUploads -ne 0) { throw 'UNEXPECTED_CONNECTION_RESULT' }
             $stage='UPDATE_RECOVERY_KIT'
-            Update-OwnerRecoveryConnection $file.Text $password.Text $secrets $proof
+            Update-OwnerRecoveryConnection $file.Text $password.Text $secrets $proof -VerifyOnly:$RecoveryVerificationOnly
+            if ($RecoveryVerificationOnly -and (Get-FileHash -LiteralPath $file.Text -Algorithm SHA256).Hash -cne $sourceKitHash) { throw 'RECOVERY_SOURCE_CHANGED' }
             $updated=$true;$password.Clear();$secrets=$null
+            if ($RecoveryVerificationOnly) {
+                $status.Text='Чистый config из скачанного Kit проверен на этом ПК. ID папок совпали, исходная KDBX не изменена. Uploads OFF.'
+                [void][Windows.Forms.MessageBox]::Show("Проверка из Kit выполнена на этом ПК.`r`nСтарый config и DPAPI не читались; ID папок совпали.`r`nРезультат: $root\preflight.json`r`nОблачные папки и backups не создавались. Копия KDBX не изменена.",'Recovery Kit — clean config PASS','OK','Information')
+                return
+            }
             $status.Text='Подключение и preflight успешны. Теперь обнови независимую копию KDBX. Backups ещё не загружены.'
             [void][Windows.Forms.MessageBox]::Show("Подключение проверено, config зашифрован.`r`nПубличный результат: $root\preflight.json`r`n`r`nВ Recovery Kit добавлены ID папок. Сохрани ОБНОВЛЁННУЮ KDBX в Telegram.`r`nСообщи агенту только результат и путь preflight.json. Секреты не присылай.",'Preflight готов — uploads OFF','OK','Information')
         } catch {

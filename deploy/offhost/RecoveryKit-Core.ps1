@@ -153,7 +153,7 @@ function Test-RecoveryDatabase {
 }
 
 function Read-OwnerRecoveryMaterial {
-    param([string]$Path,[string]$MasterPassword)
+    param([string]$Path,[string]$MasterPassword,[switch]$RequireFolderIds)
     # This function is called ONLY by the owner GUI. Its result must go directly
     # to the child anonymous stdin pipe, NEVER to a terminal/log/agent output.
     $full=Assert-RecoveryLocalFile $Path
@@ -169,6 +169,12 @@ function Read-OwnerRecoveryMaterial {
             if ($entry.Strings.ReadSafe('UserName').Trim() -match '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$') { $candidates += $entry }
         }
         if ($null -eq $crypt -or $null -eq $metadata -or $candidates.Count -gt 1) { throw 'RECOVERY_FIELDS_AMBIGUOUS' }
+        if ($RequireFolderIds) {
+            foreach($name in @('CloudFolderId','ParentFolderId')) {
+                $id=$metadata.Strings.ReadSafe($name)
+                if ($id -eq 'NOT_CREATED_YET' -or $id -notmatch '^[A-Za-z0-9_-]{8,256}$') { throw 'RECOVERY_KIT_IDENTIFIERS_INCOMPLETE' }
+            }
+        }
         $clientId=$metadata.Strings.ReadSafe('OAuthClientId').Trim();$clientSecret=$metadata.Strings.ReadSafe('OAuthClientSecret').Trim()
         # Owner chose to store the Personal client as a separate fourth entry.
         # Prefer that explicit entry; do not silently reuse the old External ID.
@@ -185,7 +191,9 @@ function Get-OwnerConnectionFailure {
     if ($Stage -notin $stages) { $Stage='UNKNOWN_STAGE' }
     $allowed=@('CLOSE_KEEPASS_BEFORE_CONNECTING','CLOSE_KEEPASS_BEFORE_UPDATING','RECOVERY_FIELDS_AMBIGUOUS',
                'OWN_CLIENT_MISSING','RECOVERY_MASTER_PASSWORD_TOO_SHORT','RECOVERY_METADATA_MISSING',
-               'UNVERIFIED_CONNECTION_METADATA','PREFLIGHT_FAILED','CONNECTION_PROCESS_NOT_STARTED','UNEXPECTED_CONNECTION_RESULT')
+               'UNVERIFIED_CONNECTION_METADATA','PREFLIGHT_FAILED','CONNECTION_PROCESS_NOT_STARTED','UNEXPECTED_CONNECTION_RESULT',
+               'CLOUD_FOLDER_ID_CHANGED_STOP','CONNECTION_CLIENT_BINDING_MISMATCH','RECOVERY_KIT_IDENTIFIERS_INCOMPLETE',
+               'USE_INDEPENDENTLY_RECOVERED_KIT_COPY')
     $base=$Failure.Exception.GetBaseException()
     $code='LOCAL_CHECK_FAILED'
     if ($base.GetType().Name -eq 'InvalidCompositeKeyException') { $code='RECOVERY_PASSWORD_NOT_ACCEPTED' }
@@ -195,7 +203,7 @@ function Get-OwnerConnectionFailure {
 }
 
 function Update-OwnerRecoveryConnection {
-    param([string]$Path,[string]$MasterPassword,$Material,$Proof)
+    param([string]$Path,[string]$MasterPassword,$Material,$Proof,[switch]$VerifyOnly)
     $full=Assert-RecoveryLocalFile $Path
     if (Test-Path -LiteralPath ($full+'.lock')) { throw 'CLOSE_KEEPASS_BEFORE_UPDATING' }
     if ($Proof.status -ne 'CONNECTED_PREFLIGHT_ONLY' -or $Proof.storageId -cne $Material.storageId -or
@@ -207,6 +215,17 @@ function Update-OwnerRecoveryConnection {
         $metadata=$null
         foreach($entry in $db.RootGroup.Entries) { if($entry.Strings.ReadSafe('Title') -match '^02\s'){$metadata=$entry} }
         if ($null -eq $metadata) { throw 'RECOVERY_METADATA_MISSING' }
+        foreach($name in @('CloudFolderId','ParentFolderId')) {
+            $old=$metadata.Strings.ReadSafe($name)
+            $current=if($name -eq 'CloudFolderId'){$Proof.cloudFolderId}else{$Proof.parentFolderId}
+            if ($current -notmatch '^[A-Za-z0-9_-]{8,256}$' -or
+                ($old -notin @('','NOT_CREATED_YET') -and $old -cne $current)) { throw 'CLOUD_FOLDER_ID_CHANGED_STOP' }
+        }
+        $sha=[Security.Cryptography.SHA256]::Create()
+        try { $clientHash=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Material.clientId)))).Replace('-','').ToLowerInvariant() }
+        finally { $sha.Dispose() }
+        if ($Proof.ownClientSha256 -cne $clientHash) { throw 'CONNECTION_CLIENT_BINDING_MISMATCH' }
+        if ($VerifyOnly) { return }
         $metadata.CreateBackup($db)
         $fields=@{OAuthClientId=$Material.clientId;OAuthClientSecret=$Material.clientSecret;
                   OAuthClientType='OWN Personal Desktop client; bound to creator account';

@@ -1,5 +1,9 @@
 import copy
 import datetime as dt
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -99,3 +103,39 @@ class OwnerConnectionTests(unittest.TestCase):
     def test_arbitrary_provider_error_cannot_become_diagnostic_text(self):
         self.assertEqual(owner.stderr_reason(b'PRIVATE_CLIENT_SECRET_AND_TOKEN'),'FAILED')
         self.assertEqual(owner.command_stage(['unknown-command','PRIVATE_PATH']),'RCLONE_COMMAND')
+
+    def test_clean_recovery_flow_never_reuses_connection_or_creates_cloud_directories(self):
+        temporary=tempfile.TemporaryDirectory(prefix='comic-owner-flow-test-')
+        root=Path(temporary.name).resolve();temp_parent=Path(tempfile.gettempdir()).resolve()
+        commands=[]
+        try:
+            exe=root/'fixture.exe';exe.write_bytes(b'fixture')
+            def fake_run(exe,args,env,data=None,timeout=180):
+                commands.append(args)
+                if 'dump' in args:return json.dumps({'dracoteka-drive':{'client_id':self.values['clientId'],'scope':'drive.file'}}).encode()
+                if 'about' in args:return json.dumps({'total':15*1024**3,'used':0,'free':15*1024**3}).encode()
+                if 'mkdir' in args:raise AssertionError('RECOVERY_MODE_CLOUD_WRITE')
+                raise AssertionError('UNEXPECTED_COMMAND')
+            class Cloud:
+                def json_or_text(inner,args,_):
+                    name='Dracoteka-Offsite' if args[1]=='dracoteka-drive:' else self.values['storageId']
+                    return [{'Name':name,'Path':name,'IsDir':True,'ID':'synthetic-folder-id','Metadata':{'permissions':'[]'}}]
+                def privacy_check(inner):return {'privateRootPermissions':'VERIFIED_NO_NONOWNER_PERMISSIONS'}
+            with patch.object(owner,'private_windows_path'),patch.object(owner,'RCLONE_SHA',hashlib.sha256(b'fixture').hexdigest()), \
+                 patch.object(owner,'authorize',return_value={'refresh_token':'SYNTHETIC'}) as authorization, \
+                 patch.object(owner,'verify_existing',side_effect=AssertionError('OLD_CONFIG_READ')) as old, \
+                 patch.object(owner,'encrypted_config',return_value=b'RCLONE_ENCRYPT_V0:\nSYNTHETIC_ONLY'), \
+                 patch.object(owner,'dpapi_protect',return_value=b'SYNTHETIC_DPAPI'), \
+                 patch.object(owner,'run',side_effect=fake_run),patch.object(owner,'RcloneCrypt',Cloud):
+                proof=owner.setup(exe,root,self.values,verify_recovery=True)
+                authorization.assert_called_once();old.assert_not_called()
+            self.assertFalse(proof['originalConfigOrDpapiRead'])
+            self.assertEqual(proof['cleanConfigReauthorization'],'VERIFIED_SAME_PC_FROM_OWNER_KIT')
+            self.assertEqual(proof['otherComputerReauthorization'],'NOT_YET_VERIFIED')
+            self.assertFalse(proof['cloudDirectoryCreationAllowed'])
+            self.assertFalse(json.loads((root/'profile.json').read_bytes())['enabled'])
+            self.assertEqual(proof['backupUploads'],0)
+        finally:
+            if root.parent!=temp_parent or not root.name.startswith('comic-owner-flow-test-'):
+                raise RuntimeError('UNSAFE_FIXTURE_CLEANUP')
+            temporary.cleanup()

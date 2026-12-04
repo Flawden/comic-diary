@@ -157,7 +157,7 @@ def encrypted_config(exe, values, token):
     # No custom cipher and no plaintext temporary configuration.
     from nacl.secret import SecretBox
     env = minimal_env()
-    obscure = lambda text: run(exe, ['obscure', '-'], env, (text+'\n').encode()).decode().strip()
+    obscure = lambda text: run(exe, ['--config', 'NUL', 'obscure', '-'], env, (text+'\n').encode()).decode().strip()
     config = configparser.ConfigParser(interpolation=None)
     config['dracoteka-drive'] = {'type': 'drive', 'scope': 'drive.file', 'client_id': values['clientId'],
                                  'client_secret': values['clientSecret'], 'token': json.dumps(token, separators=(',', ':'))}
@@ -216,13 +216,15 @@ def verify_existing(exe,config,values,env):
     original=run(exe,args,env)
     candidate=dict(env)
     for field,key in (('PASSWORD','cryptPassword'),('PASSWORD2','cryptSalt')):
-        candidate['RCLONE_CONFIG_DRACOTEKA-CRYPT_'+field]=run(exe,['obscure','-'],minimal_env(),(values[key]+'\n').encode()).decode().strip()
+        candidate['RCLONE_CONFIG_DRACOTEKA-CRYPT_'+field]=run(exe,['--config','NUL','obscure','-'],minimal_env(),(values[key]+'\n').encode()).decode().strip()
     if run(exe,args,candidate)!=original:
         raise Refused('RECOVERY_CRYPT_KEYS_DO_NOT_MATCH')
     return token
 
 
-def setup(exe, root, values, resume_existing=False):
+def setup(exe, root, values, resume_existing=False, verify_recovery=False):
+    if verify_recovery and resume_existing:
+        raise Refused('EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT')
     private_windows_path(root)
     private_windows_path(exe)
     if hashlib.sha256(safe_file(exe).read_bytes()).hexdigest() != RCLONE_SHA:
@@ -276,11 +278,11 @@ def setup(exe, root, values, resume_existing=False):
     cloud.exe=exe; cloud.config=config; cloud.env=env; cloud.remote='dracoteka-crypt:'
     cloud.quota_remote='dracoteka-drive:'; cloud.plain_root=repository; cloud.storage=values['storageId']
     mark('CREATE_PARENT_DIRECTORY')
-    run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', parent], env)
+    if not verify_recovery:run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', parent], env)
     mark('VERIFY_PARENT_PRIVACY')
     parent_id=private_folder(cloud,parent)
     mark('CREATE_REPOSITORY_DIRECTORY')
-    run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', repository], env)
+    if not verify_recovery:run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', repository], env)
     mark('VERIFY_REPOSITORY_PRIVACY')
     folder_id=private_folder(cloud,repository)
     cloud.privacy_check()
@@ -290,6 +292,10 @@ def setup(exe, root, values, resume_existing=False):
            'parentFolderId':parent_id,'cloudFolderId':folder_id,'storageId':values['storageId'],
            'privateFolders':'VERIFIED_PARENT_AND_REPOSITORY','configEncrypted':True,
            'resumedExistingConnection':resume_existing,
+           'configurationSource':'EXISTING_BOUND_CONFIG' if resume_existing else 'OWNER_RECOVERY_KIT_FRESH_CONFIG',
+           'originalConfigOrDpapiRead':resume_existing,
+           'cleanConfigReauthorization':'VERIFIED_SAME_PC_FROM_OWNER_KIT' if verify_recovery else 'NOT_PERFORMED',
+           'cloudDirectoryCreationAllowed':not verify_recovery,
            'kitUpdateAndIndependentCopyRequired':True,'otherComputerReauthorization':'NOT_YET_VERIFIED',
            'backupUploads':0,'cloudRestore':'NOT_PERFORMED','schedulerInstalled':False}
     atomic_json(root/'preflight.json',proof)
@@ -314,12 +320,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rclone-exe',required=True);parser.add_argument('--state-root',required=True)
     parser.add_argument('--resume-existing',action='store_true')
+    parser.add_argument('--verify-recovery',action='store_true')
     args=parser.parse_args()
     raw=sys.stdin.buffer.read(32769)
     if len(raw)>32768: raise Refused('OWNER_INPUT_TOO_LARGE')
     values=material(json.loads(raw))
     root=Path(args.state_root).absolute()
-    result=setup(Path(args.rclone_exe).absolute(),root,values,args.resume_existing)
+    result=setup(Path(args.rclone_exe).absolute(),root,values,args.resume_existing,args.verify_recovery)
     print(json.dumps(result))
 
 

@@ -45,12 +45,29 @@ try {
     } finally { $db.Close() }
     $ownerMaterial=Read-OwnerRecoveryMaterial $copy $master
     if ($ownerMaterial.clientId -cne 'personal-fixture.apps.googleusercontent.com') { throw 'WRONG_CLIENT_ENTRY_SELECTED' }
-    $proof=[PSCustomObject]@{status='CONNECTED_PREFLIGHT_ONLY';storageId=$ownerMaterial.storageId;oauthScope='https://www.googleapis.com/auth/drive.file';cloudFolderId='synthetic-folder';parentFolderId='synthetic-parent'}
+    $rejected=$false
+    try { [void](Read-OwnerRecoveryMaterial $copy $master -RequireFolderIds) } catch { $rejected=$true }
+    if (-not $rejected) { throw 'DRAFT_KIT_ACCEPTED_FOR_CLEAN_RECOVERY' }
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try { $fingerprint=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ownerMaterial.clientId)))).Replace('-','').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+    $proof=[PSCustomObject]@{status='CONNECTED_PREFLIGHT_ONLY';storageId=$ownerMaterial.storageId;oauthScope='https://www.googleapis.com/auth/drive.file';cloudFolderId='synthetic-folder';parentFolderId='synthetic-parent';ownClientSha256=$fingerprint}
     Update-OwnerRecoveryConnection $copy $master $ownerMaterial $proof
+    $beforeVerification=(Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+    Update-OwnerRecoveryConnection $copy $master $ownerMaterial $proof -VerifyOnly
+    if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne $beforeVerification) { throw 'VERIFY_ONLY_MODIFIED_SOURCE_KIT' }
     $after=Read-OwnerRecoveryMaterial $copy $master
     foreach($name in @('cryptPassword','cryptSalt','configPassword','storageId','clientId','clientSecret')) {
         if ($ownerMaterial[$name] -cne $after[$name]) { throw 'RECOVERY_SECRET_CHANGED_DURING_UPDATE' }
     }
+    $changed=$proof|Select-Object *;$changed.cloudFolderId='different-folder'
+    $rejected=$false
+    try { Update-OwnerRecoveryConnection $copy $master $ownerMaterial $changed } catch { $rejected=$true }
+    if (-not $rejected) { throw 'RECOVERY_FOLDER_ID_WAS_SILENTLY_REBOUND' }
+    $changed=$proof|Select-Object *;$changed.ownClientSha256='0'*64
+    $rejected=$false
+    try { Update-OwnerRecoveryConnection $copy $master $ownerMaterial $changed } catch { $rejected=$true }
+    if (-not $rejected) { throw 'RECOVERY_CLIENT_BINDING_WAS_IGNORED' }
     try { throw 'SYNTHETIC_SECRET_MUST_NOT_BE_REPORTED' } catch {
         if ((Get-OwnerConnectionFailure $_ 'READ_RECOVERY_KIT') -cne 'READ_RECOVERY_KIT:LOCAL_CHECK_FAILED') { throw 'SECRET_EXCEPTION_EXPOSED' }
     }
