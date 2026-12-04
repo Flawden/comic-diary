@@ -77,6 +77,19 @@ class ClientTests(fixtures.SigningFixture):
 
 
 class ConfigAndTransportTests(unittest.TestCase):
+    def test_existing_installer_ssh_template_only_never_extra_directives(self):
+        with tempfile.TemporaryDirectory() as name:
+            path=Path(name)/'ssh_config';known='C:\\PRIVATE\\known_hosts'
+            pull={'emptyConfig':str(path),'knownHosts':known}
+            expected=b'Host *\n    UserKnownHostsFile "C:/PRIVATE/known_hosts"\n'
+            for raw in (b'',expected):
+                path.write_bytes(raw);client.validate_pull_ssh_config(pull)
+            for raw in (expected+b'    ProxyCommand arbitrary-command\n',b'Include *\n',b'x'*4097):
+                path.write_bytes(raw)
+                with self.assertRaises(Refused):client.validate_pull_ssh_config(pull)
+            pull['knownHosts']='x"\nProxyCommand arbitrary-command'
+            with self.assertRaises(Refused):client.validate_pull_ssh_config(pull)
+
     def test_windows_openssh_programdata_survives_without_agent_or_loader_environment(self):
         with patch.dict(os.environ, {'PROGRAMDATA':'SYNTHETIC_WINDOWS_DATA',
                                      'SSH_AUTH_SOCK':'SECRET_AGENT', 'LD_PRELOAD':'SECRET_LOADER'}):

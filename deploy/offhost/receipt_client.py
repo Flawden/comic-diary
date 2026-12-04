@@ -132,6 +132,18 @@ def validate_config(config):
             raise Refused('INVALID_RECEIPT_CLIENT_POLICY')
 
 
+def validate_pull_ssh_config(pull):
+    # Install-WindowsPull pins the existing host key in this fixed config.
+    # Accept that exact template, never arbitrary SSH directives/includes.
+    known=pull.get('knownHosts')
+    if not isinstance(known,str) or any(c in known for c in ('"','\r','\n','\0')):
+        raise Refused('MANAGED_SSH_CONFIG_REQUIRED')
+    path=Path(pull['emptyConfig']);safe_file(path)
+    if path.stat().st_size>4096:raise Refused('MANAGED_SSH_CONFIG_REQUIRED')
+    expected=('Host *\n    UserKnownHostsFile "'+known.replace('\\','/')+'"\n').encode('utf-8')
+    if path.read_bytes() not in (b'',expected):raise Refused('MANAGED_SSH_CONFIG_REQUIRED')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True);parser.add_argument('--pull-config',required=True);parser.add_argument('--offsite-profile',required=True)
@@ -143,9 +155,9 @@ def main():
     profile=small_json(args.offsite_profile);validate_profile(profile)
     if profile['storageId']!=config['storageIds']['cloud']:raise Refused('ACTIVE_CLOUD_BINDING_REQUIRED')
     pull=small_json(args.pull_config)
-    for path in (args.config,args.pull_config,pull['keyPath'],pull['emptyConfig']):private_windows_path(path)
+    for path in (args.config,args.pull_config,pull['keyPath'],pull['emptyConfig'],pull['knownHosts']):private_windows_path(path)
     if not isinstance(config['outboxRoot'],str) or not re.match(r'^[A-Za-z]:[\\/]',config['outboxRoot']):raise Refused('LOCAL_OUTBOX_REQUIRED')
-    if Path(pull['emptyConfig']).stat().st_size != 0:raise Refused('EMPTY_SSH_CONFIG_REQUIRED')
+    validate_pull_ssh_config(pull)
     outbox=Path(config['outboxRoot']).resolve()
     if outbox.is_relative_to(Path(profile['pcRoot'])) or outbox.is_relative_to(Path(profile['legacyRoot'])):raise Refused('OUTBOX_INSIDE_BACKUP_REFUSED')
     private_windows_path(outbox.parent)
