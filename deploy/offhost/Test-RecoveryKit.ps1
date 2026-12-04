@@ -56,7 +56,7 @@ try {
     $beforeVerification=(Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
     Update-OwnerRecoveryConnection $copy $master $ownerMaterial $proof -VerifyOnly
     if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne $beforeVerification) { throw 'VERIFY_ONLY_MODIFIED_SOURCE_KIT' }
-    $after=Read-OwnerRecoveryMaterial $copy $master
+    $after=Read-OwnerRecoveryMaterial $copy $master -RequireFolderIds
     foreach($name in @('cryptPassword','cryptSalt','configPassword','storageId','clientId','clientSecret')) {
         if ($ownerMaterial[$name] -cne $after[$name]) { throw 'RECOVERY_SECRET_CHANGED_DURING_UPDATE' }
     }
@@ -70,6 +70,16 @@ try {
     if (-not $rejected) { throw 'RECOVERY_CLIENT_BINDING_WAS_IGNORED' }
     try { throw 'SYNTHETIC_SECRET_MUST_NOT_BE_REPORTED' } catch {
         if ((Get-OwnerConnectionFailure $_ 'READ_RECOVERY_KIT') -cne 'READ_RECOVERY_KIT:LOCAL_CHECK_FAILED') { throw 'SECRET_EXCEPTION_EXPOSED' }
+    }
+    # Diagnostics expose only fixed categories, never exception contents.
+    foreach($case in @(
+        @('System.IO.FileNotFoundException','RECOVERY_FILE_NOT_FOUND'),
+        @('System.UnauthorizedAccessException','LOCAL_ACCESS_DENIED'),
+        @('System.IO.IOException','LOCAL_FILE_IO_FAILED')
+    )) {
+        try { throw (New-Object $case[0] 'SYNTHETIC_SECRET_MUST_NOT_BE_REPORTED') } catch {
+            if ((Get-OwnerConnectionFailure $_ 'READ_RECOVERY_KIT') -cne ('READ_RECOVERY_KIT:'+$case[1])) { throw 'TYPED_DIAGNOSTIC_FAILED' }
+        }
     }
     $ownerMaterial=$null;$after=$null
     Write-Output 'RECOVERY_KIT_TESTS=PASS; KDBX4, wrong password, no overwrite, independent reopen, separate Personal entry, metadata update preserves all secrets'

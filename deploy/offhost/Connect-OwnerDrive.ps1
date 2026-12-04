@@ -27,7 +27,7 @@ try {
     if ($RecoveryVerificationOnly) {
         if ($ExistingConnectionRoot) { throw 'INVALID_CONNECTION_ROOT' }
         $form.Text='Dracoteka — проверка восстановленного Recovery Kit'
-        $intro.Text="Скачай ОБНОВЛЁННУЮ KDBX из Telegram в отдельную папку. Закрой KeePass.`r`nВыбери скачанную копию. Мастер-пароль введи только в этой форме.`r`nСоздаём чистый config: старый config и DPAPI НЕ используются.`r`nБудет новый Google-вход. Проверим доступ к тем же ID папок.`r`nЭто тест НА ТОМ ЖЕ ПК: облачные папки и backups не создаём."
+        $intro.Text="Выбери ОБНОВЛЁННУЮ KDBX, скачанную из Telegram. Закрой KeePass.`r`nВыбери скачанную копию. Мастер-пароль введи только в этой форме.`r`nСоздаём чистый config: старый config и DPAPI НЕ используются.`r`nБудет новый Google-вход. Проверим доступ к тем же ID папок.`r`nЭто тест НА ТОМ ЖЕ ПК: облачные папки и backups не создаём."
     }
     $file=New-Object Windows.Forms.TextBox;$file.SetBounds(18,135,570,25);$form.Controls.Add($file)
     $browse=New-Object Windows.Forms.Button;$browse.Text='Выбрать KDBX';$browse.SetBounds(595,133,105,29);$form.Controls.Add($browse)
@@ -65,8 +65,6 @@ try {
             }
             $connectionLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
             $stage='READ_RECOVERY_KIT'
-            if ($RecoveryVerificationOnly -and [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.Text)) -ieq
-                (Join-Path $env:LOCALAPPDATA 'ComicDiaryRecovery')) { throw 'USE_INDEPENDENTLY_RECOVERED_KIT_COPY' }
             $sourceKitHash=(Get-FileHash -LiteralPath $file.Text -Algorithm SHA256).Hash
             $secrets=Read-OwnerRecoveryMaterial $file.Text $password.Text -RequireFolderIds:$RecoveryVerificationOnly
             $stage='PREPARE_PRIVATE_FOLDER'

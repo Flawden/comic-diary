@@ -122,9 +122,10 @@ refresh scope и продолжает metadata preflight без нового б�
 
 Подготовлен `Connect-OwnerDrive.ps1 -RecoveryVerificationOnly`:
 
-1. Владелец скачивает обновлённую KDBX из Telegram в отдельную папку, выбирает эту
-   копию в local GUI, вводит мастер-пароль в masked-поле. Исходная папка рабочей
-   KDBX отвергается; Kit без сохранённых folder IDs не принимается.
+1. Владелец скачивает обновлённую KDBX из Telegram в удобную папку, выбирает эту
+   копию в local GUI, вводит мастер-пароль в masked-поле. Происхождение копии
+   подтверждает владелец: имя каталога этого не доказывает. Kit без сохранённых
+   folder IDs не принимается.
 2. Создаются новый private root и полностью отдельный encrypted rclone config
    из Kit. Авторизация Google заново, exact drive.file, refresh grant и quota.
    Старые config/DPAPI не читаются. Даже local obscure explicitly uses NUL config.

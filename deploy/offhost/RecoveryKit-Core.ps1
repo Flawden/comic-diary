@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 
 function Assert-RecoveryLocalFile {
     param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { throw 'RECOVERY_PATH_REQUIRED' }
     $item=Get-Item -LiteralPath $Path -Force
     if ($item.PSIsContainer) { throw 'RECOVERY_FILE_REQUIRED' }
     $cursor=$item
@@ -193,11 +194,21 @@ function Get-OwnerConnectionFailure {
                'OWN_CLIENT_MISSING','RECOVERY_MASTER_PASSWORD_TOO_SHORT','RECOVERY_METADATA_MISSING',
                'UNVERIFIED_CONNECTION_METADATA','PREFLIGHT_FAILED','CONNECTION_PROCESS_NOT_STARTED','UNEXPECTED_CONNECTION_RESULT',
                'CLOUD_FOLDER_ID_CHANGED_STOP','CONNECTION_CLIENT_BINDING_MISMATCH','RECOVERY_KIT_IDENTIFIERS_INCOMPLETE',
-               'USE_INDEPENDENTLY_RECOVERED_KIT_COPY')
+               'RECOVERY_PATH_REQUIRED','RECOVERY_FILE_REQUIRED','LINKED_RECOVERY_PATH','RECOVERY_SOURCE_CHANGED')
     $base=$Failure.Exception.GetBaseException()
     $code='LOCAL_CHECK_FAILED'
     if ($base.GetType().Name -eq 'InvalidCompositeKeyException') { $code='RECOVERY_PASSWORD_NOT_ACCEPTED' }
     elseif ($base.Message -cin $allowed) { $code=$base.Message }
+    else {
+        $types=@{
+            FileNotFoundException='RECOVERY_FILE_NOT_FOUND';DirectoryNotFoundException='RECOVERY_DIRECTORY_NOT_FOUND'
+            ItemNotFoundException='RECOVERY_FILE_NOT_FOUND';UnauthorizedAccessException='LOCAL_ACCESS_DENIED'
+            IOException='LOCAL_FILE_IO_FAILED';FileCorruptedException='RECOVERY_DATABASE_DAMAGED'
+            InvalidDataException='RECOVERY_DATA_INVALID';PropertyNotFoundException='LOCAL_PROPERTY_UNAVAILABLE'
+            ParameterBindingException='LOCAL_ARGUMENT_INVALID'
+        }
+        if ($types.ContainsKey($base.GetType().Name)) { $code=$types[$base.GetType().Name] }
+    }
     # Never include exception text, paths, input values or SDK data.
     return ($Stage+':'+$code)
 }
