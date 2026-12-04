@@ -1,0 +1,26 @@
+--- a/deploy/ci/release_plan.py
++++ b/deploy/ci/release_plan.py
+@@ -9,11 +9,13 @@
+ 
+ SHA = re.compile(r'[0-9a-f]{40}')
+ SOURCE = 'https://github.com/Flawden/comic-diary'
+-EXCLUDED = ('deploy/disk-guard/', 'deploy/keeper/', 'docs/', 'README.md')
++EXCLUDED = ('deploy/disk-guard/', 'deploy/keeper/', 'deploy/offhost/', 'docs/', 'README.md')
+ # These participate in CI's accepted release receipts, not only host operations.
+ CRITICAL = {'deploy/disk-guard/release_receipt.py', 'deploy/disk-guard/retention_policy.py'}
+ SAFE = {'INFRASTRUCTURE', 'DOCUMENTATION'}
+ HOST_FILES = {
++    # Reviewed exact independent host files; new names remain UNKNOWN.
++    'deploy/offhost': {'Connect-OwnerDrive.ps1','Install-WindowsPull.ps1','New-RecoveryKit.ps1','OFFSITE_REPORT_RU.md','OFFSITE_RUNBOOK_RU.md','Pull-Backups.ps1','Pull-Core.ps1','RecoveryKit-Core.ps1','Test-RecoveryKit.ps1','Test-WindowsPull.ps1','check_local_crypt.py','check_local_restore.py','check_owner_connection.py','connect_owner.py','exporter.py','install_server.py','offsite-profile.example.json','offsite.py','offsite_cloud.py','offsite_model.py','offsite_receipts.py','owner-connection-requirements-win-py313.txt','receipt_outbox.py','receipt_receiver.py','ssh_entry.py','test_exporter.py','test_offsite.py','test_owner_connection.py'},
+     'deploy/disk-guard': {'guard.py', 'export_metadata.py', 'retention_artifacts.py',
+                         'retention_install.py', 'retention_inventory.py', 'retention_registry.py',
+                         'retention_runtime.py', 'retention_service.py', 'install.sh',
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -14,3 +14,6 @@
+ deploy/disk-guard/
+ deploy/keeper/
+ docs/
++
++# Reviewed host-only backup tooling; no application runtime dependency.
++deploy/offhost/
