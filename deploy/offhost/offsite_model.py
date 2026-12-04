@@ -102,12 +102,28 @@ def safe_file(path, root=None):
     return path
 
 
+def strict_json_bytes(raw, limit=16384):
+    if not isinstance(raw,bytes) or not raw or len(raw)>limit:
+        raise Refused('RECEIPT_INPUT_TOO_LARGE')
+    def unique(pairs):
+        value={}
+        for key,item in pairs:
+            if key in value:raise Refused('DUPLICATE_RECEIPT_JSON_KEY')
+            value[key]=item
+        return value
+    def nonfinite(_):raise Refused('NON_FINITE_JSON')
+    try:
+        return json.loads(raw.decode('utf-8-sig'),object_pairs_hook=unique,parse_constant=nonfinite)
+    except (ValueError,UnicodeError,RecursionError):
+        raise Refused('INVALID_RECEIPT_JSON') from None
+
+
 def small_json(path, limit=2 * 1024 * 1024):
     path = safe_file(path)
     if path.stat().st_size > limit:
         raise Refused('METADATA_TOO_LARGE')
     try:
-        return json.loads(path.read_text(encoding='utf-8-sig'))
+        return strict_json_bytes(path.read_bytes(),limit)
     except (ValueError, UnicodeError):
         raise Refused('INVALID_METADATA') from None
 
@@ -223,6 +239,12 @@ def atomic_json(path, value):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+        if os.name != 'nt':
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

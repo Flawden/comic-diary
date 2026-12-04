@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from offsite_model import Refused, atomic_json, canonical, digest_bytes, small_json, stamp
-from offsite_receipts import payload, validate_payload
+from offsite_receipts import payload, validate_payload, receipt_time
 
 
 def prepare(groups, copy_proofs, challenges, pc_verified_at, directory, signer):
@@ -44,8 +44,8 @@ def prepare(groups, copy_proofs, challenges, pc_verified_at, directory, signer):
         if envelope.get('payload') != value or not isinstance(envelope.get('signature'), str):
             raise Refused('SIGNER_DID_NOT_BIND_EXPECTED_PAYLOAD')
         # Fixed backup/location name; only bounded public signed metadata.
-        name = backup + '.' + location + '.json'
-        if not re.fullmatch(r'backup-\d{8}T\d{6}Z-[a-f0-9]{8}\.(pc|cloud)\.json', name):
+        name = 'pending.' + location + '.json'
+        if not re.fullmatch(r'pending\.(pc|cloud)\.json', name):
             raise Refused('INVALID_OUTBOX_ID')
         path = directory / name
         if path.exists():
@@ -66,7 +66,7 @@ def deliver(path, transport, clock):
     validate_payload(value)
     if record.get('delivery') == 'ACCEPTED':
         return record
-    age = clock - stamp(value['verifiedAt'])
+    age = clock - stamp(receipt_time(value))
     if age < -dt.timedelta(minutes=5) or age > dt.timedelta(hours=36):
         record.update(delivery='STALE', lastAttemptAt=clock.isoformat())
         atomic_json(path, record)
@@ -77,9 +77,12 @@ def deliver(path, transport, clock):
             record.update(delivery='REVERIFY_REQUIRED', lastAttemptAt=clock.isoformat())
             atomic_json(path, record)
             return record
+        date_field='verifiedAt' if value['result']=='VERIFIED' else 'failedAt'
+        if set(response)!={'result','backupId','location',date_field,'acceptedAt'}:
+            raise Refused('RECEIPT_ACKNOWLEDGEMENT_MISMATCH')
         if (response.get('result') != 'ACCEPTED' or response.get('backupId') != value['backupId']
                 or response.get('location') != value['location']
-                or response.get('verifiedAt') != value['verifiedAt']):
+                or response.get('verifiedAt' if value['result']=='VERIFIED' else 'failedAt') != receipt_time(value)):
             raise Refused('RECEIPT_ACKNOWLEDGEMENT_MISMATCH')
         stamp(response['acceptedAt'])
         record.update(delivery='ACCEPTED', acknowledgement=response)

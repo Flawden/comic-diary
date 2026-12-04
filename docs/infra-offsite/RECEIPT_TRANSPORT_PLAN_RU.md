@@ -68,6 +68,8 @@ read-back. Контроль через root-local status и действующи
 Retention v2 и offHost destructive gates не менять. Снятие доступа к транспорту
 не должно останавливать BackupPull/backups и не должно удалять облачные копии.
 
-Нынешний код receiver/outbox покрывает подпись, nonce, schema, freshness и ACK;
-постоянный dispatch/ограничение sudoers/новый rate-limit ещё не реализованы.
-Это сознательно не обозначается установленным или завершённым транспортом.
+Реализация INFRA-OFFSITE-01-RECEIPTS подготовлена 04.12.2026: фиксированный
+wrapper/sudoers, строгий stdin JSON, rate-limit, bounded state/audit, PC client,
+транзакционный OFF-only installer и rollback. На VPS и в действующий BackupPull
+эта версия не установлена. Детали, границы доверия, матрица проверок и порядок
+отдельной приёмки — [RECEIPTS_IMPLEMENTATION_RU.md](RECEIPTS_IMPLEMENTATION_RU.md).

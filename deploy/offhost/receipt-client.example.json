@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "managedBy": "comic-diary-offsite-receipts-v1",
+  "enabled": false,
+  "locations": ["pc"],
+  "storageIds": {"pc": "pc-0000000000000000", "cloud": "gdrive-0000000000000000"},
+  "outboxRoot": "C:\\Users\\OWNER\\AppData\\Local\\ComicDiaryBackup\\receipt-outbox"
+}

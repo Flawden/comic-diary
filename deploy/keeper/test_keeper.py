@@ -189,7 +189,7 @@ class CopyVerificationTests(unittest.TestCase):
         state, changed = keeper.process(current, prior, now, sent.append)
         self.assertTrue(changed)
         self.assertIn('Домашний ПК: VERIFIED', sent[0])
-        self.assertIn('Облако: STALE', sent[0])
+        self.assertIn('Google Drive: STALE', sent[0])
         _, changed = keeper.process(current, state, now+dt.timedelta(minutes=15), sent.append)
         self.assertFalse(changed)
         self.assertEqual(len(sent), 1)
@@ -200,6 +200,23 @@ class CopyVerificationTests(unittest.TestCase):
         self.assertNotIn('SECRET', lines)
         self.assertNotIn('secret.invalid', lines)
         self.assertIn('FAILED', lines)
+
+    def test_three_locations_specific_backup_and_no_fabricated_date(self):
+        now=dt.datetime(2026,12,4,10,tzinfo=dt.timezone.utc)
+        backup='backup-20261204T000000Z-1234abcd'
+        copies={'pc':{'status':'VERIFIED','verifiedAt':now.isoformat()},'cloud':{'status':'FAILED','failedAt':now.isoformat()}}
+        text=keeper.copy_lines(copies,backup)
+        self.assertIn('VPS: VERIFIED',text);self.assertIn(backup,text)
+        self.assertIn('Google Drive: FAILED',text);self.assertEqual(text.count('проверено'),1)
+        self.assertEqual(text,keeper.copy_lines(copies,backup))
+
+    def test_local_failure_still_reports_independent_external_copies(self):
+        now=dt.datetime(2026,12,4,10,tzinfo=dt.timezone.utc)
+        current={'problems':['STALE'],'backup':'backup-20261204T000000Z-1234abcd',
+                 'copies':{'pc':{'status':'VERIFIED'},'cloud':{'status':'UNKNOWN'}}}
+        text,_=keeper.notification(current,{},now)
+        self.assertIn('VPS: STALE',text);self.assertIn('Домашний ПК: VERIFIED',text)
+        self.assertIn('Google Drive: UNKNOWN',text)
 
     def test_failed_delivery_does_not_acknowledge_copy_change(self):
         now = dt.datetime(2026, 12, 3, 10, tzinfo=dt.timezone.utc)

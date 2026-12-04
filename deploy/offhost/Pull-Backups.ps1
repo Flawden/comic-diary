@@ -1,6 +1,7 @@
-param(
+﻿param(
     [string]$ConfigPath = (Join-Path $env:LOCALAPPDATA 'ComicDiaryBackup\config.json'),
     [string]$OffsiteConfigPath = '',
+    [string]$ReceiptConfigPath = '',
     [switch]$PreserveExistingCopies
 )
 Set-StrictMode -Version Latest
@@ -115,5 +116,18 @@ if ($exitCode -eq 0 -and $OffsiteConfigPath) {
         # Never log provider errors, OAuth responses, config or secret values.
         Write-PullLog 'OFFSITE=FAILED; local backup files preserved; inspect sanitized offsite state'
     }
+}
+if ($ReceiptConfigPath) {
+    try {
+        if (-not $OffsiteConfigPath) { throw 'Cloud profile required for receipt scope.' }
+        [void](Assert-LocalPath $ReceiptConfigPath)
+        $profile=Get-Content -LiteralPath $OffsiteConfigPath -Raw | ConvertFrom-Json
+        [void](Assert-LocalPath $profile.pythonExe)
+        $client=Join-Path $PSScriptRoot 'receipt_client.py'
+        $receipt=Invoke-TextProcess $profile.pythonExe @($client,'--config',$ReceiptConfigPath,'--pull-config',$ConfigPath,'--offsite-profile',$OffsiteConfigPath) -TimeoutSeconds 7200
+        $state=($receipt|ConvertFrom-Json).status
+        if ($state -notin @('PASS','OFF')) { throw 'Receipt delivery incomplete.' }
+        Write-PullLog ('RECEIPTS='+$state)
+    } catch { $exitCode=1;Write-PullLog 'RECEIPTS=FAILED; backups preserved; no acknowledgement invented' }
 }
 exit $exitCode

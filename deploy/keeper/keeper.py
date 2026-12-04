@@ -139,29 +139,36 @@ def notification(current, previous, now):
                       'ATTEMPT_STALE': 'Нет свежей успешной попытки бэкапа.',
                       'ATTEMPT_METADATA': 'Не удалось прочитать результат последней попытки.'}
             return ('⚠️ Смотритель чайной · Comic Diary\n'+'\n'.join(labels[p] for p in problems)+
-                    '\nПроверьте серверный журнал бэкапов.'), fingerprint
+                    '\nПроверьте серверный журнал бэкапов.'+copy_lines(current.get('copies'),current.get('backup'), 'STALE' if 'STALE' in problems else 'FAILED')), fingerprint
         return None, fingerprint
     if previous.get('problems'):
-        return '☕ Смотритель чайной · Бэкапы снова в порядке. Свежая завершённая копия доступна.', fingerprint
+        return '☕ Смотритель чайной · Бэкапы снова в порядке. Свежая завершённая копия доступна.'+copy_lines(current.get('copies'),current.get('backup')), fingerprint
     if previous.get('backup') != current['backup']:
         when = timestamp(current['completedAt']).astimezone(dt.timezone(dt.timedelta(hours=3)))
         return ('☕ Смотритель чайной · Новая копия Comic Diary готова.\n'+when.strftime('%d.%m.%Y %H:%M')+
-                ' МСК.\nЛокальная копия на VPS готова.'+copy_lines(current.get('copies'))), fingerprint
+                ' МСК.\nЛокальная копия на VPS готова.'+copy_lines(current.get('copies'),current.get('backup'))), fingerprint
     copies = current.get('copies')
     if copies and copies != previous.get('copies'):
-        return '☕ Смотритель чайной · Проверка внешних копий Comic Diary.'+copy_lines(copies), fingerprint
+        return '☕ Смотритель чайной · Проверка внешних копий Comic Diary.'+copy_lines(copies,current.get('backup')), fingerprint
     return None, fingerprint
 
 
-def copy_lines(copies):
+def copy_lines(copies, backup=None, vps="VERIFIED"):
     if not copies:
         return ''
     # Never include paths, raw provider errors, key material or arbitrary labels.
     valid = {'VERIFIED', 'UNKNOWN', 'STALE', 'FAILED'}
-    labels = []
-    for kind, label in (('pc', 'Домашний ПК'), ('cloud', 'Облако')):
+    labels = ['VPS: '+(vps if vps in valid else 'FAILED')]
+    if isinstance(backup,str) and BACKUP_NAME.fullmatch(backup): labels.append('Копия: '+backup)
+    for kind, label in (('pc', 'Домашний ПК'), ('cloud', 'Google Drive')):
         state = copies.get(kind, {}).get('status', 'UNKNOWN')
-        labels.append(label+': '+(state if state in valid else 'FAILED'))
+        text=label+': '+(state if state in valid else 'FAILED')
+        when=copies.get(kind,{}).get('verifiedAt')
+        if state in ('VERIFIED','STALE') and isinstance(when,str):
+            try:
+                text+=' · проверено '+timestamp(when).astimezone(dt.timezone(dt.timedelta(hours=3))).strftime('%d.%m.%Y %H:%M')+' МСК'
+            except (ValueError,TypeError): text=label+': FAILED'
+        labels.append(text)
     return '\n'+'\n'.join(labels)
 
 
@@ -178,9 +185,11 @@ def copy_status(backup_id, now, reader=None):
     try:
         if any(p.is_symlink() for p in (path, *path.parents)):
             raise ValueError('Linked receipt code')
-        info = path.stat()
-        if info.st_uid != 0 or info.st_mode & 0o022:
-            raise ValueError('Untrusted receipt code')
+        for candidate in [path,*[path.parent/n for n in ('offsite_model.py','offsite_receipts.py','exporter.py')],*path.parents]:
+            info=candidate.lstat()
+            if (not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                    or info.st_uid != 0 or info.st_mode & 0o022):
+                raise ValueError('Untrusted receipt code')
         sys.path.insert(0, str(path.parent))
         spec = importlib.util.spec_from_file_location('comic_offsite_receiver', path)
         module = importlib.util.module_from_spec(spec)
@@ -189,7 +198,7 @@ def copy_status(backup_id, now, reader=None):
             return unknown
         if read_json(module.POLICY, private=True).get('enabled') is not True:
             return unknown
-        with module.server_receiver() as receiver:
+        with module.server_receiver(read_only=True) as receiver:
             return receiver.copies(backup_id, now)
     except Exception:
         return {kind: {'status': 'FAILED', 'reason': 'COPY_RECEIPT_VALIDATION_FAILED'} for kind in ('pc', 'cloud')}

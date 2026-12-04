@@ -268,3 +268,26 @@ Python 3.13 mode0700 с OWNER RIGHTS, который прежний validator о
 SYSTEM/admin права сохранены, более широкий доступ не выдавался. VPS не менялся.
 11 owner connection и 29 offsite tests PASS; реальный synthetic rclone/DPAPI
 interop PASS. Нужен свежий CI нового SHA перед повторной разрешённой загрузкой.
+
+
+### 2026-12-04 — INFRA-OFFSITE-01-RECEIPTS, реализация для отдельной приёмки
+
+Подготовлены literal SSH receipt, root wrapper/no-argument sudoers, strict JSON,
+Ed25519 namespace/pin, latest backup+manifest binding, nonce/cooldown/replay/ACK,
+20/min persistent admission, 10s deadline, bounded audit/slots/scratch и fsync.
+Подписанная ошибка имеет failedAt, не новую verifiedAt. PC client/default OFF
+проверяет данные заново после nonce и не зависит от Drive для PC receipt.
+Keeper показывает отдельные VPS/PC/Drive статусы и конкретный backup.
+
+Подготовлены OFF-only transactional installer, exact bundle builder и rollback.
+Тестовые root/sudo/visudo, concurrency, slow input, actual Ed25519/memfd, restart
+контейнера, OFF install и rollback выполнены исключительно в локальном disposable
+контейнере без production данных/сети. Read-only baseline VPS снята отдельно.
+Windows полный discovery старого test_exporter не поддерживается (POSIX pwd);
+Windows проверяются PS5.1 и portable receipt suites, POSIX полностью в Linux.
+Тесты не отключались ради SUCCESS.
+
+На VPS ничего не установлено и SSH не изменён. Текущий PC runtime e02f16b и
+автоматический Google Drive backup включены без изменений. Classifier/context
+patch не применялся, merge/deployment не выполнялся. Полная спецификация и
+порядок отдельной приёмки: docs/infra-offsite/RECEIPTS_IMPLEMENTATION_RU.md.
