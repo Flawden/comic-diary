@@ -79,7 +79,9 @@ def sign(value, key_path, ssh_keygen='ssh-keygen'):
         raise Refused('RECEIPT_SIGNING_UNAVAILABLE') from None
     if result.returncode or not 1 <= len(result.stdout) <= 8192:
         raise Refused('RECEIPT_SIGNING_FAILED')
-    signature = result.stdout.decode('ascii')
+    # Windows OpenSSH emits CRLF armor; Linux OpenSSH requires LF framing.
+    # This changes only the public text wrapper, not signed bytes or the key.
+    signature = result.stdout.decode('ascii').replace('\r\n', '\n')
     if not signature.startswith('-----BEGIN SSH SIGNATURE-----'):
         raise Refused('INVALID_SIGNER_OUTPUT')
     return {'payload': value, 'signature': signature}

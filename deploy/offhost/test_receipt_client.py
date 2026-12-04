@@ -18,6 +18,17 @@ import test_receipt_transport as fixtures
 
 
 class ClientTests(fixtures.SigningFixture):
+    def test_windows_signature_armor_is_normalized_for_linux_without_resigning_payload(self):
+        from types import SimpleNamespace
+        original=self.envelope()
+        lf=original['signature'].replace('\r\n','\n')
+        crlf=lf.replace('\n','\r\n').encode('ascii')
+        with patch.object(sig.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=crlf)):
+            signed=sig.sign(original['payload'],'SYNTHETIC_UNREAD_KEY')
+        self.assertEqual(signed['payload'],original['payload'])
+        self.assertEqual(signed['signature'],lf)
+        self.assertNotIn('\r',signed['signature'])
+
     # Reuse setup/signing fixture, not inherited test methods.
     def run_attest(self, locations=('pc','cloud'), verifier=None):
         owner=self
