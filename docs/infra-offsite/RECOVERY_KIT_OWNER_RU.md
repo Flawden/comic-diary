@@ -63,3 +63,44 @@ powershell.exe -NoProfile -STA -File "C:\PATH\deploy\offhost\New-RecoveryKit.ps1
 
 Пока эти условия не подтверждены: OAuth UNKNOWN, quota UNKNOWN, real uploads 0,
 cloud restore НЕ ВЫПОЛНЕН. Локальная KDBX репетиция не заменяет эти проверки.
+
+## Personal client и локальное подключение (04.12.2026)
+
+Владелец создал новый Personal Desktop client, включил Drive API в новом проекте,
+обновил значения в отдельной записи №04 KeePass (UserName=полный Client ID,
+Password=Client secret) и подтвердил сохранение зашифрованной KDBX в Telegram.
+Crypt password/salt не пересоздавались. Старый External client не используется.
+Personal mode привязан к аккаунту создателя и не имеет 7-дневного ограничения
+Testing: [официальная справка](https://support.google.com/cloud/answer/15549945).
+Сохранить тот же Personal project/client для будущего drive.file восстановления.
+
+Owner-only `Connect-OwnerDrive.ps1` принимает существующую KDBX через файловый
+диалог и мастер-пароль в masked-поле. Сначала сохранить и закрыть KeePass.
+Клиент из отдельной записи №04 имеет приоритет; несколько подходящих записей
+останавливают процесс. Ни агент, ни command line не получают secrets: JSON
+передаётся в Python по анонимному stdin pipe. В rclone они передаются через
+минимальное child environment. OAuth callback временный, только 127.0.0.1.
+
+Форма запускает owner consent в обычном браузере с ровно drive.file, выполняет
+реальный refresh grant и проверяет фактически возвращённый scope. Unknown или
+расширенные scopes — STOP. Создаёт сразу encrypted rclone config (формат upstream
+SecretBox через PyNaCl, без plaintext temp), рабочий DPAPI envelope, проверяет
+quota, создаёт/проверяет private parent и repository directories. Не читает и
+не загружает backup-файлы. Никаких RC daemon, VPS keys или scheduler changes.
+
+После успеха добавляет ID папок/Personal metadata в существующую KDBX, сохраняя
+все crypt-ключи и пользовательские записи. Требует заново сохранить независимую
+копию Kit. Private рабочий каталог создаётся отдельно как
+`%LOCALAPPDATA%\ComicDiaryOffsite-Connect-<random>`; содержит encrypted config,
+DPAPI, private copy проверенного rclone, публичный `preflight.json` и OFF profile.
+Этот config ещё не означает разрешённый автоматический upload.
+
+Нужны reviewed KeePass 2.62, rclone 1.76.0 и Python 3.13 x64. Зависимости создания
+encrypted config фиксированы с wheel SHA в
+`deploy/offhost/owner-connection-requirements-win-py313.txt` (PyNaCl 1.6.2/cffi/pycparser).
+Это отдельный local environment, application dependencies не меняются.
+
+Перед seed по-прежнему нужны актуальный CI, замороженный проверенный список
+ровно 30 backups/семи архивов, фактический quota budget, обновлённый независимый
+Kit и проверка повторной авторизации с другого компьютера/отдельного clean config.
+Не выдавать synthetic redirect/config tests за реальный OAuth preflight.

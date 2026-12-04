@@ -1,5 +1,27 @@
 # INFRA-OFFSITE-01 — подготовка, 03.12.2026
 
+Обновление 04.12.2026: владелец подтвердил открытие KDBX и независимую копию в
+Telegram, создал Personal Desktop client, сохранил его в отдельной записи №04
+и включил Drive API нового проекта. Реальная OAuth-авторизация ещё ожидается.
+Подготовлена owner-only форма `Connect-OwnerDrive.ps1`: секреты только в masked
+GUI/anonymous pipe/child env, точный drive.file refresh grant, сразу encrypted
+config, DPAPI, quota/private parent+folder preflight; upload и scheduling OFF.
+PyNaCl 1.6.2/cffi/pycparser — отдельные local-only dependencies с wheel SHA.
+Документированный чистый config из Kit не требует DPAPI исходного ПК.
+
+Проверки нового шага: 6 unit security tests PASS (scope, malformed metadata,
+env isolation, secret-free errors), 29 Windows offsite regression PASS,
+PS5.1 parser/BackupPull PASS, GUI construction PASS; synthetic реальный rclone
+config decrypt/wrong password, DPAPI roundtrip и loopback OAuth redirect PASS.
+В synthetic тесте Google не контактировался. KeePass SDK test PASS для отдельной
+записи Personal и обновления metadata без изменения secrets/storage ID.
+Ни operational KDBX, ни реальные secrets агентом не открывались.
+
+Остаток прежний: owner OAuth и фактический preflight → обновлённый независимый
+Kit → другое устройство/clean-config reauthorization → текущий CI/source freeze
+→ seed/full read-back/repeat → реальный cloud restore. Нет real uploads,
+host installation, merge, application deployment или изменений retention.
+
 **Не активировано. Задача не закрыта.** Выполнены аудит, отключённая реализация,
 локальные тесты и репетиция восстановления. Для реального облака требуется
 участие владельца согласно пункту 10 ТЗ. Реальных uploads: **0**.

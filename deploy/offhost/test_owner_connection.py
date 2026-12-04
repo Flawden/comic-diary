@@ -1,0 +1,58 @@
+import copy
+import datetime as dt
+import unittest
+from unittest.mock import patch
+
+import connect_owner as owner
+from offsite_model import Refused
+
+
+class OwnerConnectionTests(unittest.TestCase):
+    def setUp(self):
+        self.values={'clientId':'fixture.apps.googleusercontent.com','clientSecret':'SYNTHETIC',
+                     'cryptPassword':'p'*43,'cryptSalt':'s'*43,'configPassword':'c'*43,
+                     'storageId':'gdrive-'+'1'*16}
+
+    def test_strict_scope_and_secret_input_shape(self):
+        self.assertEqual(owner.material(self.values),self.values)
+        for key,value in [('extra','bad'),('clientId','shared-default'),('storageId','../elsewhere'),('clientSecret','line\nsecret')]:
+            bad=copy.deepcopy(self.values);bad[key]=value
+            with self.assertRaises(Refused): owner.material(bad)
+
+    def test_refresh_requires_actual_exact_granted_scope(self):
+        response={'scope':owner.SCOPE,'access_token':'SYNTHETIC','expires_in':3600,'token_type':'Bearer'}
+        token=owner.checked_refresh(self.values,{'refresh_token':'SYNTHETIC_REFRESH'},response)
+        self.assertEqual(token['refresh_token'],'SYNTHETIC_REFRESH')
+        for scope in ('', 'https://www.googleapis.com/auth/drive',owner.SCOPE+' openid'):
+            bad=dict(response,scope=scope)
+            with self.assertRaises(Refused): owner.checked_refresh(self.values,{},bad)
+        for seconds in (True,-1,0,99999999):
+            with self.assertRaises(Refused): owner.checked_refresh(self.values,{},dict(response,expires_in=seconds))
+
+    def test_parent_and_child_privacy_require_known_permissions_and_id(self):
+        class Fake:
+            def json_or_text(self,*args): return self.value
+        cloud=Fake()
+        cloud.value={'IsDir':True,'ID':'synthetic-folder-id','Metadata':{'permissions':'[]'}}
+        self.assertEqual(owner.private_folder(cloud,'fixed-root'),'synthetic-folder-id')
+        for bad in ({}, {'IsDir':True,'ID':'synthetic','Metadata':{}},
+                    {'IsDir':True,'ID':'synthetic','Metadata':{'permissions':[{'type':'anyone'}]}}):
+            cloud.value=bad
+            with self.assertRaises(Refused): owner.private_folder(cloud,'fixed-root')
+
+    def test_inherited_credentials_and_proxy_not_passed(self):
+        with patch.dict('os.environ',{'RCLONE_DRIVE_CLIENT_SECRET':'MUST_NOT_LEAK','HTTPS_PROXY':'MUST_NOT_LEAK'}):
+            self.assertNotIn('RCLONE_DRIVE_CLIENT_SECRET',owner.minimal_env())
+            self.assertNotIn('HTTPS_PROXY',owner.minimal_env())
+
+    def test_provider_error_body_is_not_exposed(self):
+        with patch('urllib.request.build_opener',side_effect=RuntimeError('SYNTHETIC_SECRET_MARKER')):
+            with self.assertRaises(Refused) as caught: owner.refresh(self.values,{'refresh_token':'SYNTHETIC'})
+        self.assertEqual(str(caught.exception),'OAUTH_REFRESH_FAILED_STOP')
+        self.assertNotIn('SYNTHETIC_SECRET_MARKER',str(caught.exception))
+
+    def test_only_fixed_failure_codes_can_be_reported(self):
+        for error in (ValueError('PRIVATE_TOKEN_MARKER'),Refused('PRIVATE_TOKEN_MARKER')):
+            self.assertNotIn('PRIVATE_TOKEN_MARKER',str(owner.failure(error)))
+        self.assertEqual(owner.failure(Refused('OAUTH_GRANTED_SCOPE_NOT_CONFIRMED_STOP'))['reason'],
+                         'OAUTH_GRANTED_SCOPE_NOT_CONFIRMED_STOP')

@@ -32,7 +32,23 @@ try {
     Copy-Item -LiteralPath $kit -Destination $copy
     Remove-Item -LiteralPath $kit
     if (-not (Test-RecoveryDatabase $copy $master)) { throw 'INDEPENDENT_REOPEN_FAILED' }
-    Write-Output 'RECOVERY_KIT_TESTS=PASS; encrypted KDBX4, wrong password, no overwrite, independent-path reopen, no plaintext output'
+    $db=New-Object KeePassLib.PwDatabase
+    $connection=New-Object KeePassLib.Serialization.IOConnectionInfo;$connection.Path=$copy
+    try {
+        $db.Open($connection,(New-RecoveryKey $master),$null)
+        Add-RecoveryEntry $db '04 - Personal client' @{UserName='personal-fixture.apps.googleusercontent.com';Password='SYNTHETIC_PERSONAL_CLIENT_SECRET'}
+        $db.Save($null)
+    } finally { $db.Close() }
+    $ownerMaterial=Read-OwnerRecoveryMaterial $copy $master
+    if ($ownerMaterial.clientId -cne 'personal-fixture.apps.googleusercontent.com') { throw 'WRONG_CLIENT_ENTRY_SELECTED' }
+    $proof=[PSCustomObject]@{status='CONNECTED_PREFLIGHT_ONLY';storageId=$ownerMaterial.storageId;oauthScope='https://www.googleapis.com/auth/drive.file';cloudFolderId='synthetic-folder';parentFolderId='synthetic-parent'}
+    Update-OwnerRecoveryConnection $copy $master $ownerMaterial $proof
+    $after=Read-OwnerRecoveryMaterial $copy $master
+    foreach($name in @('cryptPassword','cryptSalt','configPassword','storageId','clientId','clientSecret')) {
+        if ($ownerMaterial[$name] -cne $after[$name]) { throw 'RECOVERY_SECRET_CHANGED_DURING_UPDATE' }
+    }
+    $ownerMaterial=$null;$after=$null
+    Write-Output 'RECOVERY_KIT_TESTS=PASS; KDBX4, wrong password, no overwrite, independent reopen, separate Personal entry, metadata update preserves all secrets'
 } finally {
     $master=$null;$raw=$null
     $target=[IO.Path]::GetFullPath($temporary)

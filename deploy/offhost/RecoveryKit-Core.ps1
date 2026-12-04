@@ -141,11 +141,66 @@ function Test-RecoveryDatabase {
     $connection.Path=$full
     try {
         $database.Open($connection,(New-RecoveryKey $MasterPassword),$null)
-        if ($database.RootGroup.Entries.UCount -ne 3) { throw 'UNEXPECTED_RECOVERY_CONTENTS' }
+        if ($database.RootGroup.Entries.UCount -lt 3 -or $database.RootGroup.Entries.UCount -gt 8) { throw 'UNEXPECTED_RECOVERY_CONTENTS' }
+        $cryptEntries=@($database.RootGroup.Entries | Where-Object { $_.Strings.ReadSafe('Title') -match '^01\s' })
+        if ($cryptEntries.Count -ne 1) { throw 'AMBIGUOUS_RECOVERY_SECRETS' }
         foreach($field in @('CryptPassword','CryptSalt','ConfigPassword')) {
-            $secret=$database.RootGroup.Entries.GetAt(0).Strings.Get($field)
+            $secret=$cryptEntries[0].Strings.Get($field)
             if ($null -eq $secret -or -not $secret.IsProtected -or $secret.ReadString().Length -lt 40) { throw 'RECOVERY_SECRET_MISSING' }
         }
         return $true
     } finally { $database.Close();$MasterPassword=$null }
+}
+
+function Read-OwnerRecoveryMaterial {
+    param([string]$Path,[string]$MasterPassword)
+    # This function is called ONLY by the owner GUI. Its result must go directly
+    # to the child anonymous stdin pipe, NEVER to a terminal/log/agent output.
+    $full=Assert-RecoveryLocalFile $Path
+    if (Test-Path -LiteralPath ($full+'.lock')) { throw 'CLOSE_KEEPASS_BEFORE_CONNECTING' }
+    $db=New-Object KeePassLib.PwDatabase
+    $connection=New-Object KeePassLib.Serialization.IOConnectionInfo;$connection.Path=$full
+    try {
+        $db.Open($connection,(New-RecoveryKey $MasterPassword),$null)
+        $crypt=$null;$metadata=$null;$candidates=@()
+        foreach($entry in $db.RootGroup.Entries) {
+            if ($entry.Strings.ReadSafe('Title') -match '^01\s') { $crypt=$entry }
+            if ($entry.Strings.ReadSafe('Title') -match '^02\s') { $metadata=$entry }
+            if ($entry.Strings.ReadSafe('UserName') -match '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$') { $candidates += $entry }
+        }
+        if ($null -eq $crypt -or $null -eq $metadata -or $candidates.Count -gt 1) { throw 'RECOVERY_FIELDS_AMBIGUOUS' }
+        $clientId=$metadata.Strings.ReadSafe('OAuthClientId');$clientSecret=$metadata.Strings.ReadSafe('OAuthClientSecret')
+        # Owner chose to store the Personal client as a separate fourth entry.
+        # Prefer that explicit entry; do not silently reuse the old External ID.
+        if ($candidates.Count -eq 1) { $clientId=$candidates[0].Strings.ReadSafe('UserName');$clientSecret=$candidates[0].Strings.ReadSafe('Password') }
+        if ($clientId -notmatch '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$' -or -not $clientSecret) { throw 'OWN_CLIENT_MISSING' }
+        return @{clientId=$clientId;clientSecret=$clientSecret;cryptPassword=$crypt.Strings.ReadSafe('CryptPassword');
+                 cryptSalt=$crypt.Strings.ReadSafe('CryptSalt');configPassword=$crypt.Strings.ReadSafe('ConfigPassword');storageId=$metadata.Strings.ReadSafe('StorageId')}
+    } finally { $db.Close();$MasterPassword=$null }
+}
+
+function Update-OwnerRecoveryConnection {
+    param([string]$Path,[string]$MasterPassword,$Material,$Proof)
+    $full=Assert-RecoveryLocalFile $Path
+    if (Test-Path -LiteralPath ($full+'.lock')) { throw 'CLOSE_KEEPASS_BEFORE_UPDATING' }
+    if ($Proof.status -ne 'CONNECTED_PREFLIGHT_ONLY' -or $Proof.storageId -cne $Material.storageId -or
+        $Proof.oauthScope -cne 'https://www.googleapis.com/auth/drive.file') { throw 'UNVERIFIED_CONNECTION_METADATA' }
+    $db=New-Object KeePassLib.PwDatabase
+    $connection=New-Object KeePassLib.Serialization.IOConnectionInfo;$connection.Path=$full
+    try {
+        $db.Open($connection,(New-RecoveryKey $MasterPassword),$null)
+        $metadata=$null
+        foreach($entry in $db.RootGroup.Entries) { if($entry.Strings.ReadSafe('Title') -match '^02\s'){$metadata=$entry} }
+        if ($null -eq $metadata) { throw 'RECOVERY_METADATA_MISSING' }
+        $metadata.CreateBackup($db)
+        $fields=@{OAuthClientId=$Material.clientId;OAuthClientSecret=$Material.clientSecret;
+                  OAuthClientType='OWN Personal Desktop client; bound to creator account';
+                  CloudFolderId=$Proof.cloudFolderId;ParentFolderId=$Proof.parentFolderId;
+                  KitState='CONNECTED_PENDING_INDEPENDENT_COPY_AND_REAUTH_DRILL';
+                  TokenIncluded='NO';CloudAccount='Creator Google account of Personal OAuth client';
+                  ConnectionTool='connect_owner.py; owner GUI; new config from this Kit, no old DPAPI required';
+                  ConnectionDependency='PyNaCl 1.6.2 for rclone config SecretBox format; runtime rclone 1.76.0'}
+        foreach($name in $fields.Keys) { $metadata.Strings.Set($name,(New-Object KeePassLib.Security.ProtectedString($true,[string]$fields[$name]))) }
+        $db.Save($null)
+    } finally { $db.Close();$MasterPassword=$null }
 }
