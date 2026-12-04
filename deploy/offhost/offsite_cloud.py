@@ -14,7 +14,7 @@ import re
 import subprocess
 import threading
 
-from offsite_model import Refused, HEX, safe_file, private_windows_path
+from offsite_model import encrypted_config_header, Refused, HEX, safe_file, private_windows_path
 
 
 class NetworkFailure(Refused):
@@ -109,7 +109,7 @@ class RcloneCrypt:
             raise Refused('RCLONE_BINARY_CHANGED')
         self.config = safe_file(profile['encryptedRcloneConfig'])
         with self.config.open('rb') as stream:
-            if not stream.read(40).startswith(b'RCLONE_ENCRYPT_V0:'):
+            if not encrypted_config_header(stream.read(4096)):
                 raise Refused('RCLONE_CONFIG_MUST_BE_ENCRYPTED')
         self.remote = profile['cryptRemote']
         self.quota_remote = profile['quotaRemote']

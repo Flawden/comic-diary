@@ -24,6 +24,23 @@ class Refused(ValueError):
     """Only constant, nonsecret reason codes may be reported."""
 
 
+def encrypted_config_header(prefix):
+    """Match rclone 1.76 first non-comment line, bounded to 4096 bytes.
+
+    Native OAuth refresh rewrites encrypted configs with leading comments.
+    A later marker after a plaintext section must never be accepted.
+    Successful decryption is still separately checked by the pinned rclone.
+    """
+    if not isinstance(prefix, bytes) or len(prefix) > 4096:
+        return False
+    for line in prefix.splitlines():
+        line = line.strip()
+        if not line or line.startswith((b'#', b';')):
+            continue
+        return line == b'RCLONE_ENCRYPT_V0:'
+    return False
+
+
 def private_windows_path(path):
     """Read-only ACL check; never silently changes permissions or inherits secrets."""
     if os.name != 'nt':

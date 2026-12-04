@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import connect_owner as owner
-from offsite_model import Refused
+from offsite_model import Refused, encrypted_config_header
 
 
 class OwnerConnectionTests(unittest.TestCase):
@@ -17,6 +17,15 @@ class OwnerConnectionTests(unittest.TestCase):
         self.values={'clientId':'fixture.apps.googleusercontent.com','clientSecret':'SYNTHETIC',
                      'cryptPassword':'p'*43,'cryptSalt':'s'*43,'configPassword':'c'*43,
                      'storageId':'gdrive-'+'1'*16}
+
+    def test_native_rclone_refresh_encrypted_header(self):
+        for prefix in (b'RCLONE_ENCRYPT_V0:\nfixture',
+                       b'# Encrypted rclone configuration File\n\nRCLONE_ENCRYPT_V0:\nfixture',
+                       b'; comment\r\n \r\nRCLONE_ENCRYPT_V0:\r\nfixture'):
+            self.assertTrue(encrypted_config_header(prefix))
+        for prefix in (b'', b'# only comments', b'[plaintext]\nRCLONE_ENCRYPT_V0:',
+                       b'# comment\nRCLONE_ENCRYPT_V1:', b'x'*4097):
+            self.assertFalse(encrypted_config_header(prefix))
 
     def test_strict_scope_and_secret_input_shape(self):
         self.assertEqual(owner.material(self.values),self.values)

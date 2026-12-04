@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 from offsite_cloud import RcloneCrypt, read_private_directory
-from offsite_model import Refused, atomic_json, private_windows_path, safe_file
+from offsite_model import encrypted_config_header, Refused, atomic_json, private_windows_path, safe_file
 
 RCLONE_SHA = 'acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623'
 SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -241,7 +241,7 @@ def setup(exe, root, values, resume_existing=False, verify_recovery=False):
             raise Refused('NO_EXISTING_CONNECTION_TO_RESUME')
         private_windows_path(config);private_windows_path(protected)
         with config.open('rb') as stream:
-            if not stream.read(40).startswith(b'RCLONE_ENCRYPT_V0:'):
+            if not encrypted_config_header(stream.read(4096)):
                 raise Refused('EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT')
         mark('VERIFY_EXISTING_RECOVERY_BINDING_AND_REFRESH')
         old=verify_existing(exe,config,values,env)
@@ -301,7 +301,10 @@ def setup(exe, root, values, resume_existing=False, verify_recovery=False):
     atomic_json(root/'preflight.json',proof)
     # Keep scheduling/upload OFF. Exact sources and fresh CI must be checked
     # after the owner has saved the UPDATED independent Recovery Kit.
-    state=root/'state';state.mkdir(mode=0o700)
+    # Windows Python 3.13 mode 0700 uses OWNER RIGHTS instead of our explicit
+    # owner SID ACL. Inherit from the already verified private connection root.
+    state=root/'state';state.mkdir(mode=0o777 if os.name == 'nt' else 0o700)
+    private_windows_path(state)
     profile={'managedBy':'comic-diary-offsite-v1','enabled':False,
              'pcRoot':str(Path.home()/'Backups/ComicDiary'),
              'legacyRoot':str(Path.home()/'Documents/Dracoteka-Archives/INFRA-LEGACY-01-2026-12-03'),

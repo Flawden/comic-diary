@@ -245,3 +245,26 @@ folder IDs, сверки OAuth client, неизменности KDBX и чист
 Синтетический SDK roundtrip теперь проверяет RequireFolderIds после заполнения
 метаданных; тесты SDK, санитизации ошибок и Windows Pull/PS5 parser прошли.
 Повторная интерактивная проверка владельцем ещё требуется; uploads OFF.
+
+
+### 2026-12-04 — clean config PASS и исправление совместимости refresh
+
+Владелец подтвердил финальное окно clean config PASS. Публичный preflight
+фиксирует SAME_PC fresh config из восстановленного Telegram Kit, старые config
+и DPAPI не читались; folder IDs/client fingerprint совпали. Физический второй ПК
+не проверялся, ограниченная замена согласована владельцем. Все 30 production
+backups и семь архивов повторно rehash: 4 332 013 716 байт. Квота до загрузки:
+16 105 986 630 байт свободно.
+
+Первая попытка загрузки остановлена ДО отправки payload: штатный OAuth refresh
+rclone записал перед encrypted marker комментарий. Конфигурация осталась
+зашифрованной (plaintext section отсутствует), но строгий startswith отвергал
+родной формат. Новый ограниченный parser проверяет первую непустую строку без
+комментариев; plaintext section перед marker и неизвестная версия отвергаются.
+Основание: upstream rclone v1.76.0 fs/config/crypt.go (Decrypt/Encrypt).
+Также state directory на Windows наследует уже проверенную private ACL вместо
+Python 3.13 mode0700 с OWNER RIGHTS, который прежний validator отвергал. Для
+двух текущих локальных state directories OWNER RIGHTS заменён явным SID владельца;
+SYSTEM/admin права сохранены, более широкий доступ не выдавался. VPS не менялся.
+11 owner connection и 29 offsite tests PASS; реальный synthetic rclone/DPAPI
+interop PASS. Нужен свежий CI нового SHA перед повторной разрешённой загрузкой.
