@@ -1,6 +1,7 @@
 import copy
 import datetime as dt
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import connect_owner as owner
@@ -56,3 +57,19 @@ class OwnerConnectionTests(unittest.TestCase):
             self.assertNotIn('PRIVATE_TOKEN_MARKER',str(owner.failure(error)))
         self.assertEqual(owner.failure(Refused('OAUTH_GRANTED_SCOPE_NOT_CONFIRMED_STOP'))['reason'],
                          'OAUTH_GRANTED_SCOPE_NOT_CONFIRMED_STOP')
+
+    def test_command_error_reports_stage_without_stderr_or_credentials(self):
+        cases=[(['about','dracoteka-drive:','--json'],b'Error 403: accessNotConfigured PRIVATE_TOKEN_MARKER','DRIVE_QUOTA_API_DISABLED'),
+               (['mkdir','fixed:folder'],b'Error 403 insufficient authentication scopes PRIVATE_TOKEN_MARKER','DRIVE_MKDIR_SCOPE_INSUFFICIENT'),
+               (['config','dump'],b"couldn't decrypt configuration PRIVATE_TOKEN_MARKER",'CONFIG_DECRYPT_CONFIG_PASSWORD_REJECTED'),
+               (['authorize','drive'],b'client_user_mismatch PRIVATE_TOKEN_MARKER','OAUTH_AUTHORIZE_ACCOUNT_MISMATCH')]
+        for args,stderr,expected in cases:
+            with self.subTest(expected=expected),patch('subprocess.run',return_value=SimpleNamespace(returncode=1,stdout=b'',stderr=stderr)):
+                with self.assertRaises(Refused) as caught:owner.run('synthetic',args,{})
+                report=owner.failure(caught.exception)
+                self.assertEqual(report['reason'],expected)
+                self.assertNotIn('PRIVATE_TOKEN_MARKER',str(report))
+
+    def test_arbitrary_provider_error_cannot_become_diagnostic_text(self):
+        self.assertEqual(owner.stderr_reason(b'PRIVATE_CLIENT_SECRET_AND_TOKEN'),'FAILED')
+        self.assertEqual(owner.command_stage(['unknown-command','PRIVATE_PATH']),'RCLONE_COMMAND')

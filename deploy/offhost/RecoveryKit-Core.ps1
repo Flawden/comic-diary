@@ -166,17 +166,32 @@ function Read-OwnerRecoveryMaterial {
         foreach($entry in $db.RootGroup.Entries) {
             if ($entry.Strings.ReadSafe('Title') -match '^01\s') { $crypt=$entry }
             if ($entry.Strings.ReadSafe('Title') -match '^02\s') { $metadata=$entry }
-            if ($entry.Strings.ReadSafe('UserName') -match '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$') { $candidates += $entry }
+            if ($entry.Strings.ReadSafe('UserName').Trim() -match '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$') { $candidates += $entry }
         }
         if ($null -eq $crypt -or $null -eq $metadata -or $candidates.Count -gt 1) { throw 'RECOVERY_FIELDS_AMBIGUOUS' }
-        $clientId=$metadata.Strings.ReadSafe('OAuthClientId');$clientSecret=$metadata.Strings.ReadSafe('OAuthClientSecret')
+        $clientId=$metadata.Strings.ReadSafe('OAuthClientId').Trim();$clientSecret=$metadata.Strings.ReadSafe('OAuthClientSecret').Trim()
         # Owner chose to store the Personal client as a separate fourth entry.
         # Prefer that explicit entry; do not silently reuse the old External ID.
-        if ($candidates.Count -eq 1) { $clientId=$candidates[0].Strings.ReadSafe('UserName');$clientSecret=$candidates[0].Strings.ReadSafe('Password') }
+        if ($candidates.Count -eq 1) { $clientId=$candidates[0].Strings.ReadSafe('UserName').Trim();$clientSecret=$candidates[0].Strings.ReadSafe('Password').Trim() }
         if ($clientId -notmatch '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$' -or -not $clientSecret) { throw 'OWN_CLIENT_MISSING' }
         return @{clientId=$clientId;clientSecret=$clientSecret;cryptPassword=$crypt.Strings.ReadSafe('CryptPassword');
                  cryptSalt=$crypt.Strings.ReadSafe('CryptSalt');configPassword=$crypt.Strings.ReadSafe('ConfigPassword');storageId=$metadata.Strings.ReadSafe('StorageId')}
     } finally { $db.Close();$MasterPassword=$null }
+}
+
+function Get-OwnerConnectionFailure {
+    param($Failure,[string]$Stage)
+    $stages=@('LOCK_RECOVERY','READ_RECOVERY_KIT','PREPARE_PRIVATE_FOLDER','START_HELPER','OAUTH_PREFLIGHT','UPDATE_RECOVERY_KIT')
+    if ($Stage -notin $stages) { $Stage='UNKNOWN_STAGE' }
+    $allowed=@('CLOSE_KEEPASS_BEFORE_CONNECTING','CLOSE_KEEPASS_BEFORE_UPDATING','RECOVERY_FIELDS_AMBIGUOUS',
+               'OWN_CLIENT_MISSING','RECOVERY_MASTER_PASSWORD_TOO_SHORT','RECOVERY_METADATA_MISSING',
+               'UNVERIFIED_CONNECTION_METADATA','PREFLIGHT_FAILED','CONNECTION_PROCESS_NOT_STARTED','UNEXPECTED_CONNECTION_RESULT')
+    $base=$Failure.Exception.GetBaseException()
+    $code='LOCAL_CHECK_FAILED'
+    if ($base.GetType().Name -eq 'InvalidCompositeKeyException') { $code='RECOVERY_PASSWORD_NOT_ACCEPTED' }
+    elseif ($base.Message -cin $allowed) { $code=$base.Message }
+    # Never include exception text, paths, input values or SDK data.
+    return ($Stage+':'+$code)
 }
 
 function Update-OwnerRecoveryConnection {

@@ -19,7 +19,11 @@ try {
     $facts=New-RecoveryDatabase $kit $master 'synthetic-client.apps.googleusercontent.com' 'SYNTHETIC_CLIENT_VALUE_NOT_OPERATIONAL'
     if ($facts.result -ne 'CREATED_DRAFT' -or -not (Test-RecoveryDatabase $kit $master)) { throw 'ROUNDTRIP_FAILED' }
     $rejected=$false
-    try { [void](Test-RecoveryDatabase $kit (New-RecoveryRandom)) } catch { $rejected=$true }
+    try { [void](Test-RecoveryDatabase $kit (New-RecoveryRandom)) } catch {
+        $rejected=$true
+        $diagnostic=Get-OwnerConnectionFailure $_ 'READ_RECOVERY_KIT'
+        if ($diagnostic -cne 'READ_RECOVERY_KIT:RECOVERY_PASSWORD_NOT_ACCEPTED') { throw 'WRONG_PASSWORD_DIAGNOSTIC_NOT_SANITIZED' }
+    }
     if (-not $rejected) { throw 'WRONG_PASSWORD_ACCEPTED' }
     $rejected=$false
     try { [void](New-RecoveryDatabase $kit $master) } catch { $rejected=$true }
@@ -46,6 +50,9 @@ try {
     $after=Read-OwnerRecoveryMaterial $copy $master
     foreach($name in @('cryptPassword','cryptSalt','configPassword','storageId','clientId','clientSecret')) {
         if ($ownerMaterial[$name] -cne $after[$name]) { throw 'RECOVERY_SECRET_CHANGED_DURING_UPDATE' }
+    }
+    try { throw 'SYNTHETIC_SECRET_MUST_NOT_BE_REPORTED' } catch {
+        if ((Get-OwnerConnectionFailure $_ 'READ_RECOVERY_KIT') -cne 'READ_RECOVERY_KIT:LOCAL_CHECK_FAILED') { throw 'SECRET_EXCEPTION_EXPOSED' }
     }
     $ownerMaterial=$null;$after=$null
     Write-Output 'RECOVERY_KIT_TESTS=PASS; KDBX4, wrong password, no overwrite, independent reopen, separate Personal entry, metadata update preserves all secrets'

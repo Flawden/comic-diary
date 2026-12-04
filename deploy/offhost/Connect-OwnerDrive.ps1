@@ -42,12 +42,14 @@ try {
         $connect.Enabled=$false;$browse.Enabled=$false;$script:ownerConnectionBusy=$true
         $password.ReadOnly=$true;$file.ReadOnly=$true;$confirm.Enabled=$false
         $status.Text='Открываем Kit и Google. Подтверди вход в браузере; ожидание авторизации до 10 минут.';$status.Refresh()
-        $secrets=$null;$process=$null;$updated=$false;$connectionLock=$null
+        $secrets=$null;$process=$null;$updated=$false;$connectionLock=$null;$stage='LOCK_RECOVERY';$helperFailureCode=$null
         try {
             $lockPath=Join-Path $env:LOCALAPPDATA 'ComicDiaryRecovery\.connect.lock'
             [void](Assert-LocalPath $lockPath)
             $connectionLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            $stage='READ_RECOVERY_KIT'
             $secrets=Read-OwnerRecoveryMaterial $file.Text $password.Text
+            $stage='PREPARE_PRIVATE_FOLDER'
             $root=Join-Path $env:LOCALAPPDATA ('ComicDiaryOffsite-Connect-'+[Guid]::NewGuid().ToString('N'))
             [void](New-Item -ItemType Directory -Path $root)
             $acl=New-Object Security.AccessControl.DirectorySecurity;$acl.SetAccessRuleProtection($true,$false)
@@ -67,15 +69,18 @@ try {
                 $value=[Environment]::GetEnvironmentVariable($name)
                 if ($null -ne $value) { $info.EnvironmentVariables[$name]=$value }
             }
+            $stage='START_HELPER'
             $process=New-Object Diagnostics.Process;$process.StartInfo=$info
             if (-not $process.Start()) { throw 'CONNECTION_PROCESS_NOT_STARTED' }
             $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
             $process.StandardInput.Write(($secrets|ConvertTo-Json -Compress));$process.StandardInput.Close()
+            $stage='OAUTH_PREFLIGHT'
             while (-not $process.WaitForExit(100)) { [Windows.Forms.Application]::DoEvents() }
             if ($process.ExitCode -ne 0) {
                 try {
                     $failure=$stdout.Result|ConvertFrom-Json
                     if ($failure.status -eq 'FAILED' -and $failure.reason -match '^[A-Z_]{1,80}$') {
+                        $helperFailureCode=$failure.reason
                         $status.Text='Остановлено: '+$failure.reason+'. Backups не загружены.'
                         [void][Windows.Forms.MessageBox]::Show($status.Text,'Подключение остановлено','OK','Warning')
                     }
@@ -84,12 +89,15 @@ try {
             }
             $proof=$stdout.Result|ConvertFrom-Json
             if ($proof.status -ne 'CONNECTED_PREFLIGHT_ONLY' -or $proof.backupUploads -ne 0) { throw 'UNEXPECTED_CONNECTION_RESULT' }
+            $stage='UPDATE_RECOVERY_KIT'
             Update-OwnerRecoveryConnection $file.Text $password.Text $secrets $proof
             $updated=$true;$password.Clear();$secrets=$null
             $status.Text='Подключение и preflight успешны. Теперь обнови независимую копию KDBX. Backups ещё не загружены.'
             [void][Windows.Forms.MessageBox]::Show("Подключение проверено, config зашифрован.`r`nПубличный результат: $root\preflight.json`r`n`r`nВ Recovery Kit добавлены ID папок. Сохрани ОБНОВЛЁННУЮ KDBX в Telegram.`r`nСообщи агенту только результат и путь preflight.json. Секреты не присылай.",'Preflight готов — uploads OFF','OK','Information')
         } catch {
-            $status.Text='Подключение или обновление Kit не завершилось. Backups не загружались. Остановись и сообщи об ошибке без секретов.'
+            $safeCode=Get-OwnerConnectionFailure $_ $stage
+            if ($stage -eq 'OAUTH_PREFLIGHT' -and $null -ne $helperFailureCode) { $safeCode=$helperFailureCode }
+            $status.Text='Остановлено: '+$safeCode+'. Backups не загружены. Пришли только этот код.'
         } finally {
             $password.Clear();$secrets=$null;$script:ownerConnectionBusy=$false
             if ($null -ne $process) { $process.Dispose() }

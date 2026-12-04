@@ -26,6 +26,9 @@ from offsite_model import Refused, atomic_json, private_windows_path, safe_file
 RCLONE_SHA = 'acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623'
 SCOPE = 'https://www.googleapis.com/auth/drive.file'
 FIELDS = {'clientId', 'clientSecret', 'cryptPassword', 'cryptSalt', 'configPassword', 'storageId'}
+RCLONE_STAGES={'OAUTH_AUTHORIZE','SECRET_OBSCURE','CONFIG_DECRYPT','DRIVE_QUOTA','DRIVE_MKDIR','RCLONE_COMMAND'}
+RCLONE_REASONS={'FAILED','TIMEOUT','OUTPUT_LIMIT','API_DISABLED','SCOPE_INSUFFICIENT','ACCOUNT_MISMATCH',
+                'AUTH_REJECTED','TLS_FAILURE','NETWORK_FAILURE','HTTP_FORBIDDEN','CONFIG_PASSWORD_REJECTED'}
 SAFE_FAILURES = {'INVALID_OWNER_INPUT','OWN_DESKTOP_CLIENT_REQUIRED','INVALID_STORAGE_ID',
                  'RECOVERY_SECRETS_REQUIRED','LOCAL_RCLONE_OR_AUTH_TIMEOUT','LOCAL_RCLONE_REQUEST_FAILED',
                  'OAUTH_RESULT_NOT_CONFIRMED','OFFLINE_TOKEN_NOT_CONFIRMED','OAUTH_GRANTED_SCOPE_NOT_CONFIRMED_STOP',
@@ -34,6 +37,29 @@ SAFE_FAILURES = {'INVALID_OWNER_INPUT','OWN_DESKTOP_CLIENT_REQUIRED','INVALID_ST
                  'EXISTING_CONNECTION_NOT_OVERWRITTEN','ENCRYPTED_CONFIG_VERIFICATION_FAILED','QUOTA_UNKNOWN_STOP',
                  'QUOTA_INSUFFICIENT_STOP','OWNER_INPUT_TOO_LARGE','CLOUD_ROOT_PRIVATE_PERMISSIONS_NOT_CONFIRMED',
                  'RCLONE_REQUEST_FAILED','RCLONE_NETWORK_OR_PROCESS_FAILURE','PRIVATE_ACL_REQUIRED'}
+SAFE_FAILURES.update(stage+'_'+reason for stage in RCLONE_STAGES for reason in RCLONE_REASONS)
+
+
+def command_stage(args):
+    for word,stage in (('authorize','OAUTH_AUTHORIZE'),('obscure','SECRET_OBSCURE'),
+                       ('dump','CONFIG_DECRYPT'),('about','DRIVE_QUOTA'),('mkdir','DRIVE_MKDIR')):
+        if word in args:return stage
+    return 'RCLONE_COMMAND'
+
+
+def stderr_reason(raw):
+    # Inspect privately, emit ONLY a fixed enum. Never return an excerpt, URL,
+    # credential, account identifier, filename or arbitrary provider reason.
+    text=raw[:65536].decode('utf-8',errors='replace').lower()
+    if any(x in text for x in ('accessnotconfigured','service_disabled','has not been used in project','api has not been used','api is disabled')):return 'API_DISABLED'
+    if any(x in text for x in ('insufficientpermissions','insufficient authentication scopes','access_token_scope_insufficient')):return 'SCOPE_INSUFFICIENT'
+    if 'client_user_mismatch' in text:return 'ACCOUNT_MISMATCH'
+    if any(x in text for x in ('invalid_grant','invalid_client','unauthorized_client')):return 'AUTH_REJECTED'
+    if any(x in text for x in ('x509:','tls handshake','certificate verify','certificate signed by unknown')):return 'TLS_FAILURE'
+    if any(x in text for x in ('no such host','dial tcp','i/o timeout','connection refused','network is unreachable')):return 'NETWORK_FAILURE'
+    if any(x in text for x in ('couldn\'t decrypt configuration','failed to decrypt','incorrect password')):return 'CONFIG_PASSWORD_REJECTED'
+    if any(x in text for x in ('error 403','status code 403','403 forbidden')):return 'HTTP_FORBIDDEN'
+    return 'FAILED'
 
 
 def failure(error):
@@ -61,14 +87,17 @@ def minimal_env():
 
 
 def run(exe, args, env, data=None, timeout=180):
+    stage=command_stage(args)
     try:
         result = subprocess.run([str(exe), *args], input=data, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     except (OSError, subprocess.TimeoutExpired):
-        raise Refused('LOCAL_RCLONE_OR_AUTH_TIMEOUT') from None
-    if result.returncode or len(result.stdout) > 2 * 1024**2:
-        raise Refused('LOCAL_RCLONE_REQUEST_FAILED')
+        raise Refused(stage+'_TIMEOUT') from None
+    if result.returncode:
+        raise Refused(stage+'_'+stderr_reason(result.stderr)) from None
+    if len(result.stdout) > 2 * 1024**2:
+        raise Refused(stage+'_OUTPUT_LIMIT')
     return result.stdout
 
 
@@ -178,8 +207,12 @@ def setup(exe, root, values):
     config = root/'rclone.conf'; protected = root/'config-pass.dpapi'
     if config.exists() or protected.exists():
         raise Refused('EXISTING_CONNECTION_NOT_OVERWRITTEN')
+    def mark(stage):
+        atomic_json(root/'connection-progress.json',{'stage':stage,'backupUploads':0})
+    mark('OAUTH_AUTHORIZE_AND_REFRESH')
     token = authorize(exe, values)
     # Only encrypted bytes are ever written, with exclusive creation.
+    mark('ENCRYPT_CONFIG')
     cipher = encrypted_config(exe, values, token)
     with config.open('xb') as stream: stream.write(cipher)
     with protected.open('xb') as stream: stream.write(dpapi_protect(values['configPassword']))
@@ -187,10 +220,12 @@ def setup(exe, root, values):
     env['RCLONE_CONFIG'] = str(config)
     def command(args): return json.loads(run(exe, ['--config', str(config), '--log-level', 'ERROR', *args], env))
     # Rclone itself confirms successful independent config decryption.
+    mark('VERIFY_CONFIG_DECRYPTION')
     dumped = command(['config', 'dump'])
     if (dumped.get('dracoteka-drive', {}).get('client_id') != values['clientId']
             or dumped.get('dracoteka-drive', {}).get('scope') != 'drive.file'):
         raise Refused('ENCRYPTED_CONFIG_VERIFICATION_FAILED')
+    mark('DRIVE_QUOTA')
     quota = command(['about', 'dracoteka-drive:', '--json'])
     if not all(type(quota.get(k)) is int and quota[k] >= 0 for k in ('total', 'used', 'free')):
         raise Refused('QUOTA_UNKNOWN_STOP')
@@ -203,9 +238,13 @@ def setup(exe, root, values):
     cloud = RcloneCrypt.__new__(RcloneCrypt)
     cloud.exe=exe; cloud.config=config; cloud.env=env; cloud.remote='dracoteka-crypt:'
     cloud.quota_remote='dracoteka-drive:'; cloud.plain_root=repository; cloud.storage=values['storageId']
+    mark('CREATE_PARENT_DIRECTORY')
     run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', parent], env)
+    mark('VERIFY_PARENT_PRIVACY')
     parent_id=private_folder(cloud,parent)
+    mark('CREATE_REPOSITORY_DIRECTORY')
     run(exe, ['--config', str(config), '--log-level', 'ERROR', 'mkdir', repository], env)
+    mark('VERIFY_REPOSITORY_PRIVACY')
     folder_id=private_folder(cloud,repository)
     cloud.privacy_check()
     proof={'schemaVersion':1,'status':'CONNECTED_PREFLIGHT_ONLY','oauthScope':SCOPE,
@@ -229,6 +268,7 @@ def setup(exe, root, values):
              'maxRepositoryBytes':12*1024**3,'quotaReserveBytes':512*1024**2,
              'receiptTransportEnabled':False}
     atomic_json(root/'profile.json',profile)
+    mark('COMPLETE_PREFLIGHT_ONLY')
     return proof
 
 

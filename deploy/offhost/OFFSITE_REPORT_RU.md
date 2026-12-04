@@ -1,5 +1,21 @@
 # INFRA-OFFSITE-01 — подготовка, 03.12.2026
 
+Текущий статус 04.12.2026: владелец выбрал рабочий Google-аккаунт Никиты вместо
+предыдущего личного аккаунта и сообщил о создании нового Personal client/API.
+Подключение с новым клиентом ещё ожидается. Предыдущий вход дошёл до создания
+encrypted config и DPAPI, но preflight не завершился с LOCAL_RCLONE_REQUEST_FAILED.
+Точная команда/причина старой ошибки не сохранена: stderr не журналировался.
+Старый config агент не расшифровывает и личный аккаунт повторно не подключает.
+
+Улучшена безопасная диагностика: fixed stage+reason enum для config/quota/mkdir/
+OAuth, distinction API_DISABLED/SCOPE_INSUFFICIENT/account/network/TLS, публичный
+progress marker без секретов. Сырые stderr/URL/token values не выводятся и не
+сохраняются. UI сохраняет конкретный helper failure code после закрытия диалога.
+8 connection security unit tests PASS; actual synthetic rclone-config/DPAPI/
+loopback checks PASS; KeePass SDK и PS5.1 suite PASS. Это **не подтверждение**, что
+неизвестная ошибка старого аккаунта устранена. Для нового аккаунта нужен один
+контролируемый owner OAuth/preflight. До успешного preflight uploads OFF.
+
 Обновление 04.12.2026: владелец подтвердил открытие KDBX и независимую копию в
 Telegram, создал Personal Desktop client, сохранил его в отдельной записи №04
 и включил Drive API нового проекта. Реальная OAuth-авторизация ещё ожидается.
