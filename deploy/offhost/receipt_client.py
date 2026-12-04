@@ -24,7 +24,7 @@ TIMEOUT = 45
 class Transport:
     def __init__(self, pull):
         self.key=Path(pull['keyPath']);self.exe=pull['sshExe'];self.empty=pull['emptyConfig']
-        self.env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','WINDIR','PATH','TEMP','TMP','USERPROFILE','HOME')}
+        self.env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','WINDIR','PATH','TEMP','TMP','USERPROFILE','HOME','PROGRAMDATA')}
 
     def call(self, operation, value=None):
         if operation not in ('list','receipt'):raise Refused('UNSUPPORTED_RECEIPT_OPERATION')

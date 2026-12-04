@@ -3,6 +3,7 @@ import copy
 import datetime as dt
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -76,6 +77,14 @@ class ClientTests(fixtures.SigningFixture):
 
 
 class ConfigAndTransportTests(unittest.TestCase):
+    def test_windows_openssh_programdata_survives_without_agent_or_loader_environment(self):
+        with patch.dict(os.environ, {'PROGRAMDATA':'SYNTHETIC_WINDOWS_DATA',
+                                     'SSH_AUTH_SOCK':'SECRET_AGENT', 'LD_PRELOAD':'SECRET_LOADER'}):
+            transport=client.Transport({'keyPath':'SYNTHETIC','sshExe':'SYNTHETIC','emptyConfig':'SYNTHETIC'})
+        self.assertEqual(transport.env['PROGRAMDATA'],'SYNTHETIC_WINDOWS_DATA')
+        self.assertNotIn('SSH_AUTH_SOCK',transport.env)
+        self.assertNotIn('LD_PRELOAD',transport.env)
+
     def test_default_off_never_reads_cloud_or_connects(self):
         with tempfile.TemporaryDirectory() as name:
             path=Path(name)/'policy.json';path.write_text(json.dumps({'schemaVersion':1,'managedBy':'comic-diary-offsite-receipts-v1','enabled':False,'locations':['pc'],'storageIds':{'pc':'pc-'+'0'*16,'cloud':'gdrive-'+'0'*16},'outboxRoot':'C:/PRIVATE/outbox'}))
