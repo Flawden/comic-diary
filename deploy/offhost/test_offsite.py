@@ -154,15 +154,15 @@ class InventoryTests(Fixtures):
 class CloudPermissionTests(unittest.TestCase):
     def test_private_sharing_must_be_confirmed_and_unknown_is_not_accepted(self):
         from offsite_cloud import RcloneCrypt
-        cloud=RcloneCrypt.__new__(RcloneCrypt);cloud.plain_root='synthetic:'
+        cloud=RcloneCrypt.__new__(RcloneCrypt);cloud.plain_root='synthetic:Dracoteka-Offsite'
         for value in ({'IsDir':True,'Metadata':{'permissions':'[]'}},
                       {'IsDir':True,'Metadata':{'permissions':'{}'}}):
-            cloud.json_or_text=lambda *_:value
+            cloud.json_or_text=lambda *_:[dict(value,Name='Dracoteka-Offsite',Path='Dracoteka-Offsite',ID='synthetic-folder-id')]
             self.assertEqual(cloud.privacy_check()['privateRootPermissions'],'VERIFIED_NO_NONOWNER_PERMISSIONS')
         for value in ({'IsDir':True,'Metadata':{}},
                       {'IsDir':True,'Metadata':{'permissions':'[{"type":"anyone","role":"reader"}]'}},
                       {'IsDir':False,'Metadata':{'permissions':'[]'}}):
-            cloud.json_or_text=lambda *_:value
+            cloud.json_or_text=lambda *_:[dict(value,Name='Dracoteka-Offsite',Path='Dracoteka-Offsite',ID='synthetic-folder-id')]
             with self.assertRaises(Refused):cloud.privacy_check()
 
 

@@ -104,3 +104,12 @@ encrypted config фиксированы с wheel SHA в
 ровно 30 backups/семи архивов, фактический quota budget, обновлённый независимый
 Kit и проверка повторной авторизации с другого компьютера/отдельного clean config.
 Не выдавать synthetic redirect/config tests за реальный OAuth preflight.
+
+Продолжение после ошибки проверки папки: owner GUI поддерживает
+`-ExistingConnectionRoot <private owned connection directory>`. Python получает
+`--resume-existing`, сверяет сохранённый client ID/secret и repository path с
+Kit, сравнивает deterministic crypt filename encoding с ключами Kit, проверяет
+refresh scope и продолжает metadata preflight без нового браузерного входа.
+Неверный клиент/пароль/salt или rotated refresh token — STOP. Никакого fallback
+на другой Google-аккаунт или широкие scopes; профиль остаётся OFF. После успеха
+всё равно сохранить обновлённую KDBX независимо и проверить clean восстановление.

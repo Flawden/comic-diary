@@ -25,6 +25,47 @@ def encrypted_size(size):
     return 32 + size + 16 * math.ceil(size / 65536)
 
 
+def read_private_directory(reader, path):
+    """Read the actual child entry, not rclone's synthetic root --stat entry.
+
+    A directory passed as the remote root to lsjson --stat has no native ID or
+    metadata in rclone 1.76.0. List its parent and require one exact child instead.
+    Missing permissions are UNKNOWN, never inferred private.
+    """
+    if not isinstance(path,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,48}:Dracoteka-Offsite(?:/gdrive-[a-f0-9]{16})?',path):
+        raise Refused('PRIVATE_DIRECTORY_OUTSIDE_REPOSITORY')
+    remote,relative=path.split(':',1)
+    parent,separator,name=relative.rpartition('/')
+    if not separator:name=relative
+    listing=reader(['lsjson',remote+':'+parent,'--dirs-only','--metadata','--original',
+                    '--drive-metadata-permissions','read'],True)
+    if not isinstance(listing,list) or len(listing)>10000:
+        raise Refused('PRIVATE_DIRECTORY_LISTING_NOT_CONFIRMED')
+    matches=[row for row in listing if isinstance(row,dict) and row.get('Name')==name and row.get('Path')==name]
+    if len(matches)!=1:
+        raise Refused('PRIVATE_DIRECTORY_MISSING_OR_AMBIGUOUS')
+    value=matches[0]
+    try:
+        identifier=value['ID']
+        if (value.get('IsDir') is not True or not isinstance(identifier,str)
+                or not re.fullmatch(r'[A-Za-z0-9_-]{8,256}',identifier)
+                or ('OrigID' in value and value['OrigID']!=identifier)):
+            raise ValueError()
+        permissions=value['Metadata']['permissions']
+        if isinstance(permissions,str):permissions=json.loads(permissions)
+        # Some responses include the owner rather than filtering it out. Owner
+        # is NOT a shared grant. Every nonowner/unknown/deleted grant is refused.
+        if permissions not in ([],{}):
+            if (not isinstance(permissions,list) or len(permissions)!=1
+                    or not isinstance(permissions[0],dict)
+                    or permissions[0].get('role')!='owner' or permissions[0].get('type')!='user'
+                    or permissions[0].get('deleted',False) is not False):
+                raise ValueError()
+    except (ValueError,TypeError,KeyError):
+        raise Refused('CLOUD_ROOT_PRIVATE_PERMISSIONS_NOT_CONFIRMED') from None
+    return {'id':identifier,'privateRootPermissions':'VERIFIED_NO_NONOWNER_PERMISSIONS'}
+
+
 def dpapi_secret(path):
     if os.name != 'nt':
         raise Refused('WINDOWS_SECRET_ENVELOPE_REQUIRED')
@@ -106,18 +147,7 @@ class RcloneCrypt:
         self.privacy_check()
 
     def privacy_check(self):
-        value = self.json_or_text(['lsjson', self.plain_root, '--stat', '--metadata',
-                                   '--drive-metadata-permissions', 'read'], True)
-        # Rclone drops the My Drive owner permission. Any remaining permission
-        # is sharing; missing/unreadable metadata is UNKNOWN and refuses uploads.
-        try:
-            permissions = value['Metadata']['permissions']
-            if isinstance(permissions, str):
-                permissions = json.loads(permissions)
-            if value.get('IsDir') is not True or permissions not in ([], {}):
-                raise ValueError()
-        except (ValueError, KeyError, TypeError):
-            raise Refused('CLOUD_ROOT_PRIVATE_PERMISSIONS_NOT_CONFIRMED') from None
+        read_private_directory(self.json_or_text,self.plain_root)
         return {'privateRootPermissions': 'VERIFIED_NO_NONOWNER_PERMISSIONS'}
 
     def command(self, args):

@@ -1,5 +1,30 @@
 # INFRA-OFFSITE-01 — подготовка, 03.12.2026
 
+Последнее исправление 04.12.2026: причина PRIVATE_FOLDER_OR_ID_NOT_CONFIRMED_STOP
+установлена в pinned rclone source — lsjson --stat для remote root синтезирует
+директорию без native ID/metadata. Теперь проверяется точный уникальный child из
+parent listing с --metadata/--original. Явный owner-only ACL разрешён; nonowner,
+unknown, duplicate name, shortcut/ID mismatch и missing permissions отклоняются.
+Защита не заменена допущением private-by-default.
+
+Read-only реальная проверка существующего рабочего подключения подтвердила
+private parent. Google quota: total 16 106 127 360 B, free 16 105 986 630 B.
+Это пока **только parent**, не полный repository preflight. Backup uploads 0.
+Ни plaintext config, ни tokens/owner permissions агенту не выводились.
+
+Owner GUI дополнен resume-existing: без новой OAuth browser authorization,
+но с обязательным совпадением client ID/secret, storage path и crypt key/salt
+с Kit. Непрерывность crypt проверяется локальным deterministic filename encoding
+на фиксированном synthetic имени (без upload/файла) и negative salt/client tests.
+Повторно проверяется точный refresh scope; token rotation останавливает resume.
+Config и ключи не пересоздаются. Profile/upload/scheduler остаются OFF.
+
+9 connection unit tests и 29 offsite regressions PASS. Synthetic real rclone
+config/DPAPI/loopback/resume continuity PASS, несовпадение client/salt отклонено;
+PS5.1 suite и construction новой формы PASS. Реальный repository preflight,
+обновление независимого Kit, clean reauthorization, seed/read-back и cloud restore
+ещё ожидаются. Задача НЕ ЗАКРЫТА; merge/application deployment не выполнялись.
+
 Текущий статус 04.12.2026: владелец выбрал рабочий Google-аккаунт Никиты вместо
 предыдущего личного аккаунта и сообщил о создании нового Personal client/API.
 Подключение с новым клиентом ещё ожидается. Предыдущий вход дошёл до создания

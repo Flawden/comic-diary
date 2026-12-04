@@ -32,14 +32,40 @@ class OwnerConnectionTests(unittest.TestCase):
 
     def test_parent_and_child_privacy_require_known_permissions_and_id(self):
         class Fake:
-            def json_or_text(self,*args): return self.value
+            def json_or_text(self,*args):
+                self.args=args[0]
+                return self.value
         cloud=Fake()
-        cloud.value={'IsDir':True,'ID':'synthetic-folder-id','Metadata':{'permissions':'[]'}}
-        self.assertEqual(owner.private_folder(cloud,'fixed-root'),'synthetic-folder-id')
+        entry={'Name':'Dracoteka-Offsite','Path':'Dracoteka-Offsite','IsDir':True,
+               'ID':'synthetic-folder-id','Metadata':{'permissions':'[]'}}
+        cloud.value=[entry]
+        path='fixture:Dracoteka-Offsite'
+        self.assertEqual(owner.private_folder(cloud,path),'synthetic-folder-id')
+        self.assertEqual(cloud.args[1],'fixture:')
+        self.assertNotIn('--stat',cloud.args)
+        cloud.value=[dict(entry,Metadata={'permissions':[{'type':'user','role':'owner'}]})]
+        self.assertEqual(owner.private_folder(cloud,path),'synthetic-folder-id')
         for bad in ({}, {'IsDir':True,'ID':'synthetic','Metadata':{}},
                     {'IsDir':True,'ID':'synthetic','Metadata':{'permissions':[{'type':'anyone'}]}}):
-            cloud.value=bad
-            with self.assertRaises(Refused): owner.private_folder(cloud,'fixed-root')
+            cloud.value=[dict(bad,Name='Dracoteka-Offsite',Path='Dracoteka-Offsite')]
+            with self.assertRaises(Refused):owner.private_folder(cloud,path)
+
+    def test_synthetic_root_missing_metadata_duplicates_and_shortcuts_are_refused(self):
+        class Fake:
+            def json_or_text(self,*args):return self.value
+        cloud=Fake();path='fixture:Dracoteka-Offsite'
+        entry={'Name':'Dracoteka-Offsite','Path':'Dracoteka-Offsite','IsDir':True,
+               'ID':'synthetic-folder-id','Metadata':{'permissions':'[]'}}
+        for result in ({'Name':'','IsDir':True}, [], [entry,entry],
+                       [dict(entry,OrigID='different-shortcut-id')],
+                       [dict(entry,Metadata={'permissions':[{'type':'user','role':'owner'},{'type':'user','role':'reader'}]})],
+                       [dict(entry,Metadata={'permissions':[{'type':'group','role':'owner'}]})],
+                       [dict(entry,Metadata={})]):
+            cloud.value=result
+            with self.assertRaises(Refused):owner.private_folder(cloud,path)
+        cloud.value=[entry]
+        for badpath in ('fixture:other-folder','fixture:Dracoteka-Offsite/../escape'):
+            with self.assertRaises(Refused):owner.private_folder(cloud,badpath)
 
     def test_inherited_credentials_and_proxy_not_passed(self):
         with patch.dict('os.environ',{'RCLONE_DRIVE_CLIENT_SECRET':'MUST_NOT_LEAK','HTTPS_PROXY':'MUST_NOT_LEAK'}):

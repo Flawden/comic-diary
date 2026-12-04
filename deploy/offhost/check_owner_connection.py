@@ -38,6 +38,18 @@ def main():
         assert decoded['dracoteka-drive']['client_id']==values['clientId']
         assert decoded['dracoteka-drive']['scope']=='drive.file'
         assert all(v.encode() not in cipher for v in values.values())
+        # Resume is local-only until the refresh/preflight: match client and
+        # deterministic crypt password+salt continuity without a Google call.
+        recovered=owner.verify_existing(exe,config,values,env)
+        assert recovered['refresh_token']=='SYNTHETIC_ONLY'
+        changed=dict(values,cryptSalt=secrets.token_urlsafe(32))
+        try:owner.verify_existing(exe,config,changed,env)
+        except owner.Refused as error:assert str(error)=='RECOVERY_CRYPT_KEYS_DO_NOT_MATCH'
+        else:raise RuntimeError('CHANGED_CRYPT_SALT_ACCEPTED')
+        changed=dict(values,clientId='other-client.apps.googleusercontent.com')
+        try:owner.verify_existing(exe,config,changed,env)
+        except owner.Refused as error:assert str(error)=='EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT'
+        else:raise RuntimeError('DIFFERENT_OAUTH_CLIENT_ACCEPTED')
         env['RCLONE_CONFIG_PASS']=secrets.token_urlsafe(32)
         try: owner.run(exe,['--config',str(config),'--ask-password=false','config','dump'],env,timeout=15)
         except owner.Refused: pass
@@ -81,6 +93,7 @@ def main():
            'rcloneEncryptedConfigInterop':'PASS','wrongPasswordRejected':True,'dpapiRoundtrip':'PASS',
            'syntheticLoopbackOwnClientAndDriveFileOnly':'PASS','privateSecretNeverInProcessArguments':True,
            'operationalKitRead':False,'allSyntheticFilesRemoved':True}
+    proof['resumeClientAndCryptContinuity']='PASS; mismatched client/salt refused'
     Path(args.proof).write_text(json.dumps(proof,indent=2),encoding='utf-8');print(json.dumps(proof))
 
 

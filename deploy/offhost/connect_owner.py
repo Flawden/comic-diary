@@ -20,7 +20,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 
-from offsite_cloud import RcloneCrypt
+from offsite_cloud import RcloneCrypt, read_private_directory
 from offsite_model import Refused, atomic_json, private_windows_path, safe_file
 
 RCLONE_SHA = 'acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623'
@@ -37,6 +37,9 @@ SAFE_FAILURES = {'INVALID_OWNER_INPUT','OWN_DESKTOP_CLIENT_REQUIRED','INVALID_ST
                  'EXISTING_CONNECTION_NOT_OVERWRITTEN','ENCRYPTED_CONFIG_VERIFICATION_FAILED','QUOTA_UNKNOWN_STOP',
                  'QUOTA_INSUFFICIENT_STOP','OWNER_INPUT_TOO_LARGE','CLOUD_ROOT_PRIVATE_PERMISSIONS_NOT_CONFIRMED',
                  'RCLONE_REQUEST_FAILED','RCLONE_NETWORK_OR_PROCESS_FAILURE','PRIVATE_ACL_REQUIRED'}
+SAFE_FAILURES.update({'PRIVATE_DIRECTORY_OUTSIDE_REPOSITORY','PRIVATE_DIRECTORY_LISTING_NOT_CONFIRMED',
+                      'PRIVATE_DIRECTORY_MISSING_OR_AMBIGUOUS','EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT',
+                      'RECOVERY_CRYPT_KEYS_DO_NOT_MATCH','REFRESH_TOKEN_ROTATED_STOP','NO_EXISTING_CONNECTION_TO_RESUME'})
 SAFE_FAILURES.update(stage+'_'+reason for stage in RCLONE_STAGES for reason in RCLONE_REASONS)
 
 
@@ -188,36 +191,70 @@ def dpapi_protect(secret):
 
 
 def private_folder(cloud, path):
-    value = cloud.json_or_text(['lsjson', path, '--stat', '--metadata', '--drive-metadata-permissions', 'read'], True)
+    return read_private_directory(cloud.json_or_text,path)['id']
+
+
+def verify_existing(exe,config,values,env):
+    # Owner GUI supplies Kit fields through stdin. Decrypted config stays within
+    # this trusted child process; only fixed outcomes ever leave it.
     try:
-        permissions = value['Metadata']['permissions']
-        if isinstance(permissions, str): permissions = json.loads(permissions)
-        if value.get('IsDir') is not True or permissions not in ([], {}) or not re.fullmatch(r'[A-Za-z0-9_-]{8,256}', value.get('ID', '')):
+        value=json.loads(run(exe,['--config',str(config),'config','dump'],env))
+        drive=value['dracoteka-drive'];crypt=value['dracoteka-crypt']
+        if (drive.get('type')!='drive' or drive.get('scope')!='drive.file'
+                or drive.get('client_id')!=values['clientId'] or drive.get('client_secret')!=values['clientSecret']
+                or drive.get('team_drive') or drive.get('shared_with_me','') in ('true','1')
+                or crypt.get('type')!='crypt' or crypt.get('remote')!='dracoteka-drive:Dracoteka-Offsite/'+values['storageId']
+                or crypt.get('filename_encryption','standard')!='standard'
+                or crypt.get('directory_name_encryption','true')!='true'):
             raise ValueError()
-    except (KeyError, TypeError, ValueError):
-        raise Refused('PRIVATE_FOLDER_OR_ID_NOT_CONFIRMED_STOP') from None
-    return value['ID']
+        token=json.loads(drive['token'])
+    except (ValueError,TypeError,KeyError):
+        raise Refused('EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT') from None
+    # Deterministic filename encryption proves password+salt continuity without
+    # putting keys on argv, writing a second config or uploading a test object.
+    args=['--config',str(config),'cryptdecode','--reverse','dracoteka-crypt:','offsite-key-continuity-check.txt']
+    original=run(exe,args,env)
+    candidate=dict(env)
+    for field,key in (('PASSWORD','cryptPassword'),('PASSWORD2','cryptSalt')):
+        candidate['RCLONE_CONFIG_DRACOTEKA-CRYPT_'+field]=run(exe,['obscure','-'],minimal_env(),(values[key]+'\n').encode()).decode().strip()
+    if run(exe,args,candidate)!=original:
+        raise Refused('RECOVERY_CRYPT_KEYS_DO_NOT_MATCH')
+    return token
 
 
-def setup(exe, root, values):
+def setup(exe, root, values, resume_existing=False):
     private_windows_path(root)
     private_windows_path(exe)
     if hashlib.sha256(safe_file(exe).read_bytes()).hexdigest() != RCLONE_SHA:
         raise Refused('UNREVIEWED_RCLONE_BINARY')
     config = root/'rclone.conf'; protected = root/'config-pass.dpapi'
-    if config.exists() or protected.exists():
+    if not resume_existing and (config.exists() or protected.exists()):
         raise Refused('EXISTING_CONNECTION_NOT_OVERWRITTEN')
     def mark(stage):
         atomic_json(root/'connection-progress.json',{'stage':stage,'backupUploads':0})
-    mark('OAUTH_AUTHORIZE_AND_REFRESH')
-    token = authorize(exe, values)
-    # Only encrypted bytes are ever written, with exclusive creation.
-    mark('ENCRYPT_CONFIG')
-    cipher = encrypted_config(exe, values, token)
-    with config.open('xb') as stream: stream.write(cipher)
-    with protected.open('xb') as stream: stream.write(dpapi_protect(values['configPassword']))
     env = minimal_env(); env['RCLONE_CONFIG_PASS'] = values['configPassword']
     env['RCLONE_CONFIG'] = str(config)
+    if resume_existing:
+        if not config.exists() or not protected.exists() or (root/'profile.json').exists():
+            raise Refused('NO_EXISTING_CONNECTION_TO_RESUME')
+        private_windows_path(config);private_windows_path(protected)
+        with config.open('rb') as stream:
+            if not stream.read(40).startswith(b'RCLONE_ENCRYPT_V0:'):
+                raise Refused('EXISTING_CONNECTION_DOES_NOT_MATCH_RECOVERY_KIT')
+        mark('VERIFY_EXISTING_RECOVERY_BINDING_AND_REFRESH')
+        old=verify_existing(exe,config,values,env)
+        token=refresh(values,old)
+        if token['refresh_token']!=old.get('refresh_token'):
+            raise Refused('REFRESH_TOKEN_ROTATED_STOP')
+        # Existing encrypted config remains intact. Rclone uses its own token
+        # source and refreshes normally if the stored access token expires.
+    else:
+        mark('OAUTH_AUTHORIZE_AND_REFRESH')
+        token = authorize(exe, values)
+        mark('ENCRYPT_CONFIG')
+        cipher = encrypted_config(exe, values, token)
+        with config.open('xb') as stream: stream.write(cipher)
+        with protected.open('xb') as stream: stream.write(dpapi_protect(values['configPassword']))
     def command(args): return json.loads(run(exe, ['--config', str(config), '--log-level', 'ERROR', *args], env))
     # Rclone itself confirms successful independent config decryption.
     mark('VERIFY_CONFIG_DECRYPTION')
@@ -252,6 +289,7 @@ def setup(exe, root, values):
            'refreshGrant':'VERIFIED_NEW_TOKEN_AND_EXACT_SCOPE','quota':quota,
            'parentFolderId':parent_id,'cloudFolderId':folder_id,'storageId':values['storageId'],
            'privateFolders':'VERIFIED_PARENT_AND_REPOSITORY','configEncrypted':True,
+           'resumedExistingConnection':resume_existing,
            'kitUpdateAndIndependentCopyRequired':True,'otherComputerReauthorization':'NOT_YET_VERIFIED',
            'backupUploads':0,'cloudRestore':'NOT_PERFORMED','schedulerInstalled':False}
     atomic_json(root/'preflight.json',proof)
@@ -275,12 +313,13 @@ def setup(exe, root, values):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rclone-exe',required=True);parser.add_argument('--state-root',required=True)
+    parser.add_argument('--resume-existing',action='store_true')
     args=parser.parse_args()
     raw=sys.stdin.buffer.read(32769)
     if len(raw)>32768: raise Refused('OWNER_INPUT_TOO_LARGE')
     values=material(json.loads(raw))
     root=Path(args.state_root).absolute()
-    result=setup(Path(args.rclone_exe).absolute(),root,values)
+    result=setup(Path(args.rclone_exe).absolute(),root,values,args.resume_existing)
     print(json.dumps(result))
 
 

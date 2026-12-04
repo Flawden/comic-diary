@@ -1,6 +1,6 @@
 ﻿param([Parameter(Mandatory=$true)][string]$KeePassExe,
       [Parameter(Mandatory=$true)][string]$RcloneExe,
-      [Parameter(Mandatory=$true)][string]$PythonExe,[switch]$VerifyFormOnly)
+      [Parameter(Mandatory=$true)][string]$PythonExe,[switch]$VerifyFormOnly,[string]$ExistingConnectionRoot='')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try {
@@ -19,6 +19,10 @@ try {
     $intro=New-Object Windows.Forms.Label;$intro.SetBounds(18,15,680,105)
     $intro.Text="Закрой KeePass после сохранения базы. Выбери существующий Recovery Kit.`r`nМастер-пароль введи только здесь. Секреты не показываются агенту.`r`nОткроется Google в обычном браузере: выбери аккаунт Personal-клиента.`r`nЗапрашиваем только drive.file. Проверяем refresh, квоту и приватность.`r`nЭто подключение: backup-файлы не читаются и не загружаются."
     $form.Controls.Add($intro)
+    if ($ExistingConnectionRoot) {
+        $form.Text='Dracoteka — продолжение проверки Google Drive'
+        $intro.Text="Сохрани и закрой KeePass. Выбери существующий Recovery Kit.`r`nМастер-пароль введи только здесь, агент его не получает.`r`nПродолжаем уже выданное разрешение БЕЗ нового входа Google.`r`nПроверим совпадение клиента, crypt-ключей, refresh, квоту и приватность.`r`nЭто проверка: backup-файлы не читаются и не загружаются."
+    }
     $file=New-Object Windows.Forms.TextBox;$file.SetBounds(18,135,570,25);$form.Controls.Add($file)
     $browse=New-Object Windows.Forms.Button;$browse.Text='Выбрать KDBX';$browse.SetBounds(595,133,105,29);$form.Controls.Add($browse)
     $browse.Add_Click({
@@ -35,6 +39,7 @@ try {
     $status=New-Object Windows.Forms.Label;$status.SetBounds(18,350,680,75)
     $status.Text='Не присылай пароли, токены или содержимое KDBX в чат.';$form.Controls.Add($status)
     $connect=New-Object Windows.Forms.Button;$connect.Text='Авторизоваться и проверить — без загрузки backups';$connect.SetBounds(18,305,680,32);$form.Controls.Add($connect)
+    if ($ExistingConnectionRoot) { $connect.Text='Продолжить проверку — без нового входа и загрузки backups' }
     $script:ownerConnectionBusy=$false
     $form.Add_FormClosing({param($sender,$eventArgs) if($script:ownerConnectionBusy){$eventArgs.Cancel=$true}})
     $connect.Add_Click({
@@ -50,6 +55,13 @@ try {
             $stage='READ_RECOVERY_KIT'
             $secrets=Read-OwnerRecoveryMaterial $file.Text $password.Text
             $stage='PREPARE_PRIVATE_FOLDER'
+            if ($ExistingConnectionRoot) {
+                $root=[IO.Path]::GetFullPath($ExistingConnectionRoot)
+                if ([IO.Path]::GetDirectoryName($root) -ine [IO.Path]::GetFullPath($env:LOCALAPPDATA) -or
+                    [IO.Path]::GetFileName($root) -notmatch '^ComicDiaryOffsite-Connect-[a-f0-9]{32}$') { throw 'INVALID_CONNECTION_ROOT' }
+                [void](Assert-LocalPath $root)
+                $privateRclone=Join-Path $root 'rclone.exe'
+            } else {
             $root=Join-Path $env:LOCALAPPDATA ('ComicDiaryOffsite-Connect-'+[Guid]::NewGuid().ToString('N'))
             [void](New-Item -ItemType Directory -Path $root)
             $acl=New-Object Security.AccessControl.DirectorySecurity;$acl.SetAccessRuleProtection($true,$false)
@@ -59,9 +71,12 @@ try {
             }
             Set-Acl -LiteralPath $root -AclObject $acl
             $privateRclone=Join-Path $root 'rclone.exe';Copy-Item -LiteralPath $RcloneExe -Destination $privateRclone
+            }
             $helper=Join-Path $PSScriptRoot 'connect_owner.py'
             $info=New-Object Diagnostics.ProcessStartInfo
-            $info.FileName=$PythonExe;$info.Arguments=Get-WindowsArguments @($helper,'--rclone-exe',$privateRclone,'--state-root',$root)
+            $helperArgs=@($helper,'--rclone-exe',$privateRclone,'--state-root',$root)
+            if ($ExistingConnectionRoot) { $helperArgs+='--resume-existing' }
+            $info.FileName=$PythonExe;$info.Arguments=Get-WindowsArguments $helperArgs
             $info.UseShellExecute=$false;$info.CreateNoWindow=$true
             $info.RedirectStandardInput=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
             $info.EnvironmentVariables.Clear()
