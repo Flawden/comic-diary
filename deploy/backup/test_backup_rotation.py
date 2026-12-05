@@ -124,6 +124,13 @@ class RotationTests(unittest.TestCase):
         original=self.verify
         def slow(folder):original(folder);self.now=NOW+dt.timedelta(seconds=31)
         self.verify=slow;self.assertEqual(self.assert_hold()['reason'],'APPLY_DEADLINE')
+    def test_file_metadata_change_during_hash_verification_blocks_apply(self):
+        original=self.verify
+        def changed(folder):
+            original(folder)
+            if folder.name==self.rows[0]['id']:
+                path=folder/'database.dump';s=path.stat();os.utime(path,ns=(s.st_atime_ns,s.st_mtime_ns+1000000))
+        self.verify=changed;self.assertEqual(self.assert_hold()['reason'],'FILE_DRIFT')
     def test_wrong_requested_candidate(self):self.assertEqual(self.assert_hold(only_id=self.rows[1]['id'])['reason'],'PLAN_CHANGED')
     def test_duplicate_json_policy_and_changed_keep_rejected(self):
         self.policy.write_text('{"enabled":true,"enabled":false}');self.assert_hold()

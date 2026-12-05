@@ -190,7 +190,7 @@ class Rotation:
                     # Check all retained generations before allowing removal of even one.
                     for row in rows:
                         if row['id'] in p['protected']: self.verify(self.root/row['id'])
-                    folder=self.root/candidate['id'];self.verify(folder)
+                    folder=self.root/candidate['id']
                     if folder.is_symlink() or os.path.ismount(folder) or set(os.listdir(folder))!=FILES:
                         raise ValueError('UNEXPECTED_BACKUP_CONTENTS')
                     ds=folder.stat();files={};allocated=ds.st_blocks*512
@@ -199,6 +199,9 @@ class Rotation:
                         if info.st_dev!=ds.st_dev: raise ValueError('MOUNTED_BACKUP_FILE')
                         files[name]=(info.st_ino,info.st_size,info.st_mtime_ns,info.st_uid,info.st_gid,info.st_mode)
                         allocated+=info.st_blocks*512
+                    # The inode/size/mtime baseline precedes the full hash read,
+                    # so a change during/after that read cannot become the baseline.
+                    self.verify(folder)
                     fresh,_,fresh_latest,fresh_plan=self.snapshot()
                     if canonical(config)!=canonical(fresh) or latest!=fresh_latest or p!=fresh_plan: raise ValueError('PLAN_DRIFT')
                     if dry_run: report.update(status='DRY_RUN',reason='NONE',eligibleId=candidate['id'])
