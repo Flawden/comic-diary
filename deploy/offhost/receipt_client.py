@@ -118,6 +118,65 @@ def attest(manifest, locations, ids, directory, transport, verifier, signer, clo
     return results
 
 
+def rotate_verified_history(config_path,outbox,transport,ids,verifier,signer,clock):
+    """Optional step of the existing BackupPull task, default OFF, no new task.
+
+    Each oldest candidate is freshly read on PC AND decrypted from V1 cloud.
+    The unchanged latest receipt is never substituted for historical proof.
+    """
+    path=Path(config_path)
+    if not path.exists(): return {'status':'OFF'}
+    private_windows_path(path)
+    config=small_json(path,4096)
+    if (set(config)!={'managedBy','enabled','dryRun','maxRemovalsPerRun'} or config['managedBy']!='comic-diary-backup-rotation-v1'
+            or type(config['enabled']) is not bool or type(config['maxRemovalsPerRun']) is not int
+            or type(config['dryRun']) is not bool
+            or not 1<=config['maxRemovalsPerRun']<=8):raise Refused('INVALID_ROTATION_CLIENT_POLICY')
+    if not config['enabled']: return {'status':'OFF'}
+    root=Path(outbox)/'history';root.mkdir(exist_ok=True);private_windows_path(root)
+
+    class HistoryTransport:
+        def call(self,op,value):
+            request=dict(value)
+            if request['action']=='challenge':request['action']='history-challenge'
+            return transport.call(op,request)
+        def accept(self,envelope):
+            return transport.call('receipt',{'schemaVersion':1,'action':'history-accept','envelope':envelope})
+
+    history=HistoryTransport();removed=[]
+    for _ in range(config['maxRemovalsPerRun']):
+        response=transport.call('receipt',{'schemaVersion':1,'action':'rotation-candidate'})
+        if response.get('result')=='OFF':return {'status':'OFF','removed':removed}
+        if response.get('result')!='ROTATION_CANDIDATE':return {'status':'HOLD','removed':removed}
+        row=response.get('candidate')
+        if row is None:return {'status':'PASS','removed':removed}
+        manifest=row['manifest']
+        if digest_bytes(canonical(manifest))!=row['manifestSha256'] or manifest['id']!=row['id']:raise Refused('ROTATION_PLAN_BINDING')
+        known={b['name'] for b in transport.call('list')['backups']}
+        # Bounded own pending-envelope slots only. Never touches PC backups.
+        for folder in root.iterdir():
+            if folder.name in known:continue
+            if not re.fullmatch(r'backup-\d{8}T\d{6}Z-[a-f0-9]{8}',folder.name) or folder.is_symlink() or not folder.is_dir():raise Refused('UNKNOWN_HISTORY_STATE')
+            children=list(folder.iterdir())
+            if any(f.name not in ('pending.pc.json','pending.cloud.json') for f in children):raise Refused('UNKNOWN_HISTORY_STATE')
+            for f in children:
+                private_windows_path(f);saved=small_json(f,16384)
+                if saved['envelope']['payload']['backupId']!=folder.name:raise Refused('HISTORY_STATE_BINDING')
+            for f in children:f.unlink()
+            folder.rmdir()
+        if len(list(root.iterdir()))>=8 and not (root/manifest['id']).exists():raise Refused('HISTORY_STATE_LIMIT')
+        result=attest(manifest,('pc','cloud'),ids,root/manifest['id'],history,verifier,signer,clock)
+        if any(v!='ACCEPTED' for v in result.values()):return {'status':'HOLD','removed':removed}
+        action='rotation-dry-run' if config['dryRun'] else 'rotation-apply'
+        applied=transport.call('receipt',{'schemaVersion':1,'action':action,'backupId':manifest['id']})
+        if config['dryRun']:
+            return {'status':'DRY_RUN' if applied.get('result')=='ROTATION_DRY_RUN' else 'HOLD','removed':removed}
+        if applied.get('result')!='ROTATION_REMOVED':return {'status':'HOLD','removed':removed}
+        if applied['rotation']['removed']!=[manifest['id']]:raise Refused('ROTATION_ACK_BINDING')
+        removed.append(manifest['id'])
+    return {'status':'BOUNDED_RUN_COMPLETE','removed':removed}
+
+
 def validate_config(config):
     if (not isinstance(config,dict) or set(config)!={'schemaVersion','managedBy','enabled','locations','storageIds','outboxRoot'}
             or type(config['schemaVersion']) is not int or config['schemaVersion']!=1
@@ -185,6 +244,11 @@ def main():
                           lambda v:sign(v,pull['keyPath'],str(Path(pull['sshExe']).with_name('ssh-keygen.exe'))),lambda:dt.datetime.now(dt.timezone.utc))
             print(json.dumps({'status':'PASS' if all(v=='ACCEPTED' for v in result.values()) else 'INCOMPLETE','receipts':result}))
             if any(v!='ACCEPTED' for v in result.values()):sys.exit(1)
+            rotation=rotate_verified_history(Path(args.config).with_name('backup-rotation-client.json'),outbox,
+                transport,config['storageIds'],verify,
+                lambda v:sign(v,pull['keyPath'],str(Path(pull['sshExe']).with_name('ssh-keygen.exe'))),
+                lambda:dt.datetime.now(dt.timezone.utc))
+            print(json.dumps({'backupRotation':rotation}))
         finally:
             if cloud is not None:cloud.close()
 
