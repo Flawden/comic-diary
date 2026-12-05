@@ -96,6 +96,14 @@ State: фиксированные `retention-status.json` и ограничен�
 
 ## Установка: только после отдельного согласования
 
+**OFF меняет прежнее поведение keep=14:** после замены backup.py новые backup
+продолжают создаваться, но прежнее автоматическое удаление отключено. OFF не
+является долгосрочной политикой хранения. Предпочтительно устанавливать после
+стабилизации диска, с назначенным окном приёмки audit/активации и проверкой роста
+в течение следующих суток. При нынешнем размере это около 0.18 GiB в сутки
+без верхнего предела. Нельзя компенсировать накопление неразрешённым удалением
+или автоматически возвращать слепой prune старого backup.py.
+
 Не использовать полный `deploy/backup/install.sh` для этого работающего VPS:
 bootstrap installer штатно запускает backup и управляет timer. Его исходник
 обновлён для будущего нового VPS, но текущая процедура — scoped source update.
@@ -140,6 +148,27 @@ OFF guard + модуле: при OFF он не зависит от новых re
 остатка — только по отдельному точному решению. Никаких application deployments.
 
 ## Проверки
+
+Дополнение после замечаний к SHA244afdf: финальный retention-status пишется
+до освобождения тех же leases; при неудаче захвата lock статус не меняется.
+Существующие APPLYING/PARTIAL_HOLD и owner-review fence сохраняются побайтно.
+Если финальный commit статуса не удался после unlink, остаётся APPLYING для
+ручного разбора. Конкурентный regression использует два реальных процесса,
+приостанавливая победителя перед финальным REMOVED/PARTIAL_HOLD commit.
+
+Dry-run и apply используют общий dependencies(): fd/cwd/root и mountinfo своей
+и доступных чужих process namespaces. Проверяются mountpoint и mount root,
+включая bind кандидата в посторонний target на той же filesystem. Недоступный,
+пустой, повреждённый или чрезмерный mountinfo — HOLD. Audit отражает препятствия
+на момент проверки; apply повторяет проверки и не полагается на старый dry-run.
+Валидные nsfs roots вида net:[inode] поддерживаются отдельно от filesystem
+paths, но их mount target всё равно проверяется. Неизвестный формат — HOLD.
+
+Фактический /run/lock на VPS — root:root 1777. Только для двух фиксированных
+runtime lock-путей допускается этот root-owned sticky parent. Все прочие
+ancestor checks, запрет symlink/hardlink, root-владение и отсутствие записи
+для группы/остальных у файла сохраняются. После O_NOFOLLOW-open сверяются
+dev/inode/owner/mode/nlink до flock. Права и lock-файлы VPS не меняются.
 
 Linux filesystem tests: floor/daily/pins, точечное удаление, OFF/audit/consent,
 неверные/stale/failed/future/missing proofs, outages, checksum corruption,

@@ -182,4 +182,175 @@ class RotationTests(unittest.TestCase):
         for row in self.rows[1:]:self.verify(self.root/row['id'])
 
 
+    def test_existing_fence_is_not_rewritten_by_audit_or_off(self):
+        state=self.root/'retention-status.json'
+        for status in ('APPLYING','PARTIAL_HOLD'):
+            saved={'managedBy':r.MANAGED,'status':status,'eligibleId':self.rows[0]['id'],
+                   'unlinkedFileCount':3,'requiresOwnerReview':True}
+            state.write_text(json.dumps(saved));before=state.read_bytes()
+            for enabled in (True,False):
+                self.config['enabled']=enabled;self.save()
+                for dry in (True,False):
+                    result=self.run_rotation(dry_run=dry)
+                    self.assertEqual(result['status'],'PARTIAL_HOLD')
+                    self.assertEqual(state.read_bytes(),before)
+
+    def test_lock_loser_never_writes_or_clobbers_applying_fence(self):
+        import fcntl
+        state=self.root/'retention-status.json'
+        state.write_text(json.dumps({'managedBy':r.MANAGED,'status':'APPLYING','eligibleId':self.rows[0]['id']}))
+        before=state.read_bytes()
+        with self.lock.open() as stream:
+            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            for dry in (True,False):
+                self.assertEqual(self.run_rotation(dry_run=dry)['status'],'HOLD')
+                self.assertEqual(state.read_bytes(),before)
+
+    def test_competing_process_cannot_overwrite_final_or_partial_transition(self):
+        import multiprocessing
+        ctx=multiprocessing.get_context('fork')
+        for final in ('REMOVED','PARTIAL_HOLD'):
+            with self.subTest(final=final):
+                ready=ctx.Event();release=ctx.Event();result=ctx.Queue()
+                def worker():
+                    original=self.writer;unlink=os.unlink;count=0
+                    def writer(path,value):
+                        if path.name=='retention-status.json' and value['status']==final:
+                            ready.set()
+                            if not release.wait(5):raise TimeoutError('test contender timeout')
+                        original(path,value)
+                    def failing(path,*a,**kw):
+                        nonlocal count
+                        if kw.get('dir_fd') is not None:
+                            count+=1
+                            if count==2:raise OSError('synthetic interruption')
+                        return unlink(path,*a,**kw)
+                    self.writer=writer
+                    with patch.object(r.os,'unlink',side_effect=failing if final=='PARTIAL_HOLD' else unlink):
+                        result.put(self.run_rotation(dry_run=False))
+                child=ctx.Process(target=worker);child.start()
+                try:
+                    self.assertTrue(ready.wait(5))
+                    state=self.root/'retention-status.json';before=state.read_bytes()
+                    self.assertEqual(json.loads(before)['status'],'APPLYING')
+                    contender=self.run_rotation(dry_run=True)
+                    self.assertEqual(contender['status'],'HOLD')
+                    self.assertEqual(state.read_bytes(),before)
+                finally:
+                    release.set();child.join(5)
+                    if child.is_alive():child.terminate();child.join()
+                self.assertEqual(child.exitcode,0)
+                self.assertEqual(result.get(timeout=2)['status'],final)
+                self.assertEqual(json.loads(state.read_bytes())['status'],final)
+                result.close();result.join_thread()
+
+    def test_final_status_write_failure_leaves_applying_fence(self):
+        original=self.writer
+        def writer(path,value):
+            if path.name=='retention-status.json' and value['status']=='REMOVED':
+                raise OSError('synthetic status persistence failure')
+            original(path,value)
+        self.writer=writer;result=self.run_rotation(dry_run=False)
+        self.assertEqual(result['status'],'PARTIAL_HOLD')
+        state=self.root/'retention-status.json';before=state.read_bytes()
+        self.assertEqual(json.loads(before)['status'],'APPLYING')
+        self.writer=original;self.assertEqual(self.run_rotation()['status'],'PARTIAL_HOLD')
+        self.assertEqual(state.read_bytes(),before)
+
+    def test_open_file_blocks_dry_run_and_apply_identically(self):
+        path=self.root/self.rows[0]['id']/'database.dump'
+        child=subprocess.Popen([sys.executable,'-c','import sys; f=open(sys.argv[1]); print("ready",flush=True); sys.stdin.readline()',str(path)],
+                               stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+        self.owned_pids.add(child.pid)
+        try:
+            self.assertEqual(child.stdout.readline().strip(),b'ready')
+            for dry in (True,False):
+                result=self.run_rotation(dry_run=dry)
+                self.assertEqual((result['status'],result['reason']),('HOLD','OPEN_DEPENDENCY'))
+                self.assertEqual(len(self.inventory()[0]),9)
+        finally:child.stdin.close();child.wait(timeout=5);child.stdout.close()
+
+    def test_mount_dependencies_block_both_paths_and_preserve_backups(self):
+        for dry in (True,False):
+            with patch.object(r.Rotation,'mount_dependencies',side_effect=ValueError('MOUNT_DEPENDENCY')):
+                result=self.run_rotation(dry_run=dry)
+            self.assertEqual((result['status'],result['reason']),('HOLD','MOUNT_DEPENDENCY'))
+            self.assertEqual(len(self.inventory()[0]),9)
+
+    def test_other_process_mount_namespace_is_inspected(self):
+        self.owned_pids.add(99999999)
+        seen=[]
+        def mount(path,folder):
+            seen.append(path)
+            if path==Path('/proc/99999999/mountinfo'):raise ValueError('MOUNT_DEPENDENCY')
+        with patch.object(r.Rotation,'mount_dependencies',side_effect=mount):
+            self.assertEqual(self.run_rotation()['reason'],'MOUNT_DEPENDENCY')
+        self.assertIn(Path('/proc/99999999/mountinfo'),seen)
+
+    def test_bind_mount_source_target_descendants_and_escaped_paths(self):
+        info=self.root/'mountinfo'
+        for folder in (self.root/self.rows[0]['id'],self.root/'with space'):
+            for mounted in (str(folder),str(folder/'database.dump')):
+                encoded=mounted.replace(' ','\\040')
+                for root,target in ((encoded,'/elsewhere'),('/',encoded)):
+                    info.write_text(f'10 1 8:1 {root} {target} rw - ext4 /dev/vda2 rw\n')
+                    with self.assertRaisesRegex(ValueError,'MOUNT_DEPENDENCY'):
+                        r.Rotation.mount_dependencies(info,folder)
+            info.write_text(f'10 1 8:1 / {folder}-different rw - ext4 /dev/vda2 rw\n')
+            r.Rotation.mount_dependencies(info,folder)
+
+    def test_unreadable_or_malformed_mount_scan_is_hold_in_both_modes(self):
+        for dry in (True,False):
+            for failure in (PermissionError('unreadable mounts'),ValueError('DEPENDENCY_SCAN_UNAVAILABLE')):
+                with patch.object(r.Rotation,'mount_dependencies',side_effect=failure):
+                    result=self.run_rotation(dry_run=dry)
+                self.assertEqual(result['status'],'HOLD')
+                self.assertEqual(len(self.inventory()[0]),9)
+        info=self.root/'mountinfo'
+        for raw in ('','malformed\n','x'*(2*1024*1024+1)):
+            info.write_text(raw)
+            with self.assertRaisesRegex(ValueError,'DEPENDENCY_SCAN_UNAVAILABLE'):
+                r.Rotation.mount_dependencies(info,self.root/self.rows[0]['id'])
+
+    def test_only_fixed_runtime_locks_allow_root_owned_sticky_parent(self):
+        import stat
+        def metadata(path):
+            mode=stat.S_IFDIR|(0o1777 if path==Path('/run/lock') else 0o755)
+            if path.name.endswith('.lock'):mode=stat.S_IFREG|0o644
+            return os.stat_result((mode,1,1,1,0,0,0,0,0,0))
+        with patch.object(r.Path,'stat',new=metadata),patch.object(r.Path,'is_symlink',return_value=False):
+            for path in r.LOCKS[2:]:
+                r.trusted_file(path,True,runtime_lock=True)
+                with self.assertRaises(ValueError):r.trusted_file(path,True)
+            with self.assertRaises(ValueError):
+                r.trusted_file('/run/lock/unknown.lock',True,runtime_lock=True)
+
+    def test_runtime_lock_parent_without_sticky_or_root_ownership_is_rejected(self):
+        import stat
+        for uid,permissions in ((0,0o777),(1,0o1777)):
+            def metadata(path):
+                mode=stat.S_IFDIR|(permissions if path==Path('/run/lock') else 0o755)
+                if path.name.endswith('.lock'):mode=stat.S_IFREG|0o644
+                return os.stat_result((mode,1,1,1,uid if path==Path('/run/lock') else 0,0,0,0,0,0))
+            with patch.object(r.Path,'stat',new=metadata),patch.object(r.Path,'is_symlink',return_value=False):
+                with self.assertRaises(ValueError):
+                    r.trusted_file(r.LOCKS[2],True,runtime_lock=True)
+
+    def test_lock_inode_drift_at_open_blocks_without_status_write(self):
+        original=os.fstat;state=self.root/'retention-status.json'
+        def changed(fd):
+            items=list(original(fd));items[1]+=1;return os.stat_result(items)
+        with patch.object(r.os,'fstat',side_effect=changed):
+            self.assertEqual(self.run_rotation()['status'],'HOLD')
+        self.assertFalse(state.exists())
+
+    def test_nsfs_root_is_supported_but_mount_target_is_still_checked(self):
+        info=self.root/'mountinfo';folder=self.root/self.rows[0]['id']
+        info.write_text('10 1 0:1 net:[4026532304] /run/docker/netns/test rw - nsfs nsfs rw\n')
+        r.Rotation.mount_dependencies(info,folder)
+        info.write_text(f'10 1 0:1 net:[4026532304] {folder}/namespace rw - nsfs nsfs rw\n')
+        with self.assertRaisesRegex(ValueError,'MOUNT_DEPENDENCY'):r.Rotation.mount_dependencies(info,folder)
+        info.write_text('10 1 0:1 unknown /run/docker/netns/test rw - nsfs nsfs rw\n')
+        with self.assertRaisesRegex(ValueError,'DEPENDENCY_SCAN_UNAVAILABLE'):r.Rotation.mount_dependencies(info,folder)
+
 if __name__=='__main__':unittest.main()
