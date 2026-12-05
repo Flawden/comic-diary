@@ -39,6 +39,16 @@ class RotationTests(unittest.TestCase):
         def inventory():return [row for row in self.rows if (self.root/row['id']).exists()],self.latest
         self.inventory=inventory
         self.writer=lambda path,value:path.write_text(json.dumps(value))
+        # Unit fixtures own only this process and explicitly registered children.
+        # GitHub's nonroot runner cannot inspect unrelated root processes. The
+        # real root-entrypoint drill separately scans its full /proc namespace.
+        self.owned_pids={os.getpid()}
+        original_iterdir=Path.iterdir
+        def fixture_processes(path):
+            if path==Path('/proc'):return iter(Path('/proc')/str(pid) for pid in self.owned_pids)
+            return original_iterdir(path)
+        self.proc_patch=patch.object(r.Path,'iterdir',new=fixture_processes)
+        self.proc_patch.start();self.addCleanup(self.proc_patch.stop)
 
     def tearDown(self):self.tmp.cleanup()
     def save(self):self.policy.write_text(json.dumps(self.config));self.policy.chmod(0o600)
@@ -121,9 +131,17 @@ class RotationTests(unittest.TestCase):
     def test_open_dependency_blocks(self):
         path=self.root/self.rows[0]['id']/'database.dump'
         child=subprocess.Popen([sys.executable,'-c','import sys; f=open(sys.argv[1]); print("ready",flush=True); sys.stdin.readline()',str(path)],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+        self.owned_pids.add(child.pid)
         try:
             self.assertEqual(child.stdout.readline().strip(),b'ready');self.assertEqual(self.assert_hold()['reason'],'OPEN_DEPENDENCY')
         finally:child.stdin.close();child.wait(timeout=5);child.stdout.close()
+    def test_dependency_visibility_denied_is_hold_not_a_skipped_scan(self):
+        with patch.object(r.Rotation,'dependencies',side_effect=PermissionError('unreadable proc')):
+            self.assertEqual(self.assert_hold()['reason'],'SAFETY_CHECK_FAILED')
+    def test_lost_apply_ack_cannot_remove_next_generation_on_retry(self):
+        old=self.rows[0]['id'];self.assertEqual(self.run_rotation(dry_run=False,only_id=old)['status'],'REMOVED')
+        self.assertEqual(self.run_rotation(dry_run=False,only_id=old)['status'],'HOLD')
+        self.assertEqual(len(self.inventory()[0]),8)
     def test_partial_unlink_failure_stops_and_protects_latest_seven(self):
         original=os.unlink;count=0
         def failing(path,*a,**kw):
