@@ -9,11 +9,34 @@ import subprocess
 
 SHA = re.compile(r'[0-9a-f]{40}')
 SOURCE = 'https://github.com/Flawden/comic-diary'
-EXCLUDED = ('deploy/disk-guard/', 'deploy/keeper/', 'docs/', 'README.md')
+EXCLUDED = ('deploy/disk-guard/', 'deploy/keeper/', 'deploy/offhost/', 'deploy/backup/', 'docs/', 'README.md')
 # These participate in CI's accepted release receipts, not only host operations.
 CRITICAL = {'deploy/disk-guard/release_receipt.py', 'deploy/disk-guard/retention_policy.py'}
 SAFE = {'INFRASTRUCTURE', 'DOCUMENTATION'}
 HOST_FILES = {
+    # Exact files reviewed at PR65 F8 / PR66 9ba24c6. No wildcard extensions
+    # for these newly isolated directories, including tests and documentation.
+    'deploy/offhost': {
+        'Connect-OwnerDrive.ps1', 'Install-WindowsPull.ps1', 'New-RecoveryKit.ps1',
+        'OFFSITE_REPORT_RU.md', 'OFFSITE_RUNBOOK_RU.md', 'Pull-Backups.ps1',
+        'Pull-Core.ps1', 'RecoveryKit-Core.ps1', 'Test-RecoveryKit.ps1',
+        'Test-WindowsPull.ps1', 'build_receipt_bundle.py', 'check_local_crypt.py',
+        'check_local_restore.py', 'check_owner_connection.py', 'check_receipt_host.py',
+        'connect_owner.py', 'exporter.py', 'install_receipts.py', 'install_server.py',
+        'offsite-profile.example.json', 'offsite.py', 'offsite_cloud.py', 'offsite_model.py',
+        'offsite_receipts.py', 'owner-connection-requirements-win-py313.txt',
+        'receipt-client.example.json', 'receipt-sudoers', 'receipt-wrapper',
+        'receipt_client.py', 'receipt_outbox.py', 'receipt_receiver.py',
+        'receipt_transport.py', 'ssh_entry.py', 'test_exporter.py',
+        'test_history_rotation.py', 'test_install_receipts.py', 'test_offsite.py',
+        'test_owner_connection.py', 'test_receipt_client.py', 'test_receipt_transport.py',
+    },
+    'deploy/backup': {
+        'ROTATION_REVIEW_RU.md', 'backup-rotation-client.example.json',
+        'backup-rotation.policy.example.json', 'backup.py', 'backup_rotation.py',
+        'comic-diary-backup.service', 'comic-diary-backup.timer', 'install.sh',
+        'test_backup.py', 'test_backup_rotation.py', 'test_release_status.py',
+    },
     'deploy/disk-guard': {'guard.py', 'export_metadata.py', 'retention_artifacts.py',
                         'retention_install.py', 'retention_inventory.py', 'retention_registry.py',
                         'retention_runtime.py', 'retention_service.py', 'install.sh',
@@ -47,6 +70,8 @@ def category(path):
     if path == 'README.md' or (path.startswith('docs/') and path.endswith('.md')):
         return 'DOCUMENTATION'
     parent, _, name = path.rpartition('/')
+    if parent in ('deploy/offhost', 'deploy/backup'):
+        return 'INFRASTRUCTURE' if name in HOST_FILES[parent] else 'UNKNOWN'
     if parent in HOST_FILES:
         # Exact modules, not arbitrary *.py: e.g. a new json.py could shadow
         # Python's stdlib when CI executes the release receipt in this directory.
