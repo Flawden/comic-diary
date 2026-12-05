@@ -36,8 +36,14 @@ test("reset page exposes no opt-in and respects strict server flag", () => {
 test("UI never transmits code in URL", () => {
   for (const form of [activateForm, resetForm]) {
     assert.doesNotMatch(form, /searchParams|location\.hash|location\.search|URLSearchParams|window\.location/);
-    assert.match(form, /name="token"/);
-    assert.match(form, /autoComplete="off"/);
+    assert.match(form, /<OneTimeCodeInput\b/);
+    const codeInput = read("src/shared/components/ui/OneTimeCodeInput.tsx");
+    assert.match(codeInput, /name="token"/);
+    assert.match(codeInput, /pattern="\[A-Za-z0-9_-\]\{43\}"/);
+    assert.doesNotMatch(codeInput, /(?:localStorage|sessionStorage|document\.cookie|console\.)/);
+    assert.match(codeInput, /autoComplete="one-time-code"/);
+    assert.match(codeInput, /minLength=\{43\} maxLength=\{43\}/);
+    assert.doesNotMatch(codeInput, /searchParams|location\.hash|location\.search|URLSearchParams|window\.location/);
   }
   assert.match(activationMail, /activationPageUrl = `\$\{origin\}\/activate`/);
 });
