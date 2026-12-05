@@ -25,7 +25,7 @@ const compiled = await build({ stdin: { contents: `
  bundle: true, write: false, outdir: output, jsx: 'automatic',
  plugins: [{ name: 'no-next-server', setup(b) {
    if(before)b.onLoad({filter:/AccountEmailVerificationForm\.tsx$/},a=>({loader:'tsx',resolveDir:dirname(a.path),
-     contents:execFileSync('git',['show','HEAD:src/app/account/AccountEmailVerificationForm.tsx'],{encoding:'utf8'})}));
+     contents:execFileSync('git',['show','f39ed4df31533fdd718303a468330c1b2baa8387:src/app/account/AccountEmailVerificationForm.tsx'],{encoding:'utf8'})}));
    b.onResolve({filter:/^next\/(link|navigation)$/}, a => ({path:a.path,namespace:'stub'}));
    b.onLoad({filter:/.*/,namespace:'stub'}, a => ({loader:'jsx',resolveDir:process.cwd(),contents:a.path.endsWith('link')?
      'import React from "react";export default function Link(p){return <a {...p}/>;}':

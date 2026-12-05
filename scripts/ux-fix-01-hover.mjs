@@ -11,7 +11,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.UX_PLAYWRIGHT_MODULE||'playwright');
 const out=resolve('.qa/ux-fix-01');await mkdir(out,{recursive:true});
 const file='src/modules/library/components/work-presentation.css';
-const before=execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
+const before=execFileSync('git',['show','f39ed4df31533fdd718303a468330c1b2baa8387:'+file],{encoding:'utf8'});
 const after=await readFile(file,'utf8');
 const global=await postcss([tailwind({base:process.cwd()})]).process(await readFile('src/app/globals.css','utf8'),{from:resolve('src/app/globals.css')});
 const server=createServer(async(req,res)=>{
