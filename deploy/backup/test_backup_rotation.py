@@ -1,0 +1,140 @@
+"""Synthetic filesystem and fresh-proof safety tests; no Docker/VPS/real backups."""
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import backup_rotation as r
+
+NOW=dt.datetime(2026,12,5,12,tzinfo=dt.timezone.utc)
+
+
+class RotationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
+        self.policy=self.root/'policy.json';self.lock=self.root/'.lock';self.lock.touch(mode=0o600)
+        self.rows=[];self.expected={};self.now=NOW;self.calls=[]
+        self.config={'managedBy':r.MANAGED,'schemaVersion':1,'enabled':True,'destructiveApproval':r.APPROVAL,
+          'keepDaily':7,'proofMaxAgeSeconds':900,'protectedBaselineConfirmed':True,
+          'protected':[],'pinned':[],'preDeploy':[],'restoreRequired':[]}
+        for day in range(1,10):
+            name=f'backup-202611{day:02d}T010000Z-{day:08x}';folder=self.root/name;folder.mkdir()
+            checks={}
+            for f in r.FILES:
+                raw=(name+f).encode();(folder/f).write_bytes(raw);checks[f]=hashlib.sha256(raw).hexdigest()
+            self.expected[name]=checks
+            self.rows.append({'id':name,'completedAt':(NOW-dt.timedelta(days=10-day)).isoformat(),
+                'manifestSha256':hashlib.sha256(r.canonical(checks)).hexdigest()})
+        self.latest=self.rows[-1]['id'];self.save()
+        self.reader=lambda identifier,sha,now:{loc:{'status':'VERIFIED','backupId':identifier,'manifestSha256':sha,'verifiedAt':now.isoformat()} for loc in ('pc','cloud')}
+        def verify(folder):
+            for name,digest in self.expected[folder.name].items():
+                self.assertEqual(hashlib.sha256((folder/name).read_bytes()).hexdigest(),digest)
+        self.verify=verify
+        def inventory():return [row for row in self.rows if (self.root/row['id']).exists()],self.latest
+        self.inventory=inventory
+        self.writer=lambda path,value:path.write_text(json.dumps(value))
+
+    def tearDown(self):self.tmp.cleanup()
+    def save(self):self.policy.write_text(json.dumps(self.config));self.policy.chmod(0o600)
+    def engine(self):return r.Rotation(self.root,self.inventory,self.reader,self.verify,self.writer,
+        lambda:self.now,self.policy,[self.lock],False)
+    def run_rotation(self,**kw):return self.engine().run(**kw)
+    def assert_hold(self,**kw):
+        value=self.run_rotation(dry_run=False,**kw);self.assertEqual(value['status'],'HOLD');self.assertEqual(len(self.inventory()[0]),9);return value
+
+    def test_exactly_one_oldest_deleted_floor_and_unknown_resources_untouched(self):
+        other=self.root/'historical';other.mkdir();(other/'pinned-export').write_bytes(b'protected')
+        before=self.rows[0]['id'];value=self.run_rotation(dry_run=False,only_id=before)
+        self.assertEqual(value['status'],'REMOVED');self.assertEqual(value['removed'],[before]);self.assertEqual(len(self.inventory()[0]),8)
+        self.assertEqual((other/'pinned-export').read_bytes(),b'protected')
+        self.assertEqual(self.run_rotation(dry_run=False)['status'],'REMOVED')
+        self.assertEqual(self.run_rotation(dry_run=False)['status'],'NO_CANDIDATES');self.assertEqual(len(self.inventory()[0]),7)
+
+    def test_dry_run_never_removes_files(self):
+        self.assertEqual(self.run_rotation()['status'],'DRY_RUN');self.assertEqual(len(self.inventory()[0]),9)
+    def test_missing_policy_is_off(self):
+        self.policy.unlink();self.assertEqual(self.run_rotation(dry_run=False)['status'],'OFF')
+    def test_default_off(self):
+        self.config['enabled']=False;self.save();self.assertEqual(self.run_rotation(dry_run=False)['status'],'OFF')
+    def test_no_owner_approval(self):
+        self.config['destructiveApproval']=None;self.save();self.assertEqual(self.run_rotation(dry_run=False)['status'],'OFF')
+    def test_audit_collects_individual_proofs_without_destructive_approval(self):
+        self.config['destructiveApproval']=None;self.save()
+        self.assertEqual(self.run_rotation()['status'],'DRY_RUN')
+        self.assertEqual(self.run_rotation(dry_run=False)['status'],'OFF')
+    def test_incomplete_protected_baseline(self):
+        self.config['protectedBaselineConfirmed']=False;self.save();self.assertEqual(self.run_rotation(dry_run=False)['status'],'OFF')
+    def test_all_four_protected_categories(self):
+        for kind in ('protected','pinned','preDeploy','restoreRequired'):
+            with self.subTest(kind=kind):
+                self.config[kind]=[self.rows[0]['id'],self.rows[1]['id']];self.save()
+                self.assertEqual(self.run_rotation(dry_run=False)['status'],'NO_CANDIDATES');self.config[kind]=[]
+    def test_missing_pc_or_cloud_never_uses_latest(self):
+        for missing in ('pc','cloud'):
+            self.reader=lambda i,s,n:{loc:{'status':'VERIFIED','backupId':self.latest,'manifestSha256':s,'verifiedAt':n.isoformat()} for loc in ('pc','cloud') if loc!=missing}
+            self.assert_hold()
+    def test_stale_failed_unknown_and_future_proofs(self):
+        for state,offset in [('VERIFIED',901),('FAILED',0),('UNKNOWN',0),('VERIFIED',-1)]:
+            with self.subTest(state=state,offset=offset):
+                self.reader=lambda i,s,n:{loc:{'status':state,'backupId':i,'manifestSha256':s,'verifiedAt':(n-dt.timedelta(seconds=offset)).isoformat()} for loc in ('pc','cloud')};self.assert_hold()
+    def test_wrong_manifest_or_backup(self):
+        for key,bad in [('manifestSha256','0'*64),('backupId',self.latest)]:
+            self.reader=lambda i,s,n:{loc:{'status':'VERIFIED','backupId':i,'manifestSha256':s,'verifiedAt':n.isoformat(),key:bad} for loc in ('pc','cloud')};self.assert_hold()
+    def test_unavailable_external_verifier_no_secrets_in_report(self):
+        def failed(*_):raise RuntimeError('secret-token-not-for-report')
+        self.reader=failed;value=self.assert_hold();self.assertNotIn('secret-token',json.dumps(value))
+    def test_corrupt_candidate_or_retained_copy_blocks(self):
+        for row in (self.rows[0],self.rows[-1]):
+            path=self.root/row['id']/'database.dump';old=path.read_bytes();path.write_bytes(b'corrupt');self.assert_hold();path.write_bytes(old)
+    def test_unexpected_files_and_hardlinks_block(self):
+        folder=self.root/self.rows[0]['id'];(folder/'unknown').touch();self.assert_hold();(folder/'unknown').unlink()
+        os.link(folder/'database.dump',self.root/'linked');self.assert_hold()
+    def test_symbolic_link_never_followed(self):
+        folder=self.root/self.rows[0]['id'];path=folder/'database.dump';path.unlink();path.symlink_to(self.root/'outside');self.assert_hold()
+    def test_busy_or_missing_existing_lock(self):
+        import fcntl
+        with self.lock.open() as f:
+            fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);self.assert_hold()
+        self.lock.unlink();self.assert_hold()
+    def test_plan_and_policy_drift(self):
+        original=self.reader
+        def changed(i,s,n):
+            self.config['pinned']=[i];self.save();return original(i,s,n)
+        self.reader=changed;self.assertEqual(self.assert_hold()['reason'],'PLAN_DRIFT')
+    def test_expiry_at_mutation_boundary(self):
+        original=self.verify
+        def slow(folder):original(folder);self.now=NOW+dt.timedelta(seconds=31)
+        self.verify=slow;self.assertEqual(self.assert_hold()['reason'],'APPLY_DEADLINE')
+    def test_wrong_requested_candidate(self):self.assertEqual(self.assert_hold(only_id=self.rows[1]['id'])['reason'],'PLAN_CHANGED')
+    def test_duplicate_json_policy_and_changed_keep_rejected(self):
+        self.policy.write_text('{"enabled":true,"enabled":false}');self.assert_hold()
+        self.config['keepDaily']=6;self.save();self.assert_hold()
+    def test_daily_representatives_and_generation_floor(self):
+        rows=[dict(x) for x in self.rows];rows[-1]['completedAt']=rows[-2]['completedAt']
+        p=r.plan(rows,self.latest,self.config);self.assertGreaterEqual(len(p['protected']),8)
+    def test_open_dependency_blocks(self):
+        path=self.root/self.rows[0]['id']/'database.dump'
+        child=subprocess.Popen([sys.executable,'-c','import sys; f=open(sys.argv[1]); print("ready",flush=True); sys.stdin.readline()',str(path)],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+        try:
+            self.assertEqual(child.stdout.readline().strip(),b'ready');self.assertEqual(self.assert_hold()['reason'],'OPEN_DEPENDENCY')
+        finally:child.stdin.close();child.wait(timeout=5);child.stdout.close()
+    def test_partial_unlink_failure_stops_and_protects_latest_seven(self):
+        original=os.unlink;count=0
+        def failing(path,*a,**kw):
+            nonlocal count
+            if kw.get('dir_fd') is not None:
+                count+=1
+                if count==2:raise OSError('synthetic-interruption')
+            return original(path,*a,**kw)
+        with patch.object(r.os,'unlink',side_effect=failing):value=self.run_rotation(dry_run=False)
+        self.assertEqual(value['status'],'PARTIAL_HOLD');self.assertEqual(value['unlinkedFileCount'],1)
+        for row in self.rows[-7:]:self.verify(self.root/row['id'])
+
+
+if __name__=='__main__':unittest.main()

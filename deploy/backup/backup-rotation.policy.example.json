@@ -1,0 +1,13 @@
+{
+  "managedBy": "comic-diary-backup-rotation-v1",
+  "schemaVersion": 1,
+  "enabled": false,
+  "destructiveApproval": null,
+  "keepDaily": 7,
+  "proofMaxAgeSeconds": 900,
+  "protectedBaselineConfirmed": false,
+  "protected": [],
+  "pinned": [],
+  "preDeploy": [],
+  "restoreRequired": []
+}

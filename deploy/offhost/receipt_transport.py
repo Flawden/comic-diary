@@ -39,16 +39,18 @@ def request(raw):
     import io
     value = read_signed(io.BytesIO(raw))
     if (not isinstance(value, dict) or type(value.get('schemaVersion')) is not int
-            or value['schemaVersion'] != 1 or value.get('action') not in ('challenge','accept','status')):
+            or value['schemaVersion'] != 1 or value.get('action') not in ('challenge','accept','status',
+                'rotation-candidate','history-challenge','history-accept','rotation-apply','rotation-dry-run')):
         raise ProtocolError('INVALID_REQUEST')
     action = value['action']
-    fields = {'schemaVersion','action','envelope'} if action == 'accept' else {'schemaVersion','action','backupId'}
-    if action == 'challenge': fields |= {'location','storageId'}
+    fields = {'schemaVersion','action','envelope'} if action in ('accept','history-accept') else {'schemaVersion','action','backupId'}
+    if action=='rotation-candidate': fields={'schemaVersion','action'}
+    if action in ('challenge','history-challenge'): fields |= {'location','storageId'}
     if set(value) != fields: raise ProtocolError('INVALID_REQUEST')
-    if action != 'accept':
+    if action not in ('accept','history-accept','rotation-candidate'):
         if not isinstance(value['backupId'], str) or not re.fullmatch(r'backup-\d{8}T\d{6}Z-[a-f0-9]{8}', value['backupId']):
             raise ProtocolError('INVALID_REQUEST')
-    if action == 'challenge':
+    if action in ('challenge','history-challenge'):
         location = value['location']; storage = value['storageId']
         if location not in ('pc','cloud') or not isinstance(storage, str): raise ProtocolError('INVALID_REQUEST')
         pattern = r'pc-[a-f0-9]{16}' if location == 'pc' else r'gdrive-[a-f0-9]{16}'
@@ -95,6 +97,23 @@ def audit(root, code, clock):
 
 def dispatch(value, receiver, clock):
     action=value['action']
+    if action=='rotation-candidate': return receiver.rotation().candidate()
+    if action=='history-challenge':
+        history=receiver.historical(value['backupId'])
+        return {'result':'CHALLENGE','challenge':history.issue(value['backupId'],value['location'],value['storageId'],clock)}
+    if action=='history-accept':
+        signed=receiver.verifier(value['envelope'])
+        return receiver.historical(signed['backupId']).receive(value['envelope'],clock)
+    if action in ('rotation-apply','rotation-dry-run'):
+        engine=receiver.rotation()
+        if engine.candidate().get('result')=='OFF': return {'result':'OFF'}
+        # Only the new, policy-gated operation receives a bounded hashing budget.
+        # Existing latest receipt actions retain their original CPU/deadline.
+        import resource
+        resource.setrlimit(resource.RLIMIT_CPU,(12,16))
+        signal.alarm(30)
+        result=engine.run(dry_run=action=='rotation-dry-run',only_id=value['backupId'])
+        return {'result':{'REMOVED':'ROTATION_REMOVED','DRY_RUN':'ROTATION_DRY_RUN'}.get(result['status'],'ROTATION_HOLD'),'rotation':result}
     if action == 'challenge':
         return {'result':'CHALLENGE','challenge':receiver.issue(value['backupId'],value['location'],value['storageId'],clock)}
     if action == 'accept': return receiver.receive(value['envelope'],clock)
@@ -145,7 +164,7 @@ def main():
     try: result=serve(sys.stdin.buffer,server_receiver)
     finally:signal.alarm(0)
     print(json.dumps(result,separators=(',',':')),flush=True)
-    return 0 if result['result'] in ('CHALLENGE','ACCEPTED','STATUS') else 1
+    return 0 if result['result'] in ('CHALLENGE','ACCEPTED','STATUS','OFF','ROTATION_CANDIDATE','ROTATION_REMOVED','ROTATION_DRY_RUN','ROTATION_HOLD') else 1
 
 
 if __name__ == '__main__':

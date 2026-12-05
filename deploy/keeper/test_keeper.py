@@ -31,6 +31,21 @@ class KeeperTests(unittest.TestCase):
     def good(self):
         return keeper.health(self.root,self.now,True)
 
+    def test_rotation_hold_alert_does_not_falsify_vps_backup_state_or_echo_errors(self):
+        self.put(self.root/'retention-status.json',{'managedBy':'comic-diary-backup-rotation-v1',
+            'candidates':1,'status':'HOLD','reason':'SAFETY_CHECK_FAILED','untrustedError':'secret-provider-token'})
+        current=self.good();current['copies']={'pc':{'status':'VERIFIED'},'cloud':{'status':'VERIFIED'}}
+        self.assertEqual(current['problems'],['RETENTION_HOLD'])
+        text,_=keeper.notification(current,{},self.now)
+        self.assertIn('очистка',text);self.assertIn('VPS: VERIFIED',text);self.assertNotIn('secret-provider-token',text)
+
+    def test_partial_or_malformed_rotation_status_alerts_without_backup_deletion(self):
+        for status in ('PARTIAL_HOLD','APPLYING'):
+            self.put(self.root/'retention-status.json',{'managedBy':'comic-diary-backup-rotation-v1','candidates':1,'status':status})
+            self.assertIn('RETENTION_HOLD',self.good()['problems'])
+        (self.root/'retention-status.json').write_text('{')
+        self.assertIn('RETENTION_HOLD',self.good()['problems'])
+
     def test_new_backup_then_silence(self):
         sent=[]
         state,changed=keeper.process(self.good(),{},self.now,sent.append)

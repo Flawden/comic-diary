@@ -1,0 +1,217 @@
+"""Prepared V1 backup rotation. OFF without an explicit protected baseline.
+
+No service, network client or key: the existing receipt endpoint supplies
+individually reverified V1 attestations. Never consumes latest-only status.
+"""
+import contextlib
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+MANAGED = 'comic-diary-backup-rotation-v1'
+POLICY = Path('/etc/comic-diary/backup-rotation.json')
+ROOT = Path('/opt/comic-diary/backups/automatic')
+LOCKS = (ROOT/'.lock', Path('/opt/comic-diary-staging/operation.lock'),
+         Path('/run/lock/comic-diary-deploy.lock'), Path('/run/lock/comic-diary-artifacts.lock'))
+NAME = re.compile(r'backup-\d{8}T\d{6}Z-[a-f0-9]{8}\Z')
+FILES = {'database.dump','media.tar.gz','backup.json','media-manifest.json','dump-list.txt','SHA256SUMS','SUCCESS.json'}
+APPROVAL = 'INFRA-SPACE-FINAL-BACKUP-ROTATION-APPROVED'
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+
+
+def timestamp(value):
+    parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if parsed.tzinfo is None: raise ValueError('INVALID_TIME')
+    return parsed
+
+
+def strict_json(path, limit=65536):
+    def pairs(items):
+        value = {}
+        for key, item in items:
+            if key in value: raise ValueError('DUPLICATE_JSON_KEY')
+            value[key] = item
+        return value
+    raw = Path(path).read_bytes()
+    if len(raw) > limit: raise ValueError('JSON_LIMIT')
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('JSON_CONSTANT')))
+
+
+def trusted_file(path, root_owned=True):
+    path = Path(path)
+    for parent in (path, *path.parents):
+        if parent.is_symlink(): raise ValueError('LINKED_RESOURCE')
+        if root_owned and (parent.stat().st_uid!=0 or parent.stat().st_mode & 0o022):
+            raise ValueError('UNTRUSTED_PARENT')
+    info = path.stat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o022
+            or (root_owned and info.st_uid != 0)):
+        raise ValueError('UNTRUSTED_RESOURCE')
+    return info
+
+
+def policy(path=POLICY, root_owned=True):
+    if not Path(path).exists(): return None
+    trusted_file(path, root_owned)
+    value = strict_json(path, 8192)
+    fields = {'managedBy','schemaVersion','enabled','destructiveApproval','keepDaily',
+              'proofMaxAgeSeconds','protectedBaselineConfirmed','protected','pinned','preDeploy','restoreRequired'}
+    if (set(value) != fields or value['managedBy'] != MANAGED or type(value['schemaVersion']) is not int
+            or value['schemaVersion'] != 1 or type(value['enabled']) is not bool
+            or type(value['protectedBaselineConfirmed']) is not bool or type(value['keepDaily']) is not int
+            or value['keepDaily'] != 7 or type(value['proofMaxAgeSeconds']) is not int
+            or not 60 <= value['proofMaxAgeSeconds'] <= 900
+            or value['destructiveApproval'] not in (None, APPROVAL)):
+        raise ValueError('INVALID_ROTATION_POLICY')
+    for kind in ('protected','pinned','preDeploy','restoreRequired'):
+        if (not isinstance(value[kind], list) or len(value[kind]) > 128
+                or len(set(value[kind])) != len(value[kind])
+                or any(not isinstance(n, str) or not NAME.fullmatch(n) for n in value[kind])):
+            raise ValueError('INCOMPLETE_PROTECTED_BASELINE')
+    return value
+
+
+def enabled(value):
+    return bool(value and value['enabled'] and value['protectedBaselineConfirmed'])
+
+
+def plan(rows, latest, config):
+    if len(rows) > 32 or len({r['id'] for r in rows}) != len(rows): raise ValueError('INVENTORY_LIMIT_OR_DUPLICATE')
+    ordered = sorted(rows, key=lambda r: (timestamp(r['completedAt']), r['id']), reverse=True)
+    if latest not in {r['id'] for r in rows}: raise ValueError('LATEST_UNKNOWN')
+    for row in rows:
+        if not NAME.fullmatch(row['id']): raise ValueError('UNKNOWN_BACKUP_ID')
+    keep = {r['id'] for r in ordered[:7]} | {latest}
+    # Keep both the last seven successful generations and seven daily representatives.
+    days = set()
+    for row in ordered:
+        day = timestamp(row['completedAt']).astimezone(dt.timezone(dt.timedelta(hours=3))).date()
+        if day not in days and len(days) < 7: keep.add(row['id']); days.add(day)
+    if config:
+        for kind in ('protected','pinned','preDeploy','restoreRequired'): keep.update(config[kind])
+    return {'protected': sorted(keep), 'candidates': [r for r in reversed(ordered) if r['id'] not in keep]}
+
+
+@contextlib.contextmanager
+def leases(paths=LOCKS, already_held=(), root_owned=True):
+    descriptors = []
+    try:
+        for path in sorted(map(Path, paths)):
+            if path in already_held: continue
+            trusted_file(path, root_owned)
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW); descriptors.append(fd)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        for fd in descriptors: os.close(fd)
+
+
+class Rotation:
+    def __init__(self, root, inventory, proof_reader, verify, writer, clock=None,
+                 policy_path=POLICY, lock_paths=LOCKS, root_owned=True):
+        self.root=Path(root); self.inventory=inventory; self.proof_reader=proof_reader
+        self.verify=verify; self.writer=writer; self.clock=clock or (lambda:dt.datetime.now(dt.timezone.utc))
+        self.policy_path=Path(policy_path); self.lock_paths=lock_paths; self.root_owned=root_owned
+
+    def snapshot(self):
+        if self.root.is_symlink() or os.path.ismount(self.root): raise ValueError('LINKED_OR_MOUNTED_BACKUP_ROOT')
+        for parent in (self.root,*self.root.parents):
+            if parent.is_symlink() or (self.root_owned and (parent.stat().st_uid!=0 or parent.stat().st_mode&0o022)):
+                raise ValueError('UNTRUSTED_BACKUP_ROOT')
+        config=policy(self.policy_path, self.root_owned)
+        rows,latest=self.inventory()
+        result=plan(rows,latest,config)
+        return config,rows,latest,result
+
+    def candidate(self):
+        config,rows,latest,result=self.snapshot()
+        if not enabled(config): return {'result':'OFF'}
+        return {'result':'ROTATION_CANDIDATE','candidate':result['candidates'][0] if result['candidates'] else None}
+
+    def run(self, dry_run=True, only_id=None, already_held=()):
+        report={'managedBy':MANAGED,'at':self.clock().isoformat(),'status':'HOLD','candidates':0,
+                'removed':[],'freedBytes':0,'reason':'UNVERIFIED','dryRun':bool(dry_run)}
+        try:
+            with leases(self.lock_paths, already_held, self.root_owned):
+                config,rows,latest,p=self.snapshot(); report['candidates']=len(p['candidates']);report['protected']=p['protected']
+                if not enabled(config): report.update(status='OFF',reason='OWNER_APPROVAL_OR_PROTECTED_BASELINE_MISSING')
+                elif not dry_run and config['destructiveApproval']!=APPROVAL:
+                    report.update(status='OFF',reason='DESTRUCTIVE_APPROVAL_MISSING')
+                elif not p['candidates']: report.update(status='NO_CANDIDATES',reason='NONE')
+                else:
+                    candidate=p['candidates'][0]
+                    if only_id is not None and candidate['id'] != only_id: raise ValueError('PLAN_CHANGED')
+                    now=self.clock();proofs=self.proof_reader(candidate['id'],candidate['manifestSha256'],now)
+                    for location in ('pc','cloud'):
+                        proof=proofs.get(location,{})
+                        if (proof.get('status')!='VERIFIED' or proof.get('backupId')!=candidate['id']
+                                or proof.get('manifestSha256')!=candidate['manifestSha256']
+                                or not dt.timedelta(0)<=now-timestamp(proof['verifiedAt'])<=dt.timedelta(seconds=config['proofMaxAgeSeconds'])):
+                            raise ValueError('INDIVIDUAL_EXTERNAL_PROOF_MISSING_STALE_OR_FAILED')
+                    # Check all retained generations before allowing removal of even one.
+                    for row in rows:
+                        if row['id'] in p['protected']: self.verify(self.root/row['id'])
+                    folder=self.root/candidate['id'];self.verify(folder)
+                    if folder.is_symlink() or os.path.ismount(folder) or set(os.listdir(folder))!=FILES:
+                        raise ValueError('UNEXPECTED_BACKUP_CONTENTS')
+                    ds=folder.stat();files={};allocated=ds.st_blocks*512
+                    for name in sorted(FILES):
+                        path=folder/name;info=trusted_file(path,self.root_owned)
+                        if info.st_dev!=ds.st_dev: raise ValueError('MOUNTED_BACKUP_FILE')
+                        files[name]=(info.st_ino,info.st_size,info.st_mtime_ns,info.st_uid,info.st_gid,info.st_mode)
+                        allocated+=info.st_blocks*512
+                    fresh,_,fresh_latest,fresh_plan=self.snapshot()
+                    if canonical(config)!=canonical(fresh) or latest!=fresh_latest or p!=fresh_plan: raise ValueError('PLAN_DRIFT')
+                    if dry_run: report.update(status='DRY_RUN',reason='NONE',eligibleId=candidate['id'])
+                    else:
+                        self.dependencies(folder)
+                        before=os.statvfs(self.root).f_bavail*os.statvfs(self.root).f_frsize
+                        fd=os.open(folder,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                        try:
+                            if os.fstat(fd).st_ino!=ds.st_ino: raise ValueError('DIRECTORY_DRIFT')
+                            for name,expected in files.items():
+                                info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                                if (info.st_ino,info.st_size,info.st_mtime_ns,info.st_uid,info.st_gid,info.st_mode)!=expected or info.st_nlink!=1: raise ValueError('FILE_DRIFT')
+                            # Recheck freshness at the mutation boundary, no cached/latest substitute.
+                            boundary=self.clock()
+                            if boundary-now>dt.timedelta(seconds=30) or any(boundary-timestamp(proofs[k]['verifiedAt'])>dt.timedelta(seconds=config['proofMaxAgeSeconds']) for k in ('pc','cloud')):
+                                raise ValueError('APPLY_DEADLINE')
+                            report['mutationStarted']=True;report['unlinkedFileCount']=0
+                            self.writer(self.root/'retention-status.json',dict(report,status='APPLYING',eligibleId=candidate['id']))
+                            for name in files:
+                                os.unlink(name,dir_fd=fd);report['unlinkedFileCount']+=1
+                            os.rmdir(folder)
+                        finally: os.close(fd)
+                        after=os.statvfs(self.root).f_bavail*os.statvfs(self.root).f_frsize
+                        report.update(status='REMOVED',reason='NONE',removed=[candidate['id']],freedBytes=after-before,
+                                      freeBefore=before,freeAfter=after,removedAllocatedBytes=allocated,
+                                      manifestSha256=candidate['manifestSha256'])
+        except Exception as error:
+            # Never include arbitrary exception text/provider output in Keeper.
+            safe={'PLAN_CHANGED','PLAN_DRIFT','FILE_DRIFT','DIRECTORY_DRIFT','APPLY_DEADLINE',
+                  'INDIVIDUAL_EXTERNAL_PROOF_MISSING_STALE_OR_FAILED','UNEXPECTED_BACKUP_CONTENTS','OPEN_DEPENDENCY'}
+            reason=error.args[0] if error.args else ''
+            report.update(status='PARTIAL_HOLD' if report.get('mutationStarted') else 'HOLD',reason=reason if reason in safe else 'SAFETY_CHECK_FAILED')
+        self.writer(self.root/'retention-status.json',report)
+        return report
+
+    @staticmethod
+    def dependencies(folder):
+        if not Path('/proc').is_dir(): raise ValueError('DEPENDENCY_SCAN_UNAVAILABLE')
+        prefix=str(folder)
+        for process in Path('/proc').iterdir():
+            if not process.name.isdigit() or int(process.name)==os.getpid(): continue
+            try: entries=list((process/'fd').iterdir())+[process/'cwd',process/'root']
+            except (FileNotFoundError,ProcessLookupError): continue
+            for entry in entries:
+                try: target=os.readlink(entry)
+                except (FileNotFoundError,ProcessLookupError): continue
+                if target==prefix or target.startswith(prefix+'/'): raise ValueError('OPEN_DEPENDENCY')

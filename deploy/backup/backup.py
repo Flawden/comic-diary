@@ -118,7 +118,7 @@ class Backup:
                     'managedBy': MANAGED_BY, 'backup': folder.name,
                     'completedAt': self.clock().isoformat(),
                 })
-                self.prune()
+                self.prune(already_held=(self.root/'.lock',))
                 write_json(self.root / 'last-attempt.json', {'result': 'PASS', 'at': self.clock().isoformat()})
                 print('BACKUP=PASS; directory=' + str(folder), flush=True)
                 print('OFF_HOST_TRANSFER=NOT_CONFIGURED', flush=True)
@@ -199,30 +199,22 @@ class Backup:
             os.close(descriptor)
         return final
 
-    def prune(self):
-        candidates = []
-        for folder in self.root.iterdir():
-            if not NAME.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
-                continue
-            try:
-                marker = folder / 'SUCCESS.json'
-                if marker.is_symlink():
-                    continue
-                metadata = json.loads(marker.read_text())
-                if metadata.get('managedBy') != MANAGED_BY:
-                    continue
-                verify(folder)
-                completed = dt.datetime.fromisoformat(metadata['completedAt'])
-                if completed.tzinfo is None:
-                    raise ValueError('Missing timezone')
-                candidates.append((completed, folder))
-            except (OSError, ValueError, KeyError, TypeError):
-                print('RETENTION=SKIPPED_UNVERIFIED; directory=' + folder.name, flush=True)
-        latest = json.loads((self.root / 'last-success.json').read_text())['backup']
-        candidates.sort(key=lambda item: (item[1].name == latest, item[0], item[1].name), reverse=True)
-        for _, folder in candidates[self.keep:]:
-            shutil.rmtree(folder)
-            print('RETENTION=REMOVED; directory=' + folder.name, flush=True)
+    def prune(self, already_held=()):
+        # Creation never deletes backups: the existing PC receipt hook requests
+        # one gated removal only after fresh individual PC AND cloud checks.
+        from backup_rotation import POLICY, MANAGED, policy, enabled
+        if not enabled(policy()):
+            report={'managedBy':MANAGED,
+                'at':self.clock().isoformat(),'status':'OFF','candidates':0,
+                'reason':'POLICY_NOT_ENABLED','removed':[],'freedBytes':0,'dryRun':True}
+            write_json(self.root/'retention-status.json',report)
+            return report
+        if self.root != ROOT:
+            raise ValueError('FIXED_ROTATION_ROOT_REQUIRED')
+        sys.path.insert(0,'/usr/local/lib/comic-diary-backup-pull')
+        from receipt_receiver import server_receiver
+        with server_receiver(read_only=True) as receiver:
+            return receiver.rotation().run(dry_run=True,already_held=already_held)
 
     def status(self):
         state = json.loads((self.root / 'last-success.json').read_text())
@@ -238,14 +230,18 @@ class Backup:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--status', action='store_true', help='Verify most recent backup and 36-hour freshness')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--retention-dry-run',action='store_true',help='Plan only; no backup deletion')
+    mode.add_argument('--status', action='store_true', help='Verify most recent backup and 36-hour freshness')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('Run as root')
     os.umask(0o077)
     try:
         backup = Backup()
-        backup.status() if args.status else backup.run()
+        if args.status: backup.status()
+        elif args.retention_dry_run: print(json.dumps(backup.prune(),sort_keys=True))
+        else: backup.run()
     except Exception as error:
         # Log type only: Docker stderr can contain environment-specific details.
         print('BACKUP=FAIL; errorType=' + type(error).__name__ + '; see BACKUP_STAGE above', file=sys.stderr)

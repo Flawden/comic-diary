@@ -38,11 +38,11 @@ def private_root_file(path, root=True):
         raise Refused('UNSAFE_RECEIPT_PERMISSIONS')
 
 
-def expected_from_server(backup_id, clock=None, require_fresh=True):
+def expected_from_server(backup_id, clock=None, require_fresh=True, require_latest=True):
     sys.path.insert(0, '/usr/local/lib/comic-diary-backup-pull')
     from exporter import describe, small_json as export_json, ROOT as BACKUPS
     latest = export_json(BACKUPS / 'last-success.json')
-    if latest.get('backup') != backup_id:
+    if require_latest and latest.get('backup') != backup_id:
         raise Refused('RECEIPT_MUST_MATCH_CURRENT_SERVER_BACKUP')
     description = describe(BACKUPS, backup_id)
     age = (clock or dt.datetime.now(dt.timezone.utc)) - stamp(description['completedAt'])
@@ -58,7 +58,7 @@ def atomic_state(path, value):
     registered scratch files may be recovered; unknown resources are untouched.
     """
     path = Path(path)
-    if path.name not in {'ledger.json', 'rate.json', 'audit.json'}:
+    if path.name not in {'ledger.json', 'rate.json', 'audit.json', 'history.json'}:
         raise Refused('UNKNOWN_STATE_SLOT')
     raw = canonical(value)
     if len(raw) > 32768 or path.parent.is_symlink():
@@ -87,6 +87,39 @@ def atomic_state(path, value):
         if temporary.exists(): temporary.unlink()
 
 
+def validate_ledger_value(value, storage_ids):
+    if (set(value) != {'schemaVersion', 'channels'} or type(value.get('schemaVersion')) is not int
+            or value['schemaVersion'] != 1 or not isinstance(value['channels'], dict)
+            or set(value['channels']) - {'pc', 'cloud'}):
+        raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
+    for location, channel in value['channels'].items():
+        if not isinstance(channel, dict) or set(channel) - {'pending', 'accepted', 'lastChallengeAt'}:
+            raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
+        if channel.get('lastChallengeAt') is not None: stamp(channel['lastChallengeAt'])
+        pending = channel.get('pending')
+        if pending is not None:
+            fields = {'backupId','manifestSha256','location','storageId','nonce','issuedAt','expiresAt'}
+            if (not isinstance(pending, dict) or set(pending) != fields
+                    or not isinstance(pending['backupId'], str) or not BACKUP.fullmatch(pending['backupId'])
+                    or not isinstance(pending['manifestSha256'], str) or not HEX.fullmatch(pending['manifestSha256'])
+                    or pending['location'] != location or pending['storageId'] != storage_ids[location]
+                    or not re.fullmatch(r'[a-f0-9]{32}', pending['nonce'])
+                    or stamp(pending['expiresAt']) - stamp(pending['issuedAt']) != dt.timedelta(hours=2)):
+                raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
+        record = channel.get('accepted')
+        if record is not None:
+            if not isinstance(record, dict) or record.get('schemaVersion') != 1:
+                raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
+            if (digest_bytes(canonical(record['envelope'])) != record['envelopeSha256']
+                    or canonical(record['payload']) != canonical(record['envelope']['payload'])):
+                raise Refused('CORRUPT_RECEIPT_LEDGER')
+            validate_payload(record['payload'])
+            if record['payload']['location'] != location or record['payload']['storageId'] != storage_ids[location]:
+                raise Refused('CORRUPT_RECEIPT_LEDGER')
+            stamp(record['acceptedAt'])
+    return value
+
+
 class Receiver:
     def __init__(self, root, storage_ids, expected, verifier, writer=atomic_json, status_expected=None):
         self.root = Path(root)
@@ -101,36 +134,7 @@ class Receiver:
         if not p.exists():
             return {'schemaVersion': 1, 'channels': {}}
         value = small_json(p, 65536)
-        if (set(value) != {'schemaVersion', 'channels'} or type(value.get('schemaVersion')) is not int
-                or value['schemaVersion'] != 1 or not isinstance(value['channels'], dict)
-                or set(value['channels']) - {'pc', 'cloud'}):
-            raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
-        for location, channel in value['channels'].items():
-            if not isinstance(channel, dict) or set(channel) - {'pending', 'accepted', 'lastChallengeAt'}:
-                raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
-            if channel.get('lastChallengeAt') is not None: stamp(channel['lastChallengeAt'])
-            pending = channel.get('pending')
-            if pending is not None:
-                fields = {'backupId','manifestSha256','location','storageId','nonce','issuedAt','expiresAt'}
-                if (not isinstance(pending, dict) or set(pending) != fields
-                        or not isinstance(pending['backupId'], str) or not BACKUP.fullmatch(pending['backupId'])
-                        or not isinstance(pending['manifestSha256'], str) or not HEX.fullmatch(pending['manifestSha256'])
-                        or pending['location'] != location or pending['storageId'] != self.storage_ids[location]
-                        or not re.fullmatch(r'[a-f0-9]{32}', pending['nonce'])
-                        or stamp(pending['expiresAt']) - stamp(pending['issuedAt']) != dt.timedelta(hours=2)):
-                    raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
-            record = channel.get('accepted')
-            if record is not None:
-                if not isinstance(record, dict) or record.get('schemaVersion') != 1:
-                    raise Refused('UNRECOGNIZED_RECEIPT_LEDGER')
-                if (digest_bytes(canonical(record['envelope'])) != record['envelopeSha256']
-                        or canonical(record['payload']) != canonical(record['envelope']['payload'])):
-                    raise Refused('CORRUPT_RECEIPT_LEDGER')
-                validate_payload(record['payload'])
-                if record['payload']['location'] != location or record['payload']['storageId'] != self.storage_ids[location]:
-                    raise Refused('CORRUPT_RECEIPT_LEDGER')
-                stamp(record['acceptedAt'])
-        return value
+        return validate_ledger_value(value,self.storage_ids)
 
     def issue(self, backup_id, location, storage, clock):
         if self.storage_ids.get(location) != storage:
@@ -192,6 +196,83 @@ class Receiver:
                     raise Refused('LEDGER_CHANNEL_MISMATCH')
 
             result[location] = status(record, backup_id, expected, clock, reverify)
+        return result
+
+    def rotation(self):
+        # Prepared source only. Installation and policy activation are separate.
+        library=Path('/usr/local/lib/comic-diary')
+        for path in (library/'backup.py', library/'backup_rotation.py'):
+            private_root_file(path)
+        sys.path.insert(0,str(library))
+        import backup_rotation
+        import backup
+        from exporter import inventory, ROOT as BACKUPS
+
+        def rows():
+            value=inventory(BACKUPS)
+            return ([{'id':r['name'],'completedAt':r['completedAt'],
+                      'manifestSha256':digest_bytes(canonical(production_manifest(r))),
+                      'manifest':production_manifest(r)} for r in value['backups']],value['latest'])
+
+        def proofs(identifier,sha,now):
+            result=self.historical(identifier).copies(identifier,now)
+            if any(r.get('manifestSha256')!=sha for r in result.values()):
+                raise Refused('HISTORICAL_MANIFEST_MISMATCH')
+            return result
+
+        return backup_rotation.Rotation(BACKUPS,rows,proofs,backup.verify,backup.write_json)
+
+    def historical(self, backup_id):
+        candidate=self.rotation().candidate()
+        if candidate.get('result')=='OFF': raise Refused('ROTATION_NOT_ACTIVATED')
+        row=candidate.get('candidate')
+        if not row or row['id']!=backup_id: raise Refused('NOT_CURRENT_ROTATION_CANDIDATE')
+        return HistoricalReceiver(self,backup_id)
+
+
+class HistoricalReceiver(Receiver):
+    """Reuses exact V1 signature/nonce rules, isolated bounded per-backup slots.
+
+    Latest-only ledger semantics remain unchanged. No native/restic V2 receipts.
+    """
+    def __init__(self,parent,backup_id):
+        self.parent=parent;self.backup_id=backup_id
+        def expected(identifier):
+            if identifier!=backup_id: raise Refused('HISTORICAL_BINDING_MISMATCH')
+            return expected_from_server(identifier,require_fresh=False,require_latest=False)
+        def writer(path,ledger):
+            history=self.history()
+            # Retain proofs only for current server generations. This removes
+            # own receipt metadata, never backup data. Bound storage at eight slots.
+            from exporter import inventory,ROOT as BACKUPS
+            known={r['name'] for r in inventory(BACKUPS)['backups']}
+            history['records']={k:v for k,v in history['records'].items() if k in known}
+            history['records'][backup_id]=ledger
+            if len(history['records'])>8: raise Refused('HISTORICAL_RECEIPT_LIMIT')
+            parent.writer(parent.root/'history.json',history)
+        super().__init__(parent.root,parent.storage_ids,expected,parent.verifier,writer)
+
+    def history(self):
+        path=self.root/'history.json'
+        if not path.exists(): return {'schemaVersion':1,'records':{}}
+        private_root_file(path)
+        value=small_json(path,32768)
+        if (set(value)!={'schemaVersion','records'} or type(value['schemaVersion']) is not int or value['schemaVersion']!=1
+                or not isinstance(value['records'],dict) or len(value['records'])>8
+                or any(not BACKUP.fullmatch(k) for k in value['records'])):
+            raise Refused('INVALID_HISTORICAL_RECEIPTS')
+        return value
+
+    def ledger(self):
+        value=self.history()['records'].get(self.backup_id,{'schemaVersion':1,'channels':{}})
+        # Same strict parser as the latest ledger, with no disk path substitution.
+        # Validate by an explicit shared parser, never monkeypatch global state.
+        return validate_ledger_value(value,self.storage_ids)
+
+    def receive(self,envelope,clock):
+        result=super().receive(envelope,clock)
+        if envelope['payload']['result']=='FAILED':
+            self.parent.rotation().run(dry_run=True,only_id=self.backup_id)
         return result
 
 

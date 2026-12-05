@@ -86,7 +86,7 @@ class BackupTests(unittest.TestCase):
             self.assertFalse(list(self.root.glob('.partial-*')))
             self.assertEqual(json.loads((self.root / 'last-attempt.json').read_text())['result'], 'FAIL')
 
-    def test_retention_only_verified_managed_backups(self):
+    def test_creation_without_rotation_policy_preserves_all_backups_and_foreign_resources(self):
         first = self.backup.run()
         self.now += dt.timedelta(days=1)
         second = self.backup.run()
@@ -106,7 +106,7 @@ class BackupTests(unittest.TestCase):
         self.now += dt.timedelta(days=1)
         fourth = self.backup.run()
         self.assertTrue(first.exists())
-        self.assertFalse(second.exists())
+        self.assertTrue(second.exists())
         self.assertTrue(third.exists() and fourth.exists())
         self.assertTrue(foreign.exists() and manual.exists() and linked.is_symlink() and outside.exists())
 
@@ -120,7 +120,7 @@ class BackupTests(unittest.TestCase):
         folders = [self.backup.run() for _ in range(6)]
         self.assertTrue(folders[-1].exists())
         self.backup.status()
-        self.assertEqual(sum(folder.exists() for folder in folders), 2)
+        self.assertEqual(sum(folder.exists() for folder in folders), 6)
 
     def test_stale_status(self):
         self.backup.run()

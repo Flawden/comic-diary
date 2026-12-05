@@ -122,6 +122,17 @@ def health(root, now, timer_ok):
             problems.append('ATTEMPT_STALE')
     except (OSError, ValueError, KeyError, TypeError):
         problems.append('ATTEMPT_METADATA')
+    rotation=root/'retention-status.json'
+    if rotation.exists() or rotation.is_symlink():
+        try:
+            if rotation.is_symlink():raise ValueError('Linked rotation status')
+            value=read_json(rotation)
+            if (value.get('managedBy')!='comic-diary-backup-rotation-v1'
+                    or type(value.get('candidates')) is not int or not 0<=value['candidates']<=32):
+                raise ValueError('Invalid rotation status')
+            if value.get('status') in ('HOLD','PARTIAL_HOLD','APPLYING') and (value['candidates']>0 or value.get('reason')=='SAFETY_CHECK_FAILED'):
+                problems.append('RETENTION_HOLD')
+        except (OSError,ValueError,TypeError):problems.append('RETENTION_HOLD')
     return {'problems': sorted(set(problems)), 'backup': backup_id,
             'completedAt': completed.isoformat() if completed else None}
 
@@ -137,9 +148,10 @@ def notification(current, previous, now):
                       'BACKUP_METADATA': 'Нет корректной завершённой копии или её файлов.',
                       'LAST_ATTEMPT': 'Последняя попытка бэкапа завершилась ошибкой.',
                       'ATTEMPT_STALE': 'Нет свежей успешной попытки бэкапа.',
-                      'ATTEMPT_METADATA': 'Не удалось прочитать результат последней попытки.'}
+                      'ATTEMPT_METADATA': 'Не удалось прочитать результат последней попытки.',
+                      'RETENTION_HOLD': 'Безопасная очистка резервных копий остановлена. Копии сохранены; проверьте индивидуальные подтверждения ПК и облака, pins и блокировки.'}
             return ('⚠️ Смотритель чайной · Comic Diary\n'+'\n'.join(labels[p] for p in problems)+
-                    '\nПроверьте серверный журнал бэкапов.'+copy_lines(current.get('copies'),current.get('backup'), 'STALE' if 'STALE' in problems else 'FAILED')), fingerprint
+                    '\nПроверьте серверный журнал бэкапов.'+copy_lines(current.get('copies'),current.get('backup'), 'VERIFIED' if problems==['RETENTION_HOLD'] else ('STALE' if 'STALE' in problems else 'FAILED'))), fingerprint
         return None, fingerprint
     if previous.get('problems'):
         return '☕ Смотритель чайной · Бэкапы снова в порядке. Свежая завершённая копия доступна.'+copy_lines(current.get('copies'),current.get('backup')), fingerprint
