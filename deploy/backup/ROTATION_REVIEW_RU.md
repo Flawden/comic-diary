@@ -88,7 +88,8 @@ capability/лимита — отказ, а не обход. Состояние �
 8. Рядом с действующим `receipt-policy.json` — новый
    `backup-rotation-client.json` с private ACL и OFF/dryRun=true.
 
-State: фиксированные `retention-status.json` в automatic root и `history.json`
+State: фиксированные `retention-status.json` и ограниченный журнал 32 удалений
+`retention-history.json` в automatic root, а также `history.json`
 в существующем private receipt root; максимум двух pending envelopes на candidate
 в existing PC outbox/history. Не менять существующие state files вручную.
 Внешний архив приёмки содержит exact Git diff, передаваемые исходники и SHA-256.

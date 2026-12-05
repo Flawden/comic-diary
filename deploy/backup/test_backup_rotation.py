@@ -65,6 +65,9 @@ class RotationTests(unittest.TestCase):
         self.assertEqual((other/'pinned-export').read_bytes(),b'protected')
         self.assertEqual(self.run_rotation(dry_run=False)['status'],'REMOVED')
         self.assertEqual(self.run_rotation(dry_run=False)['status'],'NO_CANDIDATES');self.assertEqual(len(self.inventory()[0]),7)
+        audit=json.loads((self.root/'retention-history.json').read_text())
+        self.assertEqual([x['backupId'] for x in audit['events']],[self.rows[0]['id'],self.rows[1]['id']])
+        self.assertTrue(all(type(x['freeDeltaBytes']) is int for x in audit['events']))
 
     def test_dry_run_never_removes_files(self):
         self.assertEqual(self.run_rotation()['status'],'DRY_RUN');self.assertEqual(len(self.inventory()[0]),9)
@@ -142,6 +145,20 @@ class RotationTests(unittest.TestCase):
         old=self.rows[0]['id'];self.assertEqual(self.run_rotation(dry_run=False,only_id=old)['status'],'REMOVED')
         self.assertEqual(self.run_rotation(dry_run=False,only_id=old)['status'],'HOLD')
         self.assertEqual(len(self.inventory()[0]),8)
+    def test_interrupted_or_corrupt_state_requires_owner_review_across_restarts(self):
+        state=self.root/'retention-status.json'
+        for saved in ['{',json.dumps({'managedBy':r.MANAGED,'status':'APPLYING'}),json.dumps({'managedBy':r.MANAGED,'status':'PARTIAL_HOLD'})]:
+            with self.subTest(saved=saved):
+                state.write_text(saved)
+                for _ in range(2):
+                    result=self.run_rotation(dry_run=False)
+                    self.assertEqual(result['status'],'PARTIAL_HOLD');self.assertTrue(result['requiresOwnerReview'])
+                self.assertEqual(len(self.inventory()[0]),9)
+    def test_unknown_audit_resource_is_preserved_and_blocks_mutation(self):
+        path=self.root/'retention-history.json';path.write_text('{"managedBy":"other"}')
+        before=path.read_bytes();result=self.run_rotation(dry_run=False)
+        self.assertEqual(result['status'],'PARTIAL_HOLD');self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(len(self.inventory()[0]),9)
     def test_partial_unlink_failure_stops_and_protects_latest_seven(self):
         original=os.unlink;count=0
         def failing(path,*a,**kw):
@@ -153,6 +170,9 @@ class RotationTests(unittest.TestCase):
         with patch.object(r.os,'unlink',side_effect=failing):value=self.run_rotation(dry_run=False)
         self.assertEqual(value['status'],'PARTIAL_HOLD');self.assertEqual(value['unlinkedFileCount'],1)
         for row in self.rows[-7:]:self.verify(self.root/row['id'])
+        again=self.run_rotation(dry_run=False)
+        self.assertEqual(again['status'],'PARTIAL_HOLD');self.assertTrue(again['requiresOwnerReview'])
+        for row in self.rows[1:]:self.verify(self.root/row['id'])
 
 
 if __name__=='__main__':unittest.main()

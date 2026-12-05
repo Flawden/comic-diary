@@ -202,11 +202,23 @@ class Backup:
     def prune(self, already_held=()):
         # Creation never deletes backups: the existing PC receipt hook requests
         # one gated removal only after fresh individual PC AND cloud checks.
-        from backup_rotation import POLICY, MANAGED, policy, enabled
+        from backup_rotation import POLICY, MANAGED, policy, enabled, strict_json, trusted_file
         if not enabled(policy()):
             report={'managedBy':MANAGED,
                 'at':self.clock().isoformat(),'status':'OFF','candidates':0,
                 'reason':'POLICY_NOT_ENABLED','removed':[],'freedBytes':0,'dryRun':True}
+            state=self.root/'retention-status.json'
+            if state.exists() or state.is_symlink():
+                try:
+                    trusted_file(state,root_owned=self.root==ROOT);saved=strict_json(state,16384)
+                    if (saved.get('managedBy')!=MANAGED or saved.get('requiresOwnerReview') is True
+                            or saved.get('status') in ('APPLYING','PARTIAL_HOLD')):
+                        raise ValueError('REVIEW_FENCE')
+                except Exception:
+                    # OFF must not clear an interrupted mutation fence or
+                    # overwrite an unknown/corrupt resource. Return enums only.
+                    report.update(status='PARTIAL_HOLD',reason='PARTIAL_REVIEW_REQUIRED',requiresOwnerReview=True)
+                    return report
             write_json(self.root/'retention-status.json',report)
             return report
         if self.root != ROOT:

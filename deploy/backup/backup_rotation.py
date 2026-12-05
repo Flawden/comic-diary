@@ -126,10 +126,40 @@ class Rotation:
         for parent in (self.root,*self.root.parents):
             if parent.is_symlink() or (self.root_owned and (parent.stat().st_uid!=0 or parent.stat().st_mode&0o022)):
                 raise ValueError('UNTRUSTED_BACKUP_ROOT')
+        state=self.root/'retention-status.json'
+        if state.exists() or state.is_symlink():
+            try:
+                trusted_file(state,self.root_owned);saved=strict_json(state,16384)
+            except Exception:
+                self._can_write_status=False
+                raise ValueError('PARTIAL_REVIEW_REQUIRED') from None
+            if saved.get('managedBy')!=MANAGED or saved.get('status') not in {
+                    'OFF','HOLD','PARTIAL_HOLD','APPLYING','REMOVED','DRY_RUN','NO_CANDIDATES'}:
+                self._can_write_status=False
+                raise ValueError('PARTIAL_REVIEW_REQUIRED')
+            if saved.get('requiresOwnerReview') is True or saved['status'] in ('APPLYING','PARTIAL_HOLD'):
+                raise ValueError('PARTIAL_REVIEW_REQUIRED')
+        self.audit_history()
         config=policy(self.policy_path, self.root_owned)
         rows,latest=self.inventory()
         result=plan(rows,latest,config)
         return config,rows,latest,result
+
+    def audit_history(self):
+        path=self.root/'retention-history.json'
+        if not path.exists() and not path.is_symlink():return {'managedBy':MANAGED,'events':[]}
+        try:
+            trusted_file(path,self.root_owned);value=strict_json(path,32768)
+            if set(value)!={'managedBy','events'} or value['managedBy']!=MANAGED or not isinstance(value['events'],list) or len(value['events'])>32:
+                raise ValueError('INVALID_AUDIT')
+            for event in value['events']:
+                if (set(event)!={'backupId','manifestSha256','at','freeDeltaBytes','removedAllocatedBytes'}
+                        or not NAME.fullmatch(event['backupId']) or not re.fullmatch('[a-f0-9]{64}',event['manifestSha256'])
+                        or type(event['freeDeltaBytes']) is not int or type(event['removedAllocatedBytes']) is not int):
+                    raise ValueError('INVALID_AUDIT')
+                timestamp(event['at'])
+            return value
+        except Exception:raise ValueError('PARTIAL_REVIEW_REQUIRED') from None
 
     def candidate(self):
         config,rows,latest,result=self.snapshot()
@@ -137,6 +167,7 @@ class Rotation:
         return {'result':'ROTATION_CANDIDATE','candidate':result['candidates'][0] if result['candidates'] else None}
 
     def run(self, dry_run=True, only_id=None, already_held=()):
+        self._can_write_status=True
         report={'managedBy':MANAGED,'at':self.clock().isoformat(),'status':'HOLD','candidates':0,
                 'removed':[],'freedBytes':0,'reason':'UNVERIFIED','dryRun':bool(dry_run)}
         try:
@@ -185,6 +216,7 @@ class Rotation:
                             if boundary-now>dt.timedelta(seconds=30) or any(boundary-timestamp(proofs[k]['verifiedAt'])>dt.timedelta(seconds=config['proofMaxAgeSeconds']) for k in ('pc','cloud')):
                                 raise ValueError('APPLY_DEADLINE')
                             report['mutationStarted']=True;report['unlinkedFileCount']=0
+                            report.update(manifestSha256=candidate['manifestSha256'],removedAllocatedBytes=allocated,freeBefore=before)
                             self.writer(self.root/'retention-status.json',dict(report,status='APPLYING',eligibleId=candidate['id']))
                             for name in files:
                                 os.unlink(name,dir_fd=fd);report['unlinkedFileCount']+=1
@@ -194,13 +226,20 @@ class Rotation:
                         report.update(status='REMOVED',reason='NONE',removed=[candidate['id']],freedBytes=after-before,
                                       freeBefore=before,freeAfter=after,removedAllocatedBytes=allocated,
                                       manifestSha256=candidate['manifestSha256'])
+                        history=self.audit_history()
+                        event={'backupId':candidate['id'],'manifestSha256':candidate['manifestSha256'],
+                               'at':self.clock().isoformat(),'freeDeltaBytes':after-before,'removedAllocatedBytes':allocated}
+                        history['events']=(history['events']+[event])[-32:]
+                        self.writer(self.root/'retention-history.json',history)
         except Exception as error:
             # Never include arbitrary exception text/provider output in Keeper.
-            safe={'PLAN_CHANGED','PLAN_DRIFT','FILE_DRIFT','DIRECTORY_DRIFT','APPLY_DEADLINE',
+            safe={'PLAN_CHANGED','PLAN_DRIFT','FILE_DRIFT','DIRECTORY_DRIFT','APPLY_DEADLINE','PARTIAL_REVIEW_REQUIRED',
                   'INDIVIDUAL_EXTERNAL_PROOF_MISSING_STALE_OR_FAILED','UNEXPECTED_BACKUP_CONTENTS','OPEN_DEPENDENCY'}
             reason=error.args[0] if error.args else ''
-            report.update(status='PARTIAL_HOLD' if report.get('mutationStarted') else 'HOLD',reason=reason if reason in safe else 'SAFETY_CHECK_FAILED')
-        self.writer(self.root/'retention-status.json',report)
+            partial=report.get('mutationStarted') or reason=='PARTIAL_REVIEW_REQUIRED'
+            report.update(status='PARTIAL_HOLD' if partial else 'HOLD',reason=reason if reason in safe else 'SAFETY_CHECK_FAILED')
+            if partial:report['requiresOwnerReview']=True
+        if self._can_write_status:self.writer(self.root/'retention-status.json',report)
         return report
 
     @staticmethod

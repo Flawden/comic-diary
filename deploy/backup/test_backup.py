@@ -116,6 +116,14 @@ class BackupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.backup.status()
 
+    def test_off_guard_does_not_clear_an_interrupted_rotation_fence(self):
+        self.backup.prepare()
+        state=self.root/'retention-status.json'
+        state.write_text(json.dumps({'managedBy':'comic-diary-backup-rotation-v1','status':'APPLYING','candidates':1}))
+        before=state.read_bytes()
+        self.backup.run()
+        self.assertEqual(state.read_bytes(),before)
+
     def test_retention_keeps_latest_even_with_same_timestamp(self):
         folders = [self.backup.run() for _ in range(6)]
         self.assertTrue(folders[-1].exists())

@@ -130,7 +130,7 @@ def health(root, now, timer_ok):
             if (value.get('managedBy')!='comic-diary-backup-rotation-v1'
                     or type(value.get('candidates')) is not int or not 0<=value['candidates']<=32):
                 raise ValueError('Invalid rotation status')
-            if value.get('status') in ('HOLD','PARTIAL_HOLD','APPLYING') and (value['candidates']>0 or value.get('reason')=='SAFETY_CHECK_FAILED'):
+            if value.get('status') in ('HOLD','PARTIAL_HOLD','APPLYING') and (value['candidates']>0 or value.get('reason') in ('SAFETY_CHECK_FAILED','PARTIAL_REVIEW_REQUIRED')):
                 problems.append('RETENTION_HOLD')
         except (OSError,ValueError,TypeError):problems.append('RETENTION_HOLD')
     return {'problems': sorted(set(problems)), 'backup': backup_id,

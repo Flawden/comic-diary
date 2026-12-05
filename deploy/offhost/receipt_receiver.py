@@ -210,6 +210,7 @@ class Receiver:
 
         def rows():
             value=inventory(BACKUPS)
+            if value.get('skippedCount',0): raise Refused('UNVERIFIED_SERVER_INVENTORY')
             return ([{'id':r['name'],'completedAt':r['completedAt'],
                       'manifestSha256':digest_bytes(canonical(production_manifest(r))),
                       'manifest':production_manifest(r)} for r in value['backups']],value['latest'])
