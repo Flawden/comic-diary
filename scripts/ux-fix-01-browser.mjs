@@ -76,6 +76,16 @@ try {
     checks.push({width,kind,oldErrorClearsCode:true});continue;
    }
    assert.equal(await input.getAttribute('autocomplete'),'one-time-code');
+   // Native constraint validation, not just string inspection: an invalid HTML
+   // v-mode pattern would silently stop enforcing patternMismatch altogether.
+   assert.ok(await input.evaluate(e=>new RegExp(e.pattern,'v').unicodeSets));
+   await input.fill(token);
+   assert.deepEqual(await input.evaluate(e=>({valid:e.checkValidity(),mismatch:e.validity.patternMismatch})),{valid:true,mismatch:false});
+   const invalidTokens=['!','+','/',' ','Ж','[',']','\\'].map(c=>c+'A'.repeat(42));
+   for(const invalid of invalidTokens){
+    await input.fill(invalid);
+    assert.deepEqual(await input.evaluate(e=>({valid:e.checkValidity(),mismatch:e.validity.patternMismatch})),{valid:false,mismatch:true});
+   }
    // Browser ClipboardEvent exercises the real paste handler, including surrounding whitespace.
    await input.evaluate((element,value)=>{const data=new DataTransfer();data.setData('text','\n '+value+' \n');element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},token);
    assert.equal(await input.inputValue(),token);
@@ -99,7 +109,8 @@ try {
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    scenario='success';await button.click();await input.waitFor({state:'detached'});
    assert.equal(await page.locator('input[name=token]').count(),0);
-   checks.push({width,kind,paste:true,editing:true,errorsRetainCode:true,success:true,posts});
+   checks.push({width,kind,paste:true,editing:true,errorsRetainCode:true,success:true,posts,
+     htmlPatternVMode:true,validHyphenAndUnderscore:true,invalidPatternCases:invalidTokens.length});
   }finally{await context.close();}
  }
  await writeFile(join(output,before?'before-results.json':'browser-results.json'),JSON.stringify({checks,realForms:true,nextRouterStubbed:true,authPostsMocked:true,productionNetwork:false},null,2));

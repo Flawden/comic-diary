@@ -7,7 +7,7 @@ export function OneTimeCodeInput(props: Pick<InputHTMLAttributes<HTMLInputElemen
   const hint = useId();
   return <>
     <input {...props} type="text" name="token" required minLength={43} maxLength={43}
-      pattern="[A-Za-z0-9_-]{43}" autoComplete="one-time-code" inputMode="text"
+      pattern={"[A-Za-z0-9_\\-]{43}"} autoComplete="one-time-code" inputMode="text"
       autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby={hint}
       title="Скопируйте полный код из письма: 43 символа, с сохранением регистра."
       onPaste={event => {

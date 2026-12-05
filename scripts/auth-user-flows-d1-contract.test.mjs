@@ -39,7 +39,10 @@ test("UI never transmits code in URL", () => {
     assert.match(form, /<OneTimeCodeInput\b/);
     const codeInput = read("src/shared/components/ui/OneTimeCodeInput.tsx");
     assert.match(codeInput, /name="token"/);
-    assert.match(codeInput, /pattern="\[A-Za-z0-9_-\]\{43\}"/);
+    const pattern = JSON.parse(codeInput.match(/pattern=\{("(?:\\.|[^"])*")\}/)[1]);
+    const regex = new RegExp(pattern, "v");
+    assert.ok(regex.test("aB_9-".repeat(8) + "Zx0"));
+    assert.ok(!regex.test("!" + "A".repeat(42)));
     assert.doesNotMatch(codeInput, /(?:localStorage|sessionStorage|document\.cookie|console\.)/);
     assert.match(codeInput, /autoComplete="one-time-code"/);
     assert.match(codeInput, /minLength=\{43\} maxLength=\{43\}/);
