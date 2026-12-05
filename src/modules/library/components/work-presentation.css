@@ -123,13 +123,7 @@
  /* Preserve source detail. Transparency blends crisp artwork into the card. */
  filter:none;
 }
-.wd-work .chapter-panel--ux08 .wd08-heading {
- background:color-mix(in srgb,var(--ux08-card) 76%,transparent);
- box-decoration-break:clone;
- -webkit-box-decoration-break:clone;
- border-radius:.2em;
- padding-inline:.12em;
-}
+/* The card supplies the contrast; a separate title background looks selected. */
 [data-theme="paper"] .wd-work .chapter-panel--ux08 .wd-chapters .wd08-art,
 [data-theme="paper"] .wd-work .chapter-panel--ux08 .wd-chapters .wd08-cover-art {opacity:.18}
 @media(max-width:600px){

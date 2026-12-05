@@ -286,9 +286,24 @@ try {
       new Date(),
     );
     assert.ok(payload);
-    await page
-      .getByLabel('Одноразовый код из письма', { exact: true })
-      .fill(payload.token);
+    const codeField = page.getByLabel('Одноразовый код из письма', { exact: true });
+    await codeField.fill('aB_9-'.repeat(8) + 'Zx0');
+    assert.equal(await codeField.evaluate(e => e.checkValidity()), true);
+    for (const char of ['!', '/', '+', 'Ж', '[', ']', '\\']) {
+      await codeField.fill(char + 'A'.repeat(42));
+      assert.deepEqual(await codeField.evaluate(e => ({ valid: e.checkValidity(), mismatch: e.validity.patternMismatch })),
+        { valid: false, mismatch: true });
+    }
+    const enforcement = await codeField.evaluate(e => {
+      const pattern = e.getAttribute('pattern');
+      new RegExp(pattern, 'v');
+      e.removeAttribute('pattern');
+      const without = e.checkValidity();
+      e.setAttribute('pattern', pattern);
+      return { without, with: e.checkValidity() };
+    });
+    assert.deepEqual(enforcement, { without: true, with: false });
+    await codeField.fill(payload.token);
     await page.locator('input[name=newPassword]').fill('final-beta-password');
     await page
       .locator('input[name=newPasswordConfirm]')

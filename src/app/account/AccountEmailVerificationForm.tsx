@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./AccountEmailVerificationForm.module.css";
+import { OneTimeCodeInput } from "@/shared/components/ui/OneTimeCodeInput";
 
 type Step = "password" | "code" | "done";
 
@@ -63,7 +64,9 @@ export function AccountEmailVerificationForm({ requestEnabled }: { requestEnable
     const body = action === "request" ? { currentPassword: data.get("currentPassword") }
       : { currentPassword: data.get("currentPassword"), token: data.get("token") };
     locked.current = true; setBusy(true); setError(""); setMessage("");
-    form.reset(); setDirty(false);
+    // Keep the pasted code and edits on a failed redeem. A request changes steps
+    // and may clear its password; a redeem only clears after confirmed success.
+    if (action === "request") { form.reset(); setDirty(false); }
     try {
       const response = await fetch(`/api/account/email-verification/${action}`, {
         method: "POST", credentials: "same-origin",
@@ -73,7 +76,7 @@ export function AccountEmailVerificationForm({ requestEnabled }: { requestEnable
         if (action === "request") {
           setStep("code"); setUncertain(false);
           setMessage("Запрос принят сервером. Проверьте входящие и папку «Спам».");
-        } else { setStep("done"); setUncertain(false); }
+        } else { form.reset(); setDirty(false); setStep("done"); setUncertain(false); }
       } else if (action === "request" && response.status >= 500) {
         // A lost commit acknowledgement must not invite a second email request.
         setStep("code"); setUncertain(true);
@@ -126,7 +129,7 @@ export function AccountEmailVerificationForm({ requestEnabled }: { requestEnable
           {!requestEnabled && <p className={styles.hint}>Новые письма временно не отправляются. Уже полученный код можно подтвердить здесь.</p>}
           {message && <p role="status" className={styles.notice}>{message}</p>}
           <form onSubmit={event => void submit(event, "redeem")} onInput={() => setDirty(true)}>
-            <label className={styles.label}>Код из письма<input className={`${styles.input} ${styles.code}`} type="text" name="token" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} minLength={43} maxLength={43} required disabled={busy}/></label>
+            <label className={styles.label}>Код из письма<OneTimeCodeInput aria-label="Код из письма" className={`${styles.input} ${styles.code}`} disabled={busy}/></label>
             <label className={styles.label}>Введите действующий пароль ещё раз<input className={styles.input} type="password" name="currentPassword" autoComplete="current-password" required disabled={busy}/></label>
             <button className={styles.primary} type="submit" disabled={busy}>{busy ? "Подтверждаем…" : "Подтвердить почту"}</button>
           </form>
