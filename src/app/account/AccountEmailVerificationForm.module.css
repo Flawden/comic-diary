@@ -19,7 +19,7 @@
 .intro p,.success p { margin: 0; color: var(--text-secondary); font-size: .92rem; line-height: 1.65; }
 .label { display: block; margin-block: 16px; font-size: .85rem; font-weight: 650; }
 .input { box-sizing: border-box; display: block; width: 100%; min-width: 0; padding: 13px 14px; margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); color: var(--text-primary); font: inherit; font-weight: 400; }
-.code { font-family: ui-monospace,monospace; font-size: .83rem; }
+.code { font-family: ui-monospace,monospace; font-size: 1rem; }
 .input:focus-visible,.dialog button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .primary { width: 100%; margin-top: 8px; padding: 13px 18px; border: 1px solid var(--primary); border-radius: 12px; background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 750; cursor: pointer; }
 .dialog button:disabled,.input:disabled { opacity: .55; cursor: wait; }

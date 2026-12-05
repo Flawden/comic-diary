@@ -14,3 +14,7 @@ README.md
 deploy/disk-guard/
 deploy/keeper/
 docs/
+
+# Reviewed host-only tooling, never application build or standalone runtime.
+deploy/offhost/
+deploy/backup/
