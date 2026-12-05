@@ -3,7 +3,7 @@
 import { type InputHTMLAttributes, useId } from "react";
 
 /** One native text field: preserves case and all 256 bits of the existing token. */
-export function OneTimeCodeInput(props: Pick<InputHTMLAttributes<HTMLInputElement>, "className" | "disabled">) {
+export function OneTimeCodeInput(props: Pick<InputHTMLAttributes<HTMLInputElement>, "className" | "disabled"> & { "aria-label": string }) {
   const hint = useId();
   return <>
     <input {...props} type="text" name="token" required minLength={43} maxLength={43}

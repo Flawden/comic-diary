@@ -77,7 +77,7 @@ export function ResetPasswordForm({ enabled }: { enabled: boolean }) {
       <fieldset disabled={!enabled || submitting} className="space-y-5 disabled:opacity-60">
         <label className="block">
           <span className="mb-2 block text-sm font-medium">Код восстановления</span>
-          <OneTimeCodeInput className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-[var(--text-primary)] outline-none transition focus:border-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-60" />
+          <OneTimeCodeInput aria-label="Код восстановления" className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-[var(--text-primary)] outline-none transition focus:border-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-60" />
         </label>
         <label className="block">
           <span className="mb-2 block text-sm font-medium">Новый пароль</span>

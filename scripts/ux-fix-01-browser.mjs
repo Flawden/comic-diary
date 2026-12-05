@@ -67,7 +67,7 @@ try {
   try {
    await page.goto(origin+'/'+kind);
    if(kind==='account')await page.getByRole('button',{name:'Подтвердить почту',exact:true}).click();
-   const input=page.locator('input[name=token]');await input.waitFor();
+   const input=page.getByLabel({account:'Код из письма',activate:'Одноразовый код из письма','reset-password':'Код восстановления'}[kind],{exact:true});await input.waitFor();
    if(before){
     await input.fill(token);await page.locator('input[name=currentPassword]').fill('Synthetic-password-123');
     await page.locator('form button[type=submit]').click();await page.getByRole('alert').waitFor();

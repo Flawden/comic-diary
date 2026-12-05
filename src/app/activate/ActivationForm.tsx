@@ -78,7 +78,7 @@ export function ActivationForm({ enabled,onComplete }: { enabled: boolean;onComp
       <fieldset disabled={!enabled || submitting} className="space-y-5 disabled:opacity-60">
         <label className="block">
           <span className="mb-2 block text-sm font-medium">Одноразовый код из письма</span>
-          <OneTimeCodeInput className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-[var(--text-primary)] outline-none transition focus:border-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-60" />
+          <OneTimeCodeInput aria-label="Одноразовый код из письма" className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-[var(--text-primary)] outline-none transition focus:border-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-60" />
         </label>
         <label className="block">
           <span className="mb-2 block text-sm font-medium">Новый пароль</span>

@@ -129,7 +129,7 @@ export function AccountEmailVerificationForm({ requestEnabled }: { requestEnable
           {!requestEnabled && <p className={styles.hint}>Новые письма временно не отправляются. Уже полученный код можно подтвердить здесь.</p>}
           {message && <p role="status" className={styles.notice}>{message}</p>}
           <form onSubmit={event => void submit(event, "redeem")} onInput={() => setDirty(true)}>
-            <label className={styles.label}>Код из письма<OneTimeCodeInput className={`${styles.input} ${styles.code}`} disabled={busy}/></label>
+            <label className={styles.label}>Код из письма<OneTimeCodeInput aria-label="Код из письма" className={`${styles.input} ${styles.code}`} disabled={busy}/></label>
             <label className={styles.label}>Введите действующий пароль ещё раз<input className={styles.input} type="password" name="currentPassword" autoComplete="current-password" required disabled={busy}/></label>
             <button className={styles.primary} type="submit" disabled={busy}>{busy ? "Подтверждаем…" : "Подтвердить почту"}</button>
           </form>
