@@ -1,4 +1,5 @@
 import 'server-only';
+import {isStagingFixture,stagingFixture} from './staging-fixture';
 import { pool } from '@/db';
 import type { PoolClient } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
@@ -88,7 +89,7 @@ export async function upload(actor: InvitationActor, pageId: string, bytes: Buff
     return snapshot(c, e.id, actor.userId);
 } const sum = Number((await c.query('SELECT coalesce(sum(bytes),0) n FROM reader_pages WHERE edition_id=$1', [e.id])).rows[0].n); if (sum + bytes.length > 512 * 1024 ** 2)
     throw new WholeError(413, 'work_quota'); await c.query('INSERT INTO reader_test_assets(version_id,bytes) VALUES($1,$2)', [version, bytes]); await c.query("UPDATE reader_pages SET status='READY',asset_key=id::text,version_id=$2,sha256=$3,bytes=$4,width=$5,height=$6,mime=$7 WHERE id=$1", [p.id, version, sha, bytes.length, metadata.width, metadata.height, metadata.mime]); await c.query('UPDATE reader_editions SET revision=revision+1 WHERE id=$1', [e.id]); return snapshot(c, e.id, actor.userId); }); }
-export async function image(actor: InvitationActor, pageId: string, preview: boolean) { localAdapter(); return transaction(actor, preview, async (c) => { const p = (await c.query('SELECT p.*,e.comic_id,e.state,a.bytes AS content FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id JOIN reader_test_assets a ON a.version_id::text=p.version_id WHERE p.id=$1 AND p.status=\'READY\'', [uuid(pageId)])).rows[0]; if (!p)
+export async function image(actor: InvitationActor, pageId: string, preview: boolean) { if(isStagingFixture()){return transaction(actor,preview,async c=>{const p=(await c.query("SELECT p.*,e.comic_id,e.state FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id WHERE p.id=$1 AND p.status='READY'",[uuid(pageId)])).rows[0];if(!p)throw new WholeError(404,'not_found');const b=await book(c,p.comic_id,actor,preview);if(p.state!=='PUBLISHED'||b.published_reader_edition_id!==p.edition_id)throw new WholeError(404,'not_found');return{bytes:await stagingFixture(p.asset_key,p.sha256),mime:'image/webp'};});}localAdapter(); return transaction(actor, preview, async (c) => { const p = (await c.query('SELECT p.*,e.comic_id,e.state,a.bytes AS content FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id JOIN reader_test_assets a ON a.version_id::text=p.version_id WHERE p.id=$1 AND p.status=\'READY\'', [uuid(pageId)])).rows[0]; if (!p)
     throw new WholeError(404, 'not_found'); const b = await book(c, p.comic_id, actor, preview); if (!preview && (p.state !== 'PUBLISHED' || b.published_reader_edition_id !== p.edition_id))
     throw new WholeError(404, 'not_found'); return { bytes: p.content as Buffer, mime: p.mime as string }; }); }
 /** Shared publication fence; readers serialize only on their own progress row.
@@ -135,3 +136,5 @@ export async function event(actor: InvitationActor, input: Record<string, unknow
     return out;
  });
 }
+
+export async function imageMetadata(actor:InvitationActor,pageId:string,preview:boolean){if(!isStagingFixture())localAdapter();return transaction(actor,preview,async c=>{const p=(await c.query("SELECT p.edition_id,p.sha256,e.comic_id,e.state FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id WHERE p.id=$1 AND p.status='READY'",[uuid(pageId)])).rows[0];if(!p)throw new WholeError(404,'not_found');const b=await book(c,p.comic_id,actor,preview);if(!preview&&(p.state!=='PUBLISHED'||b.published_reader_edition_id!==p.edition_id))throw new WholeError(404,'not_found');return p.sha256 as string;});}

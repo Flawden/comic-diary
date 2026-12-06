@@ -1,5 +1,6 @@
 'use client';
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
+import {readerImage} from './image-cache';
 import {bound,zoomAt,type Transform} from './viewport-math';
 export type SurfaceHandle={zoom:(scale:number)=>void;fit:(fit:Fit)=>void;pan:(x:number,y:number)=>void};
 export type Fit='fit'|'width'|'height'|'original';
@@ -40,8 +41,7 @@ export const PageSurface=forwardRef<SurfaceHandle,{
   const abort=new AbortController();let disposed=false;const target=canvas.current!;
   void serialized(async()=>{
    if(disposed)return;
-   try{const response=await fetch(p.src,{signal:abort.signal,cache:'no-store'});if(!response.ok)throw Error('image');
-    const blob=await response.blob();if(disposed)return;
+   try{const blob=await readerImage(p.src,abort.signal);if(disposed)return;
     const bitmap=await createImageBitmap(blob);
     try{if(disposed)return;target.width=bitmap.width;target.height=bitmap.height;const ctx=target.getContext('2d',{alpha:false});if(!ctx)throw Error('canvas');ctx.drawImage(bitmap,0,0);target.dataset.ready='true';setStatus('');}
     finally{bitmap.close();}

@@ -146,3 +146,5 @@ export async function POST(request: NextRequest, { params }: {
         throw new WholeError(404, 'not_found');
     });
 }
+
+export async function HEAD(request:NextRequest,{params}:{params:Promise<{action:string[]}>}){try{reader.requireReader();const {action}=await params;if(action[0]!=='image'||action.length!==2)return new NextResponse(null,{status:404});const sha=await reader.imageMetadata(await invitationActor(),action[1],request.nextUrl.searchParams.get('preview')==='1');return new NextResponse(null,{headers:{ETag:'"'+sha+(request.nextUrl.searchParams.get('thumbnail')==='1'?'-thumb-v1':'')+'"','Cache-Control':'private, no-store',Vary:'Cookie'}});}catch{return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store'}});}}

@@ -94,3 +94,5 @@ USER nextjs
 EXPOSE 3000
 
 CMD ["node", "server.js"]
+
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/reader-stage-fixture.mjs ./scripts/reader-stage-fixture.mjs
