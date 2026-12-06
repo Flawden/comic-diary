@@ -1,5 +1,6 @@
-const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
-const {Pool}=require('pg'),sharp=require('sharp'),{randomUUID,randomBytes,createHash}=require('crypto'),fs=require('fs/promises'),assert=require('assert/strict');
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.READER_PLAYWRIGHT_MODULE??pathToFileURL('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright/index.mjs').href);
+const {Pool}=await import('pg'),sharp=(await import('sharp')).default,{randomUUID,randomBytes,createHash}=await import('crypto'),fs=await import('fs/promises'),assert=(await import('assert/strict')).default;
 const origin='http://127.0.0.1:3119',out='.qa/reader-experience';
 (async()=>{const pool=new Pool({connectionString:'postgresql://reader_test:reader_disposable_local@127.0.0.1:55618/reader_integration'}),browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});const q=(s,p=[])=>pool.query(s,p);const result={checks:[],metrics:[],errors:[]};try{
  const cat=(await q('SELECT id FROM categories LIMIT 1')).rows[0].id;

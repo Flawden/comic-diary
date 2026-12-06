@@ -1,5 +1,6 @@
-const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
-const {Pool}=require('pg'),{randomUUID,randomBytes,createHash}=require('node:crypto'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.READER_PLAYWRIGHT_MODULE??pathToFileURL('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright/index.mjs').href);
+const {Pool}=await import('pg'),{randomUUID,randomBytes,createHash}=await import('node:crypto'),assert=(await import('node:assert/strict')).default,fs=await import('node:fs/promises');
 const origin='http://127.0.0.1:3118',out='.qa/reader-integration';
 (async()=>{const pool=new Pool({connectionString:'postgresql://reader_test:reader_disposable_local@127.0.0.1:55618/reader_integration'}),browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true}),q=(s,p=[])=>pool.query(s,p),result={checks:[],metrics:[]};try{
  const journal=JSON.parse(await fs.readFile('drizzle/meta/_journal.json','utf8')),records=(await q('SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id')).rows;assert.equal(records.length,journal.entries.length);for(let i=0;i<records.length;i++)assert.equal(createHash('sha256').update(await fs.readFile('drizzle/'+journal.entries[i].tag+'.sql')).digest('hex'),records[i].hash,journal.entries[i].tag);result.checks.push('all applied migration hashes match exact source, including historical prefix');

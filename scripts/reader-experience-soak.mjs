@@ -1,5 +1,6 @@
-const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
-const {Pool}=require('pg'),{randomBytes,createHash}=require('crypto'),{execFileSync}=require('child_process'),fs=require('fs/promises');
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.READER_PLAYWRIGHT_MODULE??pathToFileURL('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright/index.mjs').href);
+const {Pool}=await import('pg'),{randomBytes,createHash}=await import('crypto'),{execFileSync}=await import('child_process'),fs=await import('fs/promises');
 const origin='http://127.0.0.1:3119',out='.qa/reader-experience',count=Number(process.env.READER_SOAK_COUNT??600);if(!Number.isInteger(count)||count<100||count>1000)throw Error('bounded soak count');
 (async()=>{const pool=new Pool({connectionString:'postgresql://reader_test:reader_disposable_local@127.0.0.1:55618/reader_integration'}),browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});try{
  const fixture=JSON.parse(await fs.readFile(out+'/fixture.json','utf8')),uid=(await pool.query("SELECT id FROM users WHERE email='reader-user@example.invalid'")).rows[0].id,token=randomBytes(32).toString('base64url');await pool.query("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 day')",[uid,createHash('sha256').update(token).digest('hex')]);

@@ -1,5 +1,6 @@
-const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
-const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.READER_PLAYWRIGHT_MODULE??pathToFileURL('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1204-861-0_26.1204.861.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright/index.mjs').href);
+const assert=(await import('node:assert/strict')).default,fs=await import('node:fs/promises');
 (async()=>{const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});const results=[];try{for(const width of [390,1440]){const context=await browser.newContext({viewport:{width,height:900}}),p=await context.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto('http://127.0.0.1:18876');await p.waitForFunction(()=>document.querySelector('#summary').textContent.includes('20'));await p.locator('#start').click();await p.locator('#mode').click();await p.locator('#zoom').fill('70');await p.waitForTimeout(1400);await p.locator('figure').first().evaluate(f=>window.scrollTo(0,f.offsetTop+f.offsetHeight-innerHeight+90));await p.waitForTimeout(600);
 const progress=await p.evaluate(()=>JSON.parse(localStorage.getItem('dracoteka-reader-local-v1')).state.completed);assert.ok(progress>=1,'automatic sequential progress');
 await p.locator('#jump').fill('20');await p.locator('#go').click();await p.waitForTimeout(1200);assert.ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('dracoteka-reader-local-v1')).state.completed)<20);

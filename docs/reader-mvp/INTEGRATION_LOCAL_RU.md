@@ -109,14 +109,14 @@ ADMIN + development + loopback disposable adapter. Это не общая media 
 
 - `npx tsx --test src/modules/reader/queue.test.ts scripts/reader-feature-unit.ts`
 - `node --test tools/reader-local/core.test.mjs` (принятое portable ядро)
-- `node scripts/reader-integration-qa.cjs` (создаёт real-image QA work)
-- `node scripts/reader-advanced-qa.cjs` (100/500 uploads, races, durable queue,
+- `node scripts/reader-integration-qa.mjs` (создаёт real-image QA work)
+- `node scripts/reader-advanced-qa.mjs` (100/500 uploads, races, durable queue,
   storage failure, 120-page memory probe; может занять несколько минут)
-- `node scripts/reader-regression-qa.cjs` (preview queue, RESET, DB integrity,
+- `node scripts/reader-regression-qa.mjs` (preview queue, RESET, DB integrity,
   publication/finalize race и предыдущий app на 3120 с той же test DB)
-- `node scripts/reader-integrity-qa.cjs` (migration hashes, layouts, retirement,
+- `node scripts/reader-integrity-qa.mjs` (migration hashes, layouts, retirement,
   library rights)
-- `node scripts/reader-ui-navigation-qa.cjs` (обычный login, keyboard,
+- `node scripts/reader-ui-navigation-qa.mjs` (обычный login, keyboard,
   fullscreen/immersion, mode/orientation, real card, 390/1440)
 
 Harness использует локальный bundled Playwright/Edge; пути следует параметризовать

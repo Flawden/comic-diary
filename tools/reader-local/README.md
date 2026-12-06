@@ -21,7 +21,7 @@ offline ограничена, CURSOR coalesced. На CAS конфликте за
 устройствами требует будущего существующего backend Dracoteka, здесь её нет.
 
 Тесты: `node --test tools/reader-local/core.test.mjs`.
-Browser QA: `node tools/reader-local/browser.test.cjs` (сервер должен работать).
+Browser QA: `node tools/reader-local/browser.test.mjs` (сервер должен работать).
 В browser harness сейчас указан локальный bundled Playwright/Edge; для другого
 компьютера эти пути следует заменить, новый dependency не установлен.
 Скриншоты и results — `.qa/reader-core/`.
