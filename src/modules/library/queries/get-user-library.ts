@@ -1,4 +1,4 @@
-import {readerTargets} from "@/modules/reader/subjects";
+import {enabled as readerEnabled} from "@/modules/reader/config";
 import { pagePercent } from "@/modules/whole-comic/policy";
 import { comicReadingSettings, wholeComicProgress } from "@/db/schema";
 import { getChapterReading } from "./get-chapter-reading";
@@ -112,7 +112,9 @@ export async function getUserLibrary(
 
         return {
           ...item,
-          internalReading:await readerTargets(item.comicId,userId),
+          internalReading:readerEnabled()
+            ? await (await import("@/modules/reader/subjects")).readerTargets(item.comicId,userId)
+            : {whole:null,chapters:{},resume:null},
           wholeProgress: item.readingMode === "WHOLE" && item.wholeTotal ? {pages:item.wholePages??0,totalPages:item.wholeTotal,percent:pagePercent(item.wholePages??0,item.wholeTotal)} : null,
           currentChapter: chapterReading.registered ? chapterReading.currentChapter : currentChapter,
           progressCeiling,
