@@ -28,6 +28,8 @@ test('0049 -> 0050: additive schema, exact historical data, null defaults, check
   await pool.query('UPDATE chapters SET page_count=24,reading_minutes=3 WHERE id=$1',[chapter]);
   await migrate(db,{migrationsFolder:folder});assert.deepEqual((await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows,after);assert.deepEqual(await snapshot(),before);
   assert.equal((await pool.query('SELECT page_count FROM chapters WHERE id=$1',[chapter])).rows[0].page_count,24);
+  // Historical 0049→0050 assertions above stay exact. Compare today's ORM only with today's complete schema.
+  await migrate(db,{migrationsFolder:'drizzle'});const full=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;assert.deepEqual(full.slice(0,51),after);assert.equal(full.length,journal.entries.length);
   for(const table of [comics,chapters,genres,comicGenres]){const config=getTableConfig(table);const columns=(await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",[config.name])).rows.map(x=>x.column_name).sort();assert.deepEqual(columns,config.columns.map(x=>x.name).sort());}
  }finally{await pool?.end();if(created)await admin.query(`DROP DATABASE "${name}"`);await admin.end();rmSync(folder,{recursive:true});}
 });

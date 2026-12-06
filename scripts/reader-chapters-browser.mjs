@@ -61,9 +61,10 @@ async function main(){
    const s=await(await c.request.get(origin+`/api/reader/edition?comicId=${w.id}&chapterId=${h3.id}`)).json();assert.equal(s.alreadyRead,false);
    await p.getByLabel('Страница',{exact:true}).fill('4');await p.waitForTimeout(1500);const canon=(await q('SELECT count(*) n FROM user_chapter_reads WHERE user_id=$1 AND chapter_id=$2',[uid,h3.id])).rows[0].n;assert.equal(canon,'0');
    await p.getByRole('button',{name:'Завершить чтение',exact:true}).click();await p.locator('.reader-completion').waitFor();await p.getByRole('button',{name:'Подтвердить завершение',exact:true}).click();
-   await p.waitForTimeout(1800);assert.equal((await q('SELECT count(*) n FROM user_chapter_reads WHERE user_id=$1 AND chapter_id=$2',[uid,h3.id])).rows[0].n,'1');
+   const deliveryStart=Date.now();let recorded=false;for(let attempt=0;attempt<100;attempt++){if((await q('SELECT count(*) n FROM user_chapter_reads WHERE user_id=$1 AND chapter_id=$2',[uid,h3.id])).rows[0].n==='1'){recorded=true;break;}await p.waitForTimeout(100);}
+   if(!recorded){await p.screenshot({path:`${out}/${name}-completion-failure.png`});console.log(JSON.stringify({browser:name,completionStatus:await p.locator('.reader-sync').innerText(),outbox:await p.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('reader-outbox:')).map(k=>[k,localStorage.getItem(k)])))}));}assert.equal(recorded,true,'explicit completion must have a canonical ACK within ten seconds');
    // Existing confirmation, no new rating entity.
-   results.browsers.push({browser:name,version:b.version(),status:'PASS',noWebLocks:true,chapterContext:true,externalNext:true,leaseHandoff:true,reloadCursor:true,orientation:true,distinctChapterOutboxes:true,lastPageDoesNotComplete:true});await c.close();
+   results.browsers.push({browser:name,version:b.version(),status:'PASS',noWebLocks:true,chapterContext:true,externalNext:true,leaseHandoff:true,reloadCursor:true,orientation:true,distinctChapterOutboxes:true,lastPageDoesNotComplete:true,explicitCompletionAckMs:Date.now()-deliveryStart});await c.close();
   }finally{await b.close();}
  }
  assert.deepEqual(results.errors,[]);results.status='PASS';await writeFile(out+'/browser.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results));
