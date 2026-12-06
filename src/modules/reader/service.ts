@@ -87,36 +87,51 @@ export async function upload(actor: InvitationActor, pageId: string, bytes: Buff
         throw new WholeError(409, 'different_file');
     return snapshot(c, e.id, actor.userId);
 } const sum = Number((await c.query('SELECT coalesce(sum(bytes),0) n FROM reader_pages WHERE edition_id=$1', [e.id])).rows[0].n); if (sum + bytes.length > 512 * 1024 ** 2)
-    throw new WholeError(413, 'work_quota'); await c.query('INSERT INTO reader_test_assets(version_id,bytes) VALUES($1,$2)', [version, bytes]); await c.query("UPDATE reader_pages SET status='READY',asset_key=id,version_id=$2,sha256=$3,bytes=$4,width=$5,height=$6,mime=$7 WHERE id=$1", [p.id, version, sha, bytes.length, metadata.width, metadata.height, metadata.mime]); await c.query('UPDATE reader_editions SET revision=revision+1 WHERE id=$1', [e.id]); return snapshot(c, e.id, actor.userId); }); }
-export async function image(actor: InvitationActor, pageId: string, preview: boolean) { localAdapter(); return transaction(actor, preview, async (c) => { const p = (await c.query('SELECT p.*,e.comic_id,e.state,a.bytes AS content FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id JOIN reader_test_assets a ON a.version_id=p.version_id WHERE p.id=$1 AND p.status=\'READY\'', [uuid(pageId)])).rows[0]; if (!p)
+    throw new WholeError(413, 'work_quota'); await c.query('INSERT INTO reader_test_assets(version_id,bytes) VALUES($1,$2)', [version, bytes]); await c.query("UPDATE reader_pages SET status='READY',asset_key=id::text,version_id=$2,sha256=$3,bytes=$4,width=$5,height=$6,mime=$7 WHERE id=$1", [p.id, version, sha, bytes.length, metadata.width, metadata.height, metadata.mime]); await c.query('UPDATE reader_editions SET revision=revision+1 WHERE id=$1', [e.id]); return snapshot(c, e.id, actor.userId); }); }
+export async function image(actor: InvitationActor, pageId: string, preview: boolean) { localAdapter(); return transaction(actor, preview, async (c) => { const p = (await c.query('SELECT p.*,e.comic_id,e.state,a.bytes AS content FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id JOIN reader_test_assets a ON a.version_id::text=p.version_id WHERE p.id=$1 AND p.status=\'READY\'', [uuid(pageId)])).rows[0]; if (!p)
     throw new WholeError(404, 'not_found'); const b = await book(c, p.comic_id, actor, preview); if (!preview && (p.state !== 'PUBLISHED' || b.published_reader_edition_id !== p.edition_id))
     throw new WholeError(404, 'not_found'); return { bytes: p.content as Buffer, mime: p.mime as string }; }); }
-export async function event(actor: InvitationActor, input: Record<string, unknown>) { return transaction(actor, false, async (c) => { const id = uuid(input.editionId), eventId = uuid(input.eventId), e = await locked(c, id), b = await book(c, e.comic_id, actor, true); if (e.state !== 'PUBLISHED' || b.published_reader_edition_id !== id)
-    throw new WholeError(409, 'edition_changed'); if (!(await c.query('SELECT 1 FROM user_comics WHERE user_id=$1 AND comic_id=$2 AND in_library=true', [actor.userId, e.comic_id])).rowCount)
-    throw new WholeError(409, 'add_to_library'); await c.query('INSERT INTO reader_progress(user_id,edition_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [actor.userId, id]); const fingerprint = hash(JSON.stringify(input)), old = (await c.query('SELECT * FROM reader_event_receipts WHERE user_id=$1 AND edition_id=$2 AND event_id=$3', [actor.userId, id, eventId])).rows[0]; if (old) {
-    if (old.payload_sha !== fingerprint)
-        throw new WholeError(409, 'idempotency_conflict');
-    return old.result;
-} const s = (await c.query('SELECT * FROM reader_progress WHERE user_id=$1 AND edition_id=$2 FOR UPDATE', [actor.userId, id])).rows[0]; if (s.revision !== integer(input.revision))
-    throw new WholeError(409, 'revision_conflict'); const pages = (await c.query('SELECT id,position FROM reader_pages WHERE edition_id=$1 ORDER BY position', [id])).rows; let completed = s.completed; if (input.type === 'CURSOR') {
-    const pageId = uuid(input.pageId);
-    if (!pages.some(p => p.id === pageId) || typeof input.offset !== 'number' || !Number.isFinite(input.offset) || input.offset < 0 || input.offset > 1 || !['vertical', 'single'].includes(String(input.mode)))
-        throw new WholeError(400, 'invalid_cursor');
-    await c.query('INSERT INTO reader_cursors(user_id,edition_id,page_id,page_offset,mode) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,edition_id) DO UPDATE SET page_id=$3,page_offset=$4,mode=$5', [actor.userId, id, pageId, input.offset, input.mode]);
+/** Shared publication fence; readers serialize only on their own progress row.
+ * Last 256 ACKs are retained. Earlier retries fail CAS closed, never reapply. */
+export async function event(actor: InvitationActor, input: Record<string, unknown>) {
+ return transaction(actor, false, async c => {
+    const id = uuid(input.editionId), eventId = uuid(input.eventId);
+    const e = (await c.query('SELECT id,comic_id,state FROM reader_editions WHERE id=$1 FOR SHARE',[id])).rows[0];
+    if (!e) throw new WholeError(404,'not_found');
+    // Fence both withdrawal and pointer changes until COMMIT. No manage bypass.
+    const b = (await c.query("SELECT c.id,s.published_reader_edition_id FROM comics c JOIN comic_reading_settings s ON s.comic_id=c.id WHERE c.id=$1 AND (c.visibility='SHARED' OR c.owner_user_id=$2) AND c.publication_status='PUBLISHED' AND s.mode='WHOLE' FOR SHARE OF c,s",[e.comic_id,actor.userId])).rows[0];
+    if (!b) throw new WholeError(404,'not_found');
+    if(e.state!=='PUBLISHED'||b.published_reader_edition_id!==id) throw new WholeError(409,'edition_changed');
+    if(!(await c.query('SELECT 1 FROM user_comics WHERE user_id=$1 AND comic_id=$2 AND in_library=true FOR SHARE',[actor.userId,e.comic_id])).rowCount) throw new WholeError(409,'add_to_library');
+    await c.query('INSERT INTO reader_progress(user_id,edition_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.userId,id]);
+    const s=(await c.query('SELECT *,clock_timestamp() AS server_now FROM reader_progress WHERE user_id=$1 AND edition_id=$2 FOR UPDATE',[actor.userId,id])).rows[0];
+    const fingerprint=hash(JSON.stringify(input));
+    const old=(await c.query('SELECT payload_sha,result FROM reader_event_receipts WHERE user_id=$1 AND edition_id=$2 AND event_id=$3',[actor.userId,id,eventId])).rows[0];
+    if(old){if(old.payload_sha!==fingerprint)throw new WholeError(409,'idempotency_conflict');return old.result;}
+    if(s.revision!==integer(input.revision))throw new WholeError(409,'revision_conflict');
+    const freshWindow=+new Date(s.server_now)-+new Date(s.event_window_at)>=60000;
+    if(!freshWindow&&s.event_count>=60)throw new WholeError(429,'event_rate_limit');
+    let completed=s.completed;
+    if(input.type==='CURSOR'||input.type==='BOUNDARY'){
+        const pageId=uuid(input.pageId);
+        const p=(await c.query('SELECT position FROM reader_pages WHERE edition_id=$1 AND id=$2',[id,pageId])).rows[0];
+        if(!p)throw new WholeError(400,'invalid_page');
+        if(input.type==='CURSOR'){
+            if(typeof input.offset!=='number'||!Number.isFinite(input.offset)||input.offset<0||input.offset>1||!['vertical','single'].includes(String(input.mode)))throw new WholeError(400,'invalid_cursor');
+            await c.query('INSERT INTO reader_cursors(user_id,edition_id,page_id,page_offset,mode) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,edition_id) DO UPDATE SET page_id=$3,page_offset=$4,mode=$5',[actor.userId,id,pageId,input.offset,input.mode]);
+        }else{
+            if(input.topSeen!==true||input.bottomSeen!==true||typeof input.visibleMs!=='number'||!Number.isFinite(input.visibleMs)||input.visibleMs<1000||input.visibleMs>60000)throw new WholeError(400,'invalid_boundary');
+            if(p.position===completed+1)completed=p.position;
+        }
+    }else if(input.type==='RESET'||input.type==='MARK_ALL'){
+        if(input.confirmed!==true)throw new WholeError(400,'confirmation_required');
+        completed=input.type==='RESET'?0:Number((await c.query('SELECT count(*) n FROM reader_pages WHERE edition_id=$1',[id])).rows[0].n);
+        if(input.type==='RESET')await c.query('DELETE FROM reader_cursors WHERE user_id=$1 AND edition_id=$2',[actor.userId,id]);
+    }else throw new WholeError(400,'invalid_event');
+    await c.query('UPDATE reader_progress SET completed=$3,revision=revision+1,updated_at=clock_timestamp(),event_count=CASE WHEN $4 THEN 1 ELSE event_count+1 END,event_window_at=CASE WHEN $4 THEN clock_timestamp() ELSE event_window_at END WHERE user_id=$1 AND edition_id=$2',[actor.userId,id,completed,freshWindow]);
+    const out=(await c.query('SELECT p.completed,p.revision,c.page_id,coalesce(c.page_offset,0) page_offset,coalesce(c.mode,$3) mode FROM reader_progress p LEFT JOIN reader_cursors c USING(user_id,edition_id) WHERE p.user_id=$1 AND p.edition_id=$2',[actor.userId,id,'vertical'])).rows[0];
+    await c.query('INSERT INTO reader_event_receipts(user_id,edition_id,event_id,payload_sha,result) VALUES($1,$2,$3,$4,$5)',[actor.userId,id,eventId,fingerprint,JSON.stringify(out)]);
+    await c.query('DELETE FROM reader_event_receipts WHERE user_id=$1 AND edition_id=$2 AND event_id IN (SELECT event_id FROM reader_event_receipts WHERE user_id=$1 AND edition_id=$2 ORDER BY created_at DESC,event_id DESC OFFSET 256)',[actor.userId,id]);
+    return out;
+ });
 }
-else if (input.type === 'BOUNDARY') {
-    const p = pages.find(p => p.id === uuid(input.pageId));
-    if (!p || input.topSeen !== true || input.bottomSeen !== true || typeof input.visibleMs !== 'number' || !Number.isFinite(input.visibleMs) || input.visibleMs < 1000 || input.visibleMs > 60000)
-        throw new WholeError(400, 'invalid_boundary');
-    if (p.position === completed + 1)
-        completed = p.position;
-}
-else if (input.type === 'RESET' || input.type === 'MARK_ALL') {
-    if (input.confirmed !== true)
-        throw new WholeError(400, 'confirmation_required');
-    completed = input.type === 'RESET' ? 0 : pages.length;
-    if (input.type === 'RESET')
-        await c.query('DELETE FROM reader_cursors WHERE user_id=$1 AND edition_id=$2', [actor.userId, id]);
-}
-else
-    throw new WholeError(400, 'invalid_event'); await c.query('UPDATE reader_progress SET completed=$3,revision=revision+1,updated_at=now() WHERE user_id=$1 AND edition_id=$2', [actor.userId, id, completed]); const out = (await snapshot(c, id, actor.userId)).progress; await c.query('INSERT INTO reader_event_receipts(user_id,edition_id,event_id,payload_sha,result) VALUES($1,$2,$3,$4,$5)', [actor.userId, id, eventId, fingerprint, JSON.stringify(out)]); return out; }); }

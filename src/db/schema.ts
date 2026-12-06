@@ -1402,7 +1402,7 @@ export const readerEditions = pgTable('reader_editions', {
 export const readerPages = pgTable('reader_pages', {
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  position:integer('position').notNull(),filename:text('filename').notNull(),status:text('status').notNull().default('PENDING'),
- assetKey:uuid('asset_key'),versionId:uuid('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
+ assetKey:text('asset_key'),versionId:text('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
  width:integer('width'),height:integer('height'),mime:text('mime'),
 },t=>[unique().on(t.editionId,t.id),unique().on(t.editionId,t.position)]);
 export const readerUploadSessions=pgTable('reader_upload_sessions',{
@@ -1411,6 +1411,7 @@ export const readerUploadSessions=pgTable('reader_upload_sessions',{
  expiresAt:timestamp('expires_at',{withTimezone:true}).notNull().default(sql`now()+interval '24 hours'`),
 },t=>[unique().on(t.userId,t.requestId)]);
 export const readerProgress=pgTable('reader_progress',{
+ eventWindowAt:timestamp('event_window_at',{withTimezone:true}).notNull().defaultNow(),eventCount:integer('event_count').notNull().default(0),
  userId:integer('user_id').notNull().references(()=>users.id),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  completed:integer('completed').notNull().default(0),revision:integer('revision').notNull().default(0),
  updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),

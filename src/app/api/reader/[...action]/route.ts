@@ -46,7 +46,9 @@ export async function GET(request: NextRequest, { params }: {
             reader.requireReader();
             const actor = await invitationActor();
             const p = await reader.image(actor, action[1], request.nextUrl.searchParams.get('preview') === '1');
-            return new NextResponse(new Uint8Array(p.bytes), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
+            const thumb=request.nextUrl.searchParams.get('thumbnail')==='1';
+            const bytes=thumb?await decode(()=>sharp(p.bytes,{limitInputPixels:12000000}).timeout({seconds:5}).resize({width:160,height:160,fit:'inside',withoutEnlargement:true}).webp({quality:65}).toBuffer()):p.bytes;
+            return new NextResponse(new Uint8Array(bytes), { headers: { 'Content-Type': thumb?'image/webp':p.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
         }
         catch {
             return new NextResponse(null, { status: 404 });
