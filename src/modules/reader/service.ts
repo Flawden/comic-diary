@@ -49,7 +49,7 @@ export async function read(actor:InvitationActor,comicId:number,previewId?:strin
  const e=(await c.query('SELECT * FROM reader_editions WHERE id=$1 AND comic_id=$2 AND chapter_id IS NOT DISTINCT FROM $3',[id,comicId,b.chapter_id])).rows[0];
  if(!e||(!previewId&&e.state!=='PUBLISHED'))throw new WholeError(404,'not_found');
  const canSave=!previewId&&!!await canonicalLock(c,actor.userId,b);
- const state=canSave?await prepareProgress(c,actor.userId,b,e):{...await canonicalState(c,actor.userId,b),canonicalRevision:await canonicalRevision(c,actor.userId,b.id)};
+ const state=previewId?{alreadyRead:false,legacyPages:0,canonicalRevision:'0'}:canSave?await prepareProgress(c,actor.userId,b,e):{...await canonicalState(c,actor.userId,b),canonicalRevision:await canonicalRevision(c,actor.userId,b.id)};
  if(!previewId&&!canSave&&b.chapter_id==null&&state.legacyPages>0&&!e.legacy_page_map){
   const prior=(await c.query('SELECT * FROM reader_progress WHERE user_id=$1 AND edition_id=$2',[actor.userId,id])).rows[0];
   if(!prior||prior.baseline_revision==null||!(prior.completed>=state.legacyPages||(prior.baseline_origin==='OBSERVED'&&String(prior.baseline_revision)!=='0')))throw new WholeError(409,'legacy_pagination_mapping_required');
@@ -64,7 +64,7 @@ export async function read(actor:InvitationActor,comicId:number,previewId?:strin
    else resumeNotice='Страница сохранённой позиции заменена или удалена. Открыто начало новой редакции; исторические отметки сохранены.';
   }else if(state.legacyPages>0)resumeNotice='Исторический прогресс сохранён. Точная позиция в читалке ещё не была сохранена.';
  }
- const snap=await snapshot(c,id,actor.userId);if(!previewId)delete snap.edition.legacy_page_map;
+ const snap=await snapshot(c,id,actor.userId);if(!previewId)delete snap.edition.legacy_page_map;else snap.progress={completed:0,revision:0,page_id:snap.pages[0]?.id,page_offset:0,mode:'vertical'};
  return {resumeNotice,title:b.title,slug:b.slug,chapterId:b.chapter_id,chapterTitle:b.chapter_title,volumeTitle:b.volume_title,tocHref:`/comics/${b.slug}#${b.chapter_id?'chapter-'+b.chapter_id:'chapters'}`,navigation:await chapterNavigation(c,b),canSave,...snap,...state,preview:!!previewId};
 });}
 export async function editions(actor:InvitationActor,comicId:number,chapterId?:number){return transaction(actor,true,async c=>{const b=await book(c,comicId,actor,true,chapterId);return(await c.query('SELECT * FROM reader_editions WHERE comic_id=$1 AND chapter_id IS NOT DISTINCT FROM $2 ORDER BY created_at DESC',[comicId,b.chapter_id])).rows;});}
