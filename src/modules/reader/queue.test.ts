@@ -1,0 +1,9 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { appendReaderEvent, readerQueueKey, MAX_READER_QUEUE, type ReaderOutbox } from './queue';
+const event = (id: string, type = 'CURSOR') => ({ eventId: id, editionId: 'edition', type, pageId: id });
+test('accounts and works have isolated queue keys', () => { assert.notEqual(readerQueueKey(1, 1), readerQueueKey(2, 1)); assert.notEqual(readerQueueKey(1, 1), readerQueueKey(1, 2)); });
+test('unsent cursors coalesce without changing inflight payload', () => { const box: ReaderOutbox = { editionId: 'edition', revision: 4, events: [event('a'), event('boundary', 'BOUNDARY')], inflight: { ...event('sent'), revision: 3 } }; const sent = JSON.stringify(box.inflight); assert.ok(appendReaderEvent(box, event('b'))); assert.deepEqual(box.events.map(e => e.eventId), ['boundary', 'b']); assert.equal(JSON.stringify(box.inflight), sent); });
+test('bounded queue includes inflight and refuses overflow without dropping boundaries', () => { const box: ReaderOutbox = { editionId: 'edition', revision: 0, events: Array.from({ length: MAX_READER_QUEUE - 1 }, (_, i) => event(String(i), 'BOUNDARY')), inflight: event('sent') }; const before = JSON.stringify(box); assert.equal(appendReaderEvent(box, event('overflow')), false); assert.equal(JSON.stringify(box), before); });
+test('wrong edition or conflict holds never accept new events', () => { const box: ReaderOutbox = { editionId: 'edition', revision: 0, events: [] }; assert.equal(appendReaderEvent(box, { ...event('a'), editionId: 'other' }), false); box.blocked = true; assert.equal(appendReaderEvent(box, event('b')), false); });
+test('durable round-trip preserves event identity, revision and retry payload', () => { const box: ReaderOutbox = { editionId: 'edition', revision: 9, events: [event('b', 'RESET')], inflight: { ...event('a'), revision: 8 } }; assert.deepEqual(JSON.parse(JSON.stringify(box)), box); });

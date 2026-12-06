@@ -407,6 +407,20 @@
       "when": 1796256000000,
       "tag": "0057_whole_comics",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796515200000,
+      "tag": "0058_reader_editions",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796515200001,
+      "tag": "0059_reader_progress_bounds",
+      "breakpoints": true
     }
   ]
 }
