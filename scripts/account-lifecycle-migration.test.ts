@@ -25,7 +25,7 @@ test('0053 -> 0054 preserves users, sessions, discussions, controls and history;
   // Real closed pilot shape: its write-once values must remain byte-for-byte intact.
   await pool.query("UPDATE activation_mail_dispatch_control SET enabled=true,generation=3,pilot_id=$1,pilot_user_id=1,pilot_outbox_id=1,pilot_armed_at=now()-interval '3 hour',pilot_dispatch_used_at=now()-interval '2 hour',pilot_closed_at=now()-interval '1 hour'",[randomUUID()]);
   const tables=(await pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(r=>r.tablename);
-  const snapshot=async()=>{const rows:unknown[]=[];for(const t of tables)rows.push((await pool!.query(`SELECT coalesce(jsonb_agg(to_jsonb(t)-$1::text[] ORDER BY (to_jsonb(t)-$1::text[])::text),'[]') v FROM "${t}" t`,[t==='users'?['deleted_at']:[]])).rows[0].v);return rows;};
+  const snapshot=async()=>{const rows:unknown[]=[];for(const t of tables)rows.push((await pool!.query(`SELECT coalesce(jsonb_agg(to_jsonb(t)-$1::text[]-'published_reader_edition_id'-'reader_legacy_chapter_counter' ORDER BY (to_jsonb(t)-$1::text[]-'published_reader_edition_id'-'reader_legacy_chapter_counter')::text),'[]') v FROM "${t}" t`,[t==='users'?['deleted_at']:[]])).rows[0].v);return rows;};
   const before=await snapshot(),old=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
   await migrate(db,{migrationsFolder:'drizzle'});const after=(await pool.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
   assert.equal(old.length,54);assert.equal(after.length,journal.entries.length);assert.deepEqual(after.slice(0,54),old);assert.deepEqual(await snapshot(),before);

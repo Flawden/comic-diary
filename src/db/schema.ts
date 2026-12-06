@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  bigint,
   check,
   foreignKey,
   index,
@@ -427,6 +428,8 @@ export const chapters = pgTable(
     sourceUrl: text(
       "source_url",
     ),
+
+    publishedReaderEditionId: uuid('published_reader_edition_id'),
 
     // Optional local chapter artwork; no impact on reading identity or ordering.
     coverUrl: text("cover_url"),
@@ -1173,6 +1176,7 @@ export const userComics = pgTable(
     trackingEnabled: boolean("tracking_enabled").default(true).notNull(),
     inLibrary: boolean("in_library").default(true).notNull(),
 
+    readerLegacyChapterCounter:integer("reader_legacy_chapter_counter"),
     currentChapter: integer("current_chapter")
       .default(0)
       .notNull(),
@@ -1395,12 +1399,14 @@ export const wholeComicProgress = pgTable("whole_comic_progress", {
 // a deferred position constraint so reorder remains an atomic permutation.
 export const readerEditions = pgTable('reader_editions', {
  id:uuid('id').primaryKey(),comicId:integer('comic_id').notNull().references(()=>comics.id),
+ chapterId:integer('chapter_id').references(()=>chapters.id),legacyPageMap:jsonb('legacy_page_map'),
  state:text('state').notNull().default('DRAFT'),revision:integer('revision').notNull().default(1),
  manifestSha:text('manifest_sha'),createdBy:integer('created_by').notNull().references(()=>users.id),
  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[unique().on(t.comicId,t.id)]);
 export const readerPages = pgTable('reader_pages', {
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
+ logicalPageId:uuid('logical_page_id').notNull().defaultRandom(),
  position:integer('position').notNull(),filename:text('filename').notNull(),status:text('status').notNull().default('PENDING'),
  assetKey:text('asset_key'),versionId:text('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
  width:integer('width'),height:integer('height'),mime:text('mime'),
@@ -1414,13 +1420,16 @@ export const readerProgress=pgTable('reader_progress',{
  eventWindowAt:timestamp('event_window_at',{withTimezone:true}).notNull().defaultNow(),eventCount:integer('event_count').notNull().default(0),
  userId:integer('user_id').notNull().references(()=>users.id),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  completed:integer('completed').notNull().default(0),revision:integer('revision').notNull().default(0),
+ baselineRevision:bigint('baseline_revision',{mode:'bigint'}).default(sql`0`),baselineOrigin:text('baseline_origin').notNull().default('V1_OBSERVED'),
  updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[primaryKey({columns:[t.userId,t.editionId]})]);
 export const readerCursors=pgTable('reader_cursors',{
  userId:integer('user_id').notNull(),editionId:uuid('edition_id').notNull(),pageId:uuid('page_id').notNull(),
- pageOffset:real('page_offset').notNull(),mode:text('mode').notNull(),
+ pageOffset:real('page_offset').notNull(),mode:text('mode').notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[primaryKey({columns:[t.userId,t.editionId]}),foreignKey({columns:[t.userId,t.editionId],foreignColumns:[readerProgress.userId,readerProgress.editionId]}),foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]})]);
 export const readerEventReceipts=pgTable('reader_event_receipts',{
  userId:integer('user_id').notNull(),editionId:uuid('edition_id').notNull(),eventId:uuid('event_id').notNull(),payloadSha:text('payload_sha').notNull(),
  result:jsonb('result').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[primaryKey({columns:[t.userId,t.editionId,t.eventId]}),foreignKey({columns:[t.userId,t.editionId],foreignColumns:[readerProgress.userId,readerProgress.editionId]})]);
+
+export const readerCanonicalRevisions=pgTable('reader_canonical_revisions',{userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),comicId:integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),revision:bigint('revision',{mode:'bigint'}).notNull().default(sql`0`)},t=>[primaryKey({columns:[t.userId,t.comicId]})]);

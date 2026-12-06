@@ -2,6 +2,7 @@ export type ReaderEvent = {
     eventId: string;
     editionId: string;
     revision?: number;
+    canonicalRevision?: string;
     type: string;
     pageId?: string;
     offset?: number;
@@ -14,6 +15,7 @@ export type ReaderEvent = {
 export type ReaderOutbox = {
     editionId: string;
     revision: number;
+    canonicalRevision?: string;
     events: ReaderEvent[];
     inflight?: ReaderEvent;
     blocked?: boolean;
@@ -26,7 +28,7 @@ export function parseReaderOutbox(raw:string|null):ReaderOutbox|undefined {
     if(!box||typeof box.editionId!=='string'||!Number.isSafeInteger(box.revision)||box.revision<0||!Array.isArray(box.events)||box.events.length+Number(!!box.inflight)>MAX_READER_QUEUE||!box.events.every(eventValid)||(box.inflight&&(!eventValid(box.inflight)||!Number.isSafeInteger(box.inflight.revision))))throw Error('Invalid reader outbox');
     return box;
 }
-export function readerQueueKey(userId: number, comicId: number) { return `reader-outbox:${userId}:${comicId}`; }
+export function readerQueueKey(userId: number, comicId: number,chapterId?:number) { return `reader-outbox:${userId}:${comicId}${chapterId?`:chapter:${chapterId}`:""}`; }
 /** Coalesce only events which have never been sent. Preserve inflight bytes for
  * exact idempotent retry after lost ACK; never rebase stale events implicitly. */
 export function appendReaderEvent(box: ReaderOutbox, event: ReaderEvent) {

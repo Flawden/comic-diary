@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { readingLink, type WholeView } from "./policy";
 
-export function WholeStory({comicId,initial,canSave,loginHref,rating}:{comicId:number;initial:WholeView;canSave:boolean;loginHref:string|null;rating:number|null}) {
+export function WholeStory({comicId,initial,canSave,loginHref,rating,internalReader}:{comicId:number;initial:WholeView;canSave:boolean;loginHref:string|null;rating:number|null;internalReader?:{href:string;hasCursor:boolean}|null}) {
   const [view,setView]=useState(initial),[pages,setPages]=useState(String(initial.pages)),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const router=useRouter(),link=readingLink(view),total=view.totalPages!;
   async function save(e:FormEvent) {
@@ -32,7 +32,8 @@ export function WholeStory({comicId,initial,canSave,loginHref,rating}:{comicId:n
     {canSave ? <form className="whole-story-form" onSubmit={save}><label>Прочитано страниц<input name="pages" type="number" required min={0} max={total} step={1} value={pages} disabled={busy} onChange={e=>setPages(e.target.value)}/></label><button disabled={busy} type="submit">{busy?'Сохраняем…':'Сохранить прогресс'}</button></form>
       : loginHref ? <p><Link href={loginHref}>Войдите</Link>, чтобы сохранять прогресс.</p> : <p>Добавьте историю в библиотеку выше, чтобы сохранять прогресс.</p>}
     {message && <p role="status">{message}</p>}
-    {link.href ? <><a className="whole-story-read" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a><p className="whole-story-source">{link.page===null?'Внешний источник; переход к конкретной странице не настроен.':`Страница ${link.page}. Откроется внешний источник.`} Прогресс меняется только вручную.</p></> : <p>Источник чтения пока не добавлен.</p>}
+    {internalReader&&<Link className="whole-story-read" href={internalReader.href}>{internalReader.hasCursor?"Продолжить чтение":"Открыть встроенную читалку"}</Link>}
+    {link.href ? <><a className="whole-story-read" href={link.href} target="_blank" rel="noopener noreferrer">{internalReader?"Открыть внешний источник":link.label}</a><p className="whole-story-source">{link.page===null?'Внешний источник; переход к конкретной странице не настроен.':`Страница ${link.page}. Откроется внешний источник.`} {internalReader?"Внутреннее чтение сохраняет прогресс автоматически; внешнее можно отметить вручную.":"Прогресс меняется только вручную."}</p></> : <p>Источник чтения пока не добавлен.</p>}
     </div>
   </section>;
 }

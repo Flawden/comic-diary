@@ -55,15 +55,15 @@ export async function GET(request: NextRequest, { params }: {
         }
     }
     return wholeResponse(async () => { reader.requireReader(); const actor = await invitationActor(), id = Number(request.nextUrl.searchParams.get('comicId')); if (!Number.isSafeInteger(id) || id < 1)
-        throw new WholeError(400, 'invalid_id'); if (action[0] === 'diagnostics') {
+        throw new WholeError(400, 'invalid_id'); const rawChapter=request.nextUrl.searchParams.get('chapterId'),chapterId=rawChapter===null?undefined:Number(rawChapter);
+    if(chapterId!==undefined&&(!Number.isSafeInteger(chapterId)||chapterId<1))throw new WholeError(400,'invalid_chapter');
+    if (action[0] === 'diagnostics') {
         reader.localAdapter();
         if (process.env.NODE_ENV !== 'development')
             throw new WholeError(404, 'not_found');
-        await reader.editions(actor, id);
+        await reader.editions(actor,id,chapterId);
         return { memory: process.memoryUsage(), decoding, waiting, maxActive, maxWaiting, decodeCount };
-    } if (action[0] === 'editions')
-        return reader.editions(actor, id); if (action[0] === 'edition')
-        return reader.read(actor, id, request.nextUrl.searchParams.get('preview') ?? undefined); throw new WholeError(404, 'not_found'); });
+    } if (action[0] === 'editions') return reader.editions(actor,id,chapterId); if (action[0] === 'edition') return reader.read(actor,id,request.nextUrl.searchParams.get('preview')??undefined,chapterId); throw new WholeError(404, 'not_found'); });
 }
 export async function POST(request: NextRequest, { params }: {
     params: Promise<{
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, { params }: {
         if (action[0] === 'upload') {
             reader.localAdapter();
             const session = await getCurrentSession();
-            if (!session || !hasPermission(session.user.role, 'ADMIN_USERS'))
+            if (!session || !hasPermission(session.user.role, 'EDIT_SHARED_CATALOG'))
                 throw new WholeError(403, 'forbidden');
             return decode(async () => { decodeCount++; const length = Number(request.headers.get('content-length')); if (!Number.isSafeInteger(length) || length < 1 || length > 12 * 1024 ** 2)
                 throw new WholeError(413, 'invalid_length'); const stream = request.body?.getReader(); if (!stream)

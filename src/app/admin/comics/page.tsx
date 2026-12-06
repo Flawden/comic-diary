@@ -86,8 +86,9 @@ export default async function AdminComicsPage() {
         </span>
       </div>
 
-      {enabled() && hasPermission(access.currentUser.role, "ADMIN_USERS") && <p><Link href="/admin/reader">Читалка WHOLE — загрузка и редакции</Link></p>}
+      {enabled() && hasPermission(access.currentUser.role,"EDIT_SHARED_CATALOG") && <p><Link href="/admin/reader">Страницы и редакции произведений</Link></p>}
       <AdminComicManager
+        readerEnabled={enabled()}
         categories={
           categories
         }

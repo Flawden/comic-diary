@@ -20,7 +20,7 @@ test('0056→0057: all historical tables, hashes and settings preserved; DB guar
   await q('INSERT INTO user_chapter_reads(user_id,chapter_id,rating) VALUES($1,$2,5)',[user,chapter]);
   await q("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,repeat('a',64),now()+interval '1 hour')",[user]);
   const tables=(await q("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(r=>r.tablename);
-  const snapshot=()=>Promise.all(tables.map(async t=>(await q(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') v FROM "${t}" t`)).rows[0].v));
+  const snapshot=()=>Promise.all(tables.map(async t=>(await q(`SELECT coalesce(jsonb_agg((to_jsonb(t)-'published_reader_edition_id'-'reader_legacy_chapter_counter') ORDER BY (to_jsonb(t)-'published_reader_edition_id'-'reader_legacy_chapter_counter')::text),'[]') v FROM "${t}" t`)).rows[0].v));
   const before=await snapshot(),hashes=(await q('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
   const through57={...journal,entries:journal.entries.filter((e:{idx:number})=>e.idx<=57)};writeFileSync(join(folder,'meta/_journal.json'),JSON.stringify(through57));for(const e of through57.entries)copyFileSync('drizzle/'+e.tag+'.sql',join(folder,e.tag+'.sql'));
   await migrate(db,{migrationsFolder:folder});assert.deepEqual(await snapshot(),before);

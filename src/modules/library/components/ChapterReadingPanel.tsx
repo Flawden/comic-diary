@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { CoverImage } from "@/shared/components/media/CoverImage";
 import { ChapterPublicRating } from "@/modules/community/ChapterPublicRating";
@@ -22,9 +23,9 @@ import { WorkIcon } from "@/shared/components/WorkIcon";
 import { readingMeasures } from "@/modules/catalog/work-presentation-policy";
 
 type Chapter = Omit<ComicChapter, "releasedAt">;
-type Props = { volumeDisplay?:"SINGLE"|"MULTI"; comicId: number; readerId: number | null; chapters: Chapter[]; ratings: Record<number, number>; canMark: boolean; workSourceUrl: string | null; volumeTitles?: Record<number, string>; communityRatings?: Record<number, RatingAggregate>; volumeRatings?:Record<number,RatingAggregate>;unassignedRating?:RatingAggregate;viewerRatings?:Record<number,{rating:number|null;source:'review'|'diary'|'withdrawn';hidden:boolean}>; ratingsEnabled?: boolean };
+type Props = { internalTargets?:Record<number,{href:string;hasCursor:boolean}>; volumeDisplay?:"SINGLE"|"MULTI"; comicId: number; readerId: number | null; chapters: Chapter[]; ratings: Record<number, number>; canMark: boolean; workSourceUrl: string | null; volumeTitles?: Record<number, string>; communityRatings?: Record<number, RatingAggregate>; volumeRatings?:Record<number,RatingAggregate>;unassignedRating?:RatingAggregate;viewerRatings?:Record<number,{rating:number|null;source:'review'|'diary'|'withdrawn';hidden:boolean}>; ratingsEnabled?: boolean };
 
-export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters, ratings, canMark, workSourceUrl, volumeTitles = {}, communityRatings = {}, volumeRatings={},unassignedRating,viewerRatings={},ratingsEnabled = false }: Props) {
+export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId, readerId, chapters, ratings, canMark, workSourceUrl, volumeTitles = {}, communityRatings = {}, volumeRatings={},unassignedRating,viewerRatings={},ratingsEnabled = false }: Props) {
   const [discussion, setDiscussion] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [mainLimit, setMainLimit] = useState(30);
@@ -100,6 +101,7 @@ export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters
     const isScheduled = c.status === "SCHEDULED";
     const destination = getChapterReadingSource(c.sourceUrl, workSourceUrl, c.status);
     const direct = destination.kind === "direct" ? destination.source : null;
+    const internal=c.status==="RELEASED"?internalTargets[c.id]:undefined;
     const isRead = read.has(c.id);
     const isNext = canMark && c.id === nextChapterId && !isRead && !isScheduled;
     const label = [c.displayCode, c.title].filter(Boolean).join(" · ") || "Глава";
@@ -111,10 +113,10 @@ export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters
     const usePublicEditor=publicScore||!isRead;
     const myRating=personal?.rating??(publicScore?null:ratings[c.id]??null);
     return (
-      <li key={c.id}
-        className={`wd-row wd08-row${direct ? " wd08-row--linked" : ""}${isScheduled ? " wd-row--scheduled wd08-row--scheduled" : ""}${isRead ? " wd08-row--read" : ""}${isNext ? " wd08-row--next" : ""}`}
+      <li id={`chapter-${c.id}`} key={c.id}
+        className={`wd-row wd08-row${direct||internal ? " wd08-row--linked" : ""}${isScheduled ? " wd-row--scheduled wd08-row--scheduled" : ""}${isRead ? " wd08-row--read" : ""}${isNext ? " wd08-row--next" : ""}`}
         data-ux08-art={art}>
-        {direct ? (
+        {internal?<Link className="wd08-card-link" href={internal.href} aria-label={label+" — читать во встроенной читалке"}/>:direct ? (
           <a className="wd08-card-link" href={direct.href} target="_blank" rel="noopener noreferrer"
             aria-label={label + " — открыть главу в новой вкладке"} />
         ) : null}
@@ -129,14 +131,15 @@ export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters
           <span className="wd08-code">{code}</span>
           <div className="wd-row-title">
             <span className="wd08-heading">{heading}</span>
-            {destination.kind === "general" && destination.source ? (
+            {internal&&destination.source&&<a className="wd08-source-link" href={destination.source.href} target="_blank" rel="noopener noreferrer">Открыть внешний источник ↗</a>}
+            {!internal&&destination.kind === "general" && destination.source ? (
               <a className="wd08-source-link" href={destination.source.href}
                 target="_blank" rel="noopener noreferrer"
                 aria-label={label + " — открыть общий источник произведения в новой вкладке"}>
                 Прямой ссылки нет · общий источник ↗
               </a>
             ) : null}
-            {destination.kind === "missing" ? (
+            {!internal&&destination.kind === "missing" ? (
               <small className="wd08-source-note">Ссылка на чтение пока не добавлена.</small>
             ) : null}
             {!isScheduled && c.supersedesChapterId ? (
@@ -237,7 +240,7 @@ export function ChapterReadingPanel({ volumeDisplay, comicId, readerId, chapters
         {filteredSpecials.length === 0 && <p className="wd-no-chapters mt-4 text-sm text-[var(--text-secondary)]">{search ? "Спецвыпуски по запросу не найдены." : "Спецвыпуски пока ожидаются."}</p>}
         {filteredSpecials.length > specialLimit && <Button variant="secondary" className="mt-3" onClick={() => setSpecialLimit(specialLimit + 30)}>Показать ещё 30 спецвыпусков</Button>}
       </section>}
-      {history.length ? <details className="mt-5 rounded-xl border border-[var(--border)] p-3"><summary className="cursor-pointer font-semibold">Прочитанные архивные версии ({history.length})</summary><ul className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">{history.map((c) => <li key={c.id}>{c.displayCode}{c.title ? `${c.displayCode ? " — " : ""}${c.title}` : ""} · прочитано{ratings[c.id] ? ` · ★ ${ratings[c.id]} / 5` : ""}</li>)}</ul></details> : null}
+      {history.length ? <details className="mt-5 rounded-xl border border-[var(--border)] p-3"><summary className="cursor-pointer font-semibold">Прочитанные архивные версии ({history.length})</summary><ul className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">{history.map((c) => <li id={`chapter-${c.id}`} key={c.id}>{c.displayCode}{c.title ? `${c.displayCode ? " — " : ""}${c.title}` : ""} · прочитано{ratings[c.id] ? ` · ★ ${ratings[c.id]} / 5` : ""}</li>)}</ul></details> : null}
       {confirmUnread && <UnreadChapterConfirmation
         preservePublicRating={viewerRatings[confirmUnread.id]?.source === 'review' && viewerRatings[confirmUnread.id]?.rating != null}
         chapter={confirmUnread}

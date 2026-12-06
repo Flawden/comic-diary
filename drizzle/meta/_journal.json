@@ -428,6 +428,20 @@
       "when": 1796515200002,
       "tag": "0060_reader_experience",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796515200003,
+      "tag": "0061_reader_chapter_subjects",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796515200004,
+      "tag": "0062_reader_legacy_counter",
+      "breakpoints": true
     }
   ]
 }

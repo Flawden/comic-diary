@@ -16,14 +16,16 @@ type Page = {
     status: string;
 };
 type Progress = {
+    canonicalRevision?:string;alreadyRead?:boolean;legacyPages?:number;
     completed: number;
     revision: number;
     page_id?: string;
     page_offset: number;
     mode: 'vertical' | 'single';
 };
+type ChapterLink={id:number;title:string;href:string;external:boolean};
 export type ReaderData = {
-    title: string; slug:string;canSave:boolean;
+    resumeNotice?:string|null;title: string; slug:string;canSave:boolean;canonicalRevision:string;alreadyRead:boolean;legacyPages:number;chapterId:number|null;chapterTitle:string|null;volumeTitle:string|null;tocHref:string;navigation:{previous:ChapterLink|null;next:ChapterLink|null};
     edition: {
         id: string;
         comic_id: number;
@@ -35,8 +37,9 @@ export type ReaderData = {
     preview: boolean;
 };
 import { appendReaderEvent, parseReaderOutbox, readerQueueKey, type ReaderEvent as Event, type ReaderOutbox as Outbox } from './queue';
-export function Reader({ comicId, preview, userId }: {
+export function Reader({ comicId, chapterId, preview, userId }: {
     comicId: number;
+    chapterId?:number;
     preview?: string;
     userId: number;
 }) {
@@ -55,7 +58,7 @@ export function Reader({ comicId, preview, userId }: {
         bottomSeen: boolean;
         visibleMs: number;
         sent: boolean;
-    }>()), pageRef = useRef(0), modeRef = useRef(mode), storageKey = readerQueueKey(userId, comicId);
+    }>()), pageRef = useRef(0), modeRef = useRef(mode), storageKey = readerQueueKey(userId,comicId,chapterId);
     useEffect(() => { dataRef.current = data; pageRef.current = page; modeRef.current = mode; }, [data, page, mode]);
     const persist = useCallback(async () => { try {
         if (!preview && owner.current && box.current){
@@ -76,7 +79,7 @@ export function Reader({ comicId, preview, userId }: {
             const b = box.current;
             while (b.inflight || b.events.length) {
                 if (!b.inflight) {
-                    b.inflight = { ...b.events.shift()!, revision: b.revision };
+                    b.inflight = { ...b.events.shift()!, revision:b.revision,canonicalRevision:b.canonicalRevision };
                     if (!await persist())
                         return;
                 }
@@ -101,7 +104,7 @@ export function Reader({ comicId, preview, userId }: {
                 }
                 const ack: Progress = await response.json();
                 const resetAck = b.inflight?.type === 'RESET';
-                b.revision = ack.revision;
+                b.revision=ack.revision;b.canonicalRevision=ack.canonicalRevision??b.canonicalRevision;
                 b.inflight = undefined;
                 if (resetAck) {
                     resetPending.current = false;resetSilence.current=performance.now()+3000;
@@ -117,7 +120,7 @@ export function Reader({ comicId, preview, userId }: {
                 const ok = await persist();
                 if (!ok)
                     return;
-                setData(d => d ? { ...d, progress: ack } : d);
+                setData(d => d ? {...d,progress:ack,alreadyRead:ack.alreadyRead??d.alreadyRead,canonicalRevision:ack.canonicalRevision??d.canonicalRevision} : d);
                 if (!b.events.length)
                     setMessage('Сохранено');
             }
@@ -138,19 +141,21 @@ export function Reader({ comicId, preview, userId }: {
         return;
     } if (await persist())
         setMessage('Ожидает сохранения'); }, [preview, persist]);
-    const load = useCallback(async (preserveView=false) => { const requestEpoch=++loadEpoch.current;const r = await fetch(`/api/reader/edition?comicId=${comicId}${preview ? `&preview=${preview}` : ''}`);if(requestEpoch!==loadEpoch.current)return; if (!r.ok) {
+    const load = useCallback(async (preserveView=false) => { const requestEpoch=++loadEpoch.current;const r = await fetch(`/api/reader/edition?comicId=${comicId}${chapterId?`&chapterId=${chapterId}`:""}${preview ? `&preview=${preview}` : ''}`);if(requestEpoch!==loadEpoch.current)return; if (!r.ok) {
         clearReaderImages();setData(undefined);setMessage(`Чтение недоступно (${r.status})`);
         return;
     } const d: ReaderData = await r.json();if(requestEpoch!==loadEpoch.current)return; const keepView=preserveView&&dataRef.current?.edition.id===d.edition.id;readerImageScope(`${userId}`);dataRef.current = d; setData(d); if(!keepView){const i = Math.max(0, d.pages.findIndex(p => p.id === d.progress.page_id)); setPage(i); setVerticalCenter(i); setActivePage(i); cursorPosition.current = { index: i, offset: d.progress.page_offset ?? 0 }; setMode(d.progress.mode ?? 'vertical'); restore.current = d.progress.page_offset ?? 0; visible.current.clear(); observerEpoch.current++;} if (!preview && owner.current) {
         try {
             const stored=await lease.current!.read();if(requestEpoch!==loadEpoch.current)return;const old = parseReaderOutbox(stored??(()=>{try{return localStorage.getItem(storageKey);}catch{return null;}})());
             if (old && old.editionId !== d.edition.id) {
-                box.current = { editionId: d.edition.id, revision: d.progress.revision, events: [], blocked: true };
+                box.current = { editionId: d.edition.id, revision:d.progress.revision,canonicalRevision:d.canonicalRevision, events: [], blocked: true };
                 setMessage('Есть очередь предыдущей редакции. Она сохранена отдельно и не применяется.');
                 return;
             }
             if (old) {
-                box.current = old;
+                box.current=old;
+                if(!old.inflight&&old.events.length&&old.canonicalRevision!==d.canonicalRevision){old.blocked=true;await persist();setMessage('Канонический прогресс изменён. Старая очередь сохранена отдельно.');return;}
+                if(!old.inflight&&!old.events.length)old.canonicalRevision=d.canonicalRevision;
                 if(old.blocked){setMessage('Очередь приостановлена после конфликта или изменения доступа. Откройте актуальную позицию.');return;}
                 const queuedReset = [...(old.inflight ? [old.inflight] : []), ...old.events].some(e => e.type === 'RESET');
                 if (queuedReset && !old.blocked) {
@@ -182,14 +187,14 @@ export function Reader({ comicId, preview, userId }: {
                     old.revision = d.progress.revision;
             }
             else
-                box.current = { editionId: d.edition.id, revision: d.progress.revision, events: [] };
+                box.current = { editionId: d.edition.id, revision:d.progress.revision,canonicalRevision:d.canonicalRevision, events: [] };
             await persist();
         }
         catch {
             box.current=undefined;setMessage('Не удалось прочитать очередь. Она не перезаписана.');
             return;
         }
-    } setMessage(preview ? 'Черновик: cursor и progress не записываются' : !owner.current?'Чтение в другой вкладке · сохранение доступно в первой':d.canSave?((()=>{try{return !!localStorage.getItem(`${storageKey}:held`);}catch{return false;}})()?'Есть отложенная очередь. Требуется проверка конфликта.':'Готово'):'Добавьте историю в библиотеку в карточке произведения, чтобы сохранять прогресс.'); }, [comicId, preview, storageKey, persist,userId]);
+    } setMessage(preview ? 'Черновик: cursor и progress не записываются' : !owner.current?'Чтение в другой вкладке · сохранение доступно в первой':d.canSave?((()=>{try{return !!localStorage.getItem(`${storageKey}:held`);}catch{return false;}})()?'Есть отложенная очередь. Требуется проверка конфликта.':'Готово'):'Добавьте историю в библиотеку в карточке произведения, чтобы сохранять прогресс.'); }, [comicId,chapterId,preview,storageKey,persist,userId]);
     useEffect(()=>{
       let cancelled=false,t:ReturnType<typeof setInterval>|undefined,claiming=false,held=false;const hide=()=>{owner.current=false;void lease.current?.release().catch(()=>{});};
       if(preview){const first=setTimeout(()=>void load(),0);return()=>{loadEpoch.current++;clearTimeout(first);};}
@@ -203,7 +208,7 @@ export function Reader({ comicId, preview, userId }: {
       }).catch(()=>setMessage('Не удалось открыть IndexedDB: изменения не сохранены.'));
       return()=>{cancelled=true;loadEpoch.current++;removeEventListener('pagehide',hide);owner.current=false;clearInterval(t);clearTimeout(scaleTimer.current);const l=lease.current;lease.current=undefined;if(l)void l.close();};
     },[load,preview,storageKey]);
-    useEffect(()=>{if(preview)return;let disposed=false;const check=async()=>{if(document.hidden)return;try{const r=await fetch(`/api/reader/edition?comicId=${comicId}`,{cache:'no-store'});if(!r.ok){if([401,403,404].includes(r.status)&&!disposed){clearReaderImages();setData(undefined);setMessage('Произведение больше недоступно.');}}else{const d=await r.json();if(dataRef.current&&d.edition.id!==dataRef.current.edition.id&&!disposed){clearReaderImages();setData(undefined);setMessage('Опубликована новая редакция. Откройте произведение заново; старая очередь сохранена.');}}}catch{}};const t=setInterval(()=>void check(),30000);addEventListener('focus',check);return()=>{disposed=true;clearInterval(t);removeEventListener('focus',check);};},[comicId,preview]);
+    useEffect(()=>{if(preview)return;let disposed=false;const check=async()=>{if(document.hidden)return;try{const r=await fetch(`/api/reader/edition?comicId=${comicId}${chapterId?`&chapterId=${chapterId}`:""}`,{cache:'no-store'});if(!r.ok){if([401,403,404].includes(r.status)&&!disposed){clearReaderImages();setData(undefined);setMessage('Произведение больше недоступно.');}}else{const d=await r.json();if(dataRef.current&&d.edition.id!==dataRef.current.edition.id&&!disposed){clearReaderImages();setData(undefined);setMessage('Опубликована новая редакция. Откройте произведение заново; старая очередь сохранена.');}}}catch{}};const t=setInterval(()=>void check(),30000);addEventListener('focus',check);return()=>{disposed=true;clearInterval(t);removeEventListener('focus',check);};},[comicId,chapterId,preview]);
     useEffect(()=>{const t=setTimeout(()=>{try{const p=JSON.parse(localStorage.getItem(`reader-preferences:${userId}`)??'null');if(!p)return;if(['brand','night','light'].includes(p.theme))setTheme(p.theme);setWebtoon(p.webtoon===true);setAutoHide(p.autoHide===true);if(p.keepZoom===true&&typeof p.zoom==='number'&&p.zoom>=50&&p.zoom<=500)setZoom(p.zoom);setRtl(p.rtl===true);setKeepZoom(p.keepZoom===true);setTapZones(p.tapZones!==false);setDoubleTap(p.doubleTap!==false);setWheelZoom(p.wheelZoom!==false);setCounter(p.counter!==false);if(['fit','width','height','original'].includes(p.fit))setFit(p.fit);if(Number.isInteger(p.gap)&&p.gap>=0&&p.gap<=40)setGap(p.gap);}catch{}},0);return()=>clearTimeout(t);},[userId]);
     useEffect(()=>{if(!autoHide||settings||immersed)return;activity.current=performance.now();const t=setInterval(()=>{if(performance.now()-activity.current>5000)setImmersed(true);},1000);const active=()=>{activity.current=performance.now();};addEventListener('scroll',active,{passive:true});return()=>{clearInterval(t);removeEventListener('scroll',active);};},[autoHide,settings,immersed]);
     const savePreference=(name:string,value:unknown)=>{try{const key=`reader-preferences:${userId}`,old=JSON.parse(localStorage.getItem(key)??'{}');localStorage.setItem(key,JSON.stringify({...old,[name]:value}));}catch{setMessage('Не удалось сохранить настройки на этом устройстве');}};
@@ -266,7 +271,7 @@ export function Reader({ comicId, preview, userId }: {
         if(e.key==='ArrowUp'||e.key==='ArrowDown'){if(modeRef.current==='single'&&zoom>100){e.preventDefault();const p=dataRef.current?.pages[cursorPosition.current.index];if(p)surfaces.current.get(p.id)?.pan(0,e.key==='ArrowUp'?60:-60);}}
         if(e.key==='Escape'){setSettings(false);setThumbs(false);setGrid(false);setCompletion(false);setImmersed(false);}
     };addEventListener('keydown',key);return()=>removeEventListener('keydown',key);},[navigate,rtl,zoom,changeScale,toggleFull]);
-    async function command(type: 'RESET' | 'MARK_ALL') { if (preview || !data?.canSave || !box.current || !confirm(type === 'RESET' ? 'Сбросить прогресс и вернуться к началу?' : 'Отметить всю историю прочитанной?'))
+    async function command(type: 'RESET' | 'MARK_ALL') { if (preview || !data?.canSave || !box.current || !confirm(type === 'RESET' ? 'Вернуться к началу? Исторические отметки и оценки сохранятся.' : data.chapterId?'Отметить эту главу прочитанной?':'Отметить всю историю прочитанной?'))
         return; await flush(); if (busy.current || box.current.inflight || box.current.events.length || box.current.blocked) {
         setMessage('Сначала доставьте очередь или разрешите конфликт.');
         return;
@@ -279,13 +284,14 @@ export function Reader({ comicId, preview, userId }: {
     } box.current.events = [{ type, confirmed: true, eventId: readerId(), editionId: data.edition.id }]; await persist(); await flush(); resetPending.current = false; visible.current.clear(); observerEpoch.current++; }
     const switchMode=(next:'single'|'vertical',web=false)=>{viewTouched.current=true;restore.current=cursorPosition.current.offset;setPage(cursorPosition.current.index);setMode(next);setWebtoon(web);savePreference('webtoon',web);enqueue({type:'CURSOR',pageId:dataRef.current!.pages[cursorPosition.current.index].id,offset:restore.current,mode:next});};
     const setFitting=(value:Fit)=>{setFit(value);setZoom(100);savePreference('fit',value);surfaces.current.forEach(s=>s.fit(value));};
-    const resolveConflict=async()=>{if(!confirm('Сохранить конфликтную очередь отдельно и открыть актуальную позицию?'))return;try{const old=localStorage.getItem(storageKey);if(localStorage.getItem(`${storageKey}:held`)&&!confirm('Заменить ранее отложенную очередь?'))return;if(old)localStorage.setItem(`${storageKey}:held`,old);localStorage.removeItem(storageKey);await lease.current?.save(JSON.stringify({editionId:dataRef.current!.edition.id,revision:dataRef.current!.progress.revision,events:[]}));}catch{setMessage('Не удалось сохранить конфликтную очередь');return;}box.current=undefined;void load();};
+    const resolveConflict=async()=>{if(!confirm('Сохранить конфликтную очередь отдельно и открыть актуальную позицию?'))return;try{const old=localStorage.getItem(storageKey);if(localStorage.getItem(`${storageKey}:held`)&&!confirm('Заменить ранее отложенную очередь?'))return;if(old)localStorage.setItem(`${storageKey}:held`,old);localStorage.removeItem(storageKey);await lease.current?.save(JSON.stringify({editionId:dataRef.current!.edition.id,revision:dataRef.current!.progress.revision,canonicalRevision:dataRef.current!.canonicalRevision,events:[]}));}catch{setMessage('Не удалось сохранить конфликтную очередь');return;}box.current=undefined;void load();};
     if(!data)return <p role="status">{message}</p>;
     const problem=/ошиб|не сохран|нет связи|конфликт|приостанов|не удалось/i.test(message);
     const decodedPages=new Set([verticalCenter]);let decodedBytes=(data.pages[verticalCenter]?.width??0)*(data.pages[verticalCenter]?.height??0)*4;for(const delta of [-1,1]){const i=verticalCenter+delta,p=data.pages[i];if(p&&decodedBytes+p.width*p.height*4<=48*1024*1024){decodedPages.add(i);decodedBytes+=p.width*p.height*4;}}
     const thumbStart=Math.max(0,Math.min(data.pages.length-9,activePage-4));
     return <section onPointerMove={()=>{activity.current=performance.now();}} onPointerDown={()=>{viewTouched.current=true;activity.current=performance.now();}} aria-label="Читалка" className={`reader-integration reader-theme-${theme} ${immersed?'reader-immersed':''} ${settings?'reader-settings-open':''} ${webtoon?'reader-webtoon':''}`}>
-      <div className="reader-toolbar"><Link href={`/comics/${data.slug}`} className="reader-back">← <span>К произведению</span></Link><span className="reader-divider"/><strong>{data.title}</strong><div className="reader-toolbar-actions"><button aria-label="Погружение" title="Погружение · I" onClick={()=>setImmersed(true)}><ReaderIcon name="book"/></button><button aria-label="Полный экран" title="Полный экран · F" onClick={()=>void toggleFull()}><ReaderIcon name="fit"/></button><button aria-label="Настройки" aria-expanded={settings} className={settings?'is-active':''} onClick={()=>setSettings(v=>!v)}><ReaderIcon name="settings"/> <span>Настройки</span></button></div></div>
+      <div className="reader-toolbar"><Link href={data.tocHref} className="reader-back">← <span>К произведению</span></Link><span className="reader-divider"/><strong>{[data.title,data.volumeTitle,data.chapterTitle].filter(Boolean).join(" · ")}</strong><div className="reader-toolbar-actions"><button aria-label="Погружение" title="Погружение · I" onClick={()=>setImmersed(true)}><ReaderIcon name="book"/></button><button aria-label="Полный экран" title="Полный экран · F" onClick={()=>void toggleFull()}><ReaderIcon name="fit"/></button><button aria-label="Настройки" aria-expanded={settings} className={settings?'is-active':''} onClick={()=>setSettings(v=>!v)}><ReaderIcon name="settings"/> <span>Настройки</span></button></div></div>
+      {data.resumeNotice&&<p className="reader-resume-notice" role="status">{data.resumeNotice}</p>}
       {preview&&<p className="reader-preview">Предпросмотр черновика · прогресс не записывается</p>}
       <div className="reader-layout"><div className="reader-stage">
        <div className="reader-floating" aria-label="Инструменты чтения"><button aria-label="Увеличить" onClick={()=>changeScale(zoom/100*1.25)}><ReaderIcon name="plus"/></button><button aria-label="Уменьшить" onClick={()=>changeScale(zoom/100/1.25)}><ReaderIcon name="minus"/></button><button aria-label="Вписать страницу" onClick={()=>setFitting('fit')}><ReaderIcon name="fit"/></button><button aria-label="Режим чтения" onClick={()=>switchMode(mode==='single'?'vertical':'single')}><ReaderIcon name="book"/></button></div>
@@ -299,15 +305,16 @@ export function Reader({ comicId, preview, userId }: {
        <fieldset><legend>Масштаб <output>{zoom}%</output></legend><input aria-label="Масштаб" type="range" min="50" max="500" step="5" value={zoom} onChange={e=>changeScale(Number(e.target.value)/100)}/><small>Относительно выбранной подгонки</small><div className="reader-fit">{[['width','По ширине'],['fit','Вписать'],['height','По высоте'],['original','1:1 Оригинал']].map(([v,label])=><button key={v} onClick={()=>setFitting(v as Fit)} aria-pressed={fit===v}>{label}</button>)}</div><label><input type="checkbox" checked={keepZoom} onChange={e=>{setKeepZoom(e.target.checked);savePreference('keepZoom',e.target.checked);}}/>Сохранять масштаб при перелистывании</label></fieldset>
        <fieldset><legend>Фон чтения</legend><div className="reader-themes">{[['brand','Лесная'],['light','Светлая'],['night','Ночная']].map(([value,label])=><button className={`reader-swatch-${value}`} key={value} aria-pressed={theme===value} onClick={()=>{setTheme(value);savePreference('theme',value);}}>{label}</button>)}</div></fieldset>
        <fieldset><legend>Экран</legend><label><input type="checkbox" checked={autoHide} onChange={e=>{setAutoHide(e.target.checked);savePreference('autoHide',e.target.checked);}}/>Автоматическое погружение после 5 секунд покоя</label><button onClick={()=>void toggleFull()}>Полный экран / выход</button><button onClick={()=>{setSettings(false);setImmersed(true);}}>Погружение</button></fieldset><fieldset><legend>Управление</legend><label><input type="checkbox" checked={rtl} onChange={e=>{setRtl(e.target.checked);savePreference('rtl',e.target.checked);}}/>Читать справа налево</label><label><input type="checkbox" checked={tapZones} onChange={e=>{setTapZones(e.target.checked);savePreference('tapZones',e.target.checked);}}/>Зоны касания по краям</label><label><input type="checkbox" checked={doubleTap} onChange={e=>{setDoubleTap(e.target.checked);savePreference('doubleTap',e.target.checked);}}/>Двойное касание для приближения</label><label><input type="checkbox" checked={wheelZoom} onChange={e=>{setWheelZoom(e.target.checked);savePreference('wheelZoom',e.target.checked);}}/>Колесо приближает в режиме страниц</label><label><input type="checkbox" checked={counter} onChange={e=>{setCounter(e.target.checked);savePreference('counter',e.target.checked);}}/>Счётчик в погружении</label><label>Промежуток страниц<input aria-label="Промежуток страниц" type="range" min="0" max="40" value={gap} onChange={e=>{setGap(Number(e.target.value));savePreference('gap',Number(e.target.value));}}/></label><details><summary>Горячие клавиши</summary><p>← → страницы · ↑ ↓ перемещение · Пробел вперёд · Shift + пробел назад · + − масштаб · 0 сброс · I погружение · F полный экран · Esc выход</p></details></fieldset>
-       <fieldset className="reader-save"><legend>Ваше чтение</legend><p data-reader-progress>Прочитано {data.progress.completed} / {data.pages.length}</p><p role="status">{message}</p>{!preview&&<><button onClick={()=>void command('MARK_ALL')}>Отметить всё прочитанным</button><button onClick={()=>void command('RESET')}>Сбросить прогресс</button>{problem&&<><button onClick={()=>void flush()}>Повторить сохранение</button><button onClick={resolveConflict}>Открыть актуальную позицию</button></>}</>}</fieldset>
+       <fieldset className="reader-save"><legend>Ваше чтение</legend><p data-reader-progress>{data.alreadyRead?"Ранее прочитано · отметка сохранена":`Прочитано ${data.chapterId?data.progress.completed:Math.max(data.legacyPages??0,data.progress.completed)} / ${data.pages.length}`}</p><p role="status">{message}</p>{!preview&&<><button onClick={()=>void command('MARK_ALL')}>{data.chapterId?"Отметить главу прочитанной":"Отметить всё прочитанным"}</button><button onClick={()=>void command('RESET')}>Читать сначала</button>{problem&&<><button onClick={()=>void flush()}>Повторить сохранение</button><button onClick={resolveConflict}>Открыть актуальную позицию</button></>}</>}</fieldset>
       </aside>}</div>
       <div className="reader-bottom"><div className="reader-navigation" style={{direction:rtl?'rtl':'ltr'}}><button aria-label="Предыдущая страница" disabled={activePage===0} onClick={()=>navigate(cursorPosition.current.index-1)}><ReaderIcon name="left"/></button><label><input aria-label="Страница" type="number" min="1" max={data.pages.length} value={activePage+1} onChange={e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=1&&n<=data.pages.length)navigate(n-1);}}/><span> / {data.pages.length}</span></label><button aria-label="Следующая страница" disabled={activePage===data.pages.length-1} onClick={()=>navigate(cursorPosition.current.index+1)}><ReaderIcon name="right"/></button><button aria-expanded={thumbs} aria-label="Миниатюры страниц" onClick={()=>{if(innerWidth<768)setGrid(true);else setThumbs(v=>!v);}}><ReaderIcon name="grid"/></button></div><input className="reader-position" aria-label="Перейти к странице" type="range" min="1" max={data.pages.length} value={activePage+1} onChange={e=>navigate(Number(e.target.value)-1)}/>
       {thumbs&&<><button className="reader-all-pages" onClick={()=>setGrid(true)}>Все страницы · {data.pages.length}</button><div className="reader-thumbnails" style={{direction:rtl?'rtl':'ltr'}}>{data.pages.slice(thumbStart,thumbStart+9).map(p=><button key={p.id} aria-current={p.position===activePage+1?'page':undefined} aria-label={`Перейти на страницу ${p.position}`} onClick={()=>navigate(p.position-1)}><PageSurface passive src={`/api/reader/image/${p.id}?thumbnail=1${preview?'&preview=1':''}`} width={p.width} height={p.height} label={`Миниатюра ${p.position}`} single initialScale={1} fit="fit" tapZones={false} doubleTap={false} wheelZoom={false} onTurn={()=>{}} onReveal={()=>navigate(p.position-1)} onScale={()=>{}}/><span>{p.position}</span></button>)}</div></>}
-      <div className="reader-sync" role="status"><span className={problem?'is-warning':''}>● {message==='Сохранено'?'Позиция синхронизирована':message}</span><span>Прочитано {data.progress.completed} из {data.pages.length}</span></div>
+      {data.chapterId&&<nav className="reader-chapter-navigation" aria-label="Переход между главами">{([['previous','Предыдущая глава'],['next','Следующая глава']] as const).map(([key,label])=>{const n=data.navigation[key];return n?<Link key={key} href={n.href} target={n.external?'_blank':undefined} rel={n.external?'noopener noreferrer':undefined} title={n.title}>{label}{n.external?' ↗':''}</Link>:null;})}<Link href={data.tocHref}>Оглавление</Link></nav>}
+      <div className="reader-sync" role="status"><span className={problem?'is-warning':''}>● {message==='Сохранено'?'Позиция синхронизирована':message}</span><span>{data.alreadyRead?"Прочитано · отметка сохранена":`Прочитано ${data.chapterId?data.progress.completed:Math.max(data.legacyPages??0,data.progress.completed)} из ${data.pages.length}`}</span></div>
       {!preview&&activePage===data.pages.length-1&&<button className="reader-finish-open" onClick={()=>setCompletion(true)}>Завершить чтение</button>}
       </div>
       {grid&&<ThumbGrid pages={data.pages} current={activePage} preview={preview} select={navigate} close={()=>setGrid(false)}/>}
-      {completion&&<aside className="reader-completion" aria-label="Завершение чтения"><ReaderIcon name="book"/><p className="reader-eyebrow">История остаётся с вами</p><h2>{data.title}</h2><p>{data.progress.completed===data.pages.length?'Произведение прочитано. Спасибо за время с Белым Драконом.':'Вы добрались до последней страницы. Отметить произведение прочитанным?'}</p>{data.progress.completed!==data.pages.length&&<button disabled={!data.canSave} onClick={()=>void command('MARK_ALL')}>Подтвердить завершение</button>}<Link href={`/comics/${data.slug}#reviews`}>Поставить оценку или оставить отзыв</Link><Link href={`/comics/${data.slug}`}>К произведению</Link><Link href="/library">В библиотеку</Link><Link href="/">В каталог</Link><button onClick={()=>{navigate(0);setCompletion(false);}}>Прочитать ещё раз</button><button onClick={()=>setCompletion(false)}>Вернуться к чтению</button><small>Оценка и отзыв — по желанию.</small></aside>}
+      {completion&&<aside className="reader-completion" aria-label="Завершение чтения"><ReaderIcon name="book"/><p className="reader-eyebrow">История остаётся с вами</p><h2>{data.chapterTitle??data.title}</h2><p>{(data.alreadyRead||data.progress.completed===data.pages.length)?'Произведение прочитано. Спасибо за время с Белым Драконом.':'Вы добрались до последней страницы. Отметить произведение прочитанным?'}</p>{!data.alreadyRead&&data.progress.completed!==data.pages.length&&<button disabled={!data.canSave} onClick={()=>void command('MARK_ALL')}>Подтвердить завершение</button>}<Link href={data.chapterId?data.tocHref:`/comics/${data.slug}#reviews`}>{data.chapterId?"К оценке и обсуждению главы":"Поставить оценку или оставить отзыв"}</Link><Link href={`/comics/${data.slug}`}>К произведению</Link><Link href="/library">В библиотеку</Link><Link href="/">В каталог</Link><button onClick={()=>{navigate(0);setCompletion(false);}}>Прочитать ещё раз</button><button onClick={()=>setCompletion(false)}>Вернуться к чтению</button><small>Оценка и отзыв — по желанию.</small></aside>}
       {immersed&&<><button className="reader-reveal" onClick={()=>setImmersed(false)} aria-label="Показать управление"><ReaderIcon name="book"/></button>{counter&&<span className="reader-page-pill">{activePage+1} / {data.pages.length}</span>}</>}
     </section>;
 }
