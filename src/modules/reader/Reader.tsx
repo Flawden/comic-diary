@@ -19,7 +19,7 @@ type Progress = {
     mode: 'vertical' | 'single';
 };
 export type ReaderData = {
-    title: string; slug:string;
+    title: string; slug:string;canSave:boolean;
     edition: {
         id: string;
         comic_id: number;
@@ -55,7 +55,7 @@ export function Reader({ comicId, preview, userId }: {
         return false;
     } }, [preview, storageKey]);
     const flush = useCallback(async () => {
-        if (preview || busy.current || !box.current || box.current.blocked)
+        if (preview || !dataRef.current?.canSave || busy.current || !box.current || box.current.blocked)
             return;
         busy.current = true;
         try {
@@ -111,7 +111,7 @@ export function Reader({ comicId, preview, userId }: {
             busy.current = false;
         }
     }, [preview, persist]);
-    const enqueue = useCallback((input: Omit<Event, 'editionId' | 'eventId'>) => { if (preview || !box.current || box.current.blocked || resetPending.current)
+    const enqueue = useCallback((input: Omit<Event, 'editionId' | 'eventId'>) => { if (preview || !dataRef.current?.canSave || !box.current || box.current.blocked || resetPending.current)
         return; const b = box.current; if (input.type === 'CURSOR') {
         const signature = JSON.stringify([input.pageId, Math.round((input.offset ?? 0) * 100) / 100, input.mode]);
         if (lastCursor.current === signature)
@@ -173,7 +173,7 @@ export function Reader({ comicId, preview, userId }: {
             box.current=undefined;setMessage('Не удалось прочитать очередь. Она не перезаписана.');
             return;
         }
-    } setMessage(preview ? 'Черновик: cursor и progress не записываются' : 'Готово'); }, [comicId, preview, storageKey, persist]);
+    } setMessage(preview ? 'Черновик: cursor и progress не записываются' : d.canSave?'Готово':'Добавьте историю в библиотеку в карточке произведения, чтобы сохранять прогресс.'); }, [comicId, preview, storageKey, persist]);
     useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
     useEffect(()=>{const exit=()=>{if(!document.fullscreenElement)setImmersed(false);};document.addEventListener('fullscreenchange',exit);return()=>document.removeEventListener('fullscreenchange',exit);},[]);
     useEffect(() => { const t = setInterval(() => void flush(), 1200); const online = () => void flush(); addEventListener('online', online); return () => { clearInterval(t); removeEventListener('online', online); }; }, [flush]);
@@ -235,7 +235,7 @@ export function Reader({ comicId, preview, userId }: {
         navigate(cursorPosition.current.index - 1);
     } if (e.key === 'Escape')
         setImmersed(false); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [navigate]);
-    async function command(type: 'RESET' | 'MARK_ALL') { if (preview || !data || !box.current || !confirm(type === 'RESET' ? 'Сбросить прогресс и вернуться к началу?' : 'Отметить всю историю прочитанной?'))
+    async function command(type: 'RESET' | 'MARK_ALL') { if (preview || !data?.canSave || !box.current || !confirm(type === 'RESET' ? 'Сбросить прогресс и вернуться к началу?' : 'Отметить всю историю прочитанной?'))
         return; await flush(); if (busy.current || box.current.inflight || box.current.events.length || box.current.blocked) {
         setMessage('Сначала доставьте очередь или разрешите конфликт.');
         return;
