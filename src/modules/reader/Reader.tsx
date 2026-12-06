@@ -46,6 +46,7 @@ export function Reader({ comicId, preview, userId }: {
     const [settings,setSettings]=useState(false),[thumbs,setThumbs]=useState(false),[theme,setTheme]=useState('brand'),[webtoon,setWebtoon]=useState(false),[rtl,setRtl]=useState(false),[fit,setFit]=useState<Fit>('fit'),[keepZoom,setKeepZoom]=useState(false),[tapZones,setTapZones]=useState(true),[doubleTap,setDoubleTap]=useState(true),[wheelZoom,setWheelZoom]=useState(true),[gap,setGap]=useState(16),[counter,setCounter]=useState(true);
     const surfaces=useRef(new Map<string,SurfaceHandle>()),owner=useRef(false),scaleTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
     const lease=useRef<Awaited<ReturnType<typeof readerLease>>|undefined>(undefined);
+    const loadEpoch=useRef(0);
     const viewTouched=useRef(false);
     const resetSilence=useRef(0);
     const lastCursor = useRef(''), cursorPosition = useRef({ index: 0, offset: 0 });
@@ -137,12 +138,12 @@ export function Reader({ comicId, preview, userId }: {
         return;
     } if (await persist())
         setMessage('Ожидает сохранения'); }, [preview, persist]);
-    const load = useCallback(async (preserveView=false) => { const r = await fetch(`/api/reader/edition?comicId=${comicId}${preview ? `&preview=${preview}` : ''}`); if (!r.ok) {
+    const load = useCallback(async (preserveView=false) => { const requestEpoch=++loadEpoch.current;const r = await fetch(`/api/reader/edition?comicId=${comicId}${preview ? `&preview=${preview}` : ''}`);if(requestEpoch!==loadEpoch.current)return; if (!r.ok) {
         clearReaderImages();setData(undefined);setMessage(`Чтение недоступно (${r.status})`);
         return;
-    } const d: ReaderData = await r.json(); const keepView=preserveView&&dataRef.current?.edition.id===d.edition.id;readerImageScope(`${userId}`);dataRef.current = d; setData(d); if(!keepView){const i = Math.max(0, d.pages.findIndex(p => p.id === d.progress.page_id)); setPage(i); setVerticalCenter(i); setActivePage(i); cursorPosition.current = { index: i, offset: d.progress.page_offset ?? 0 }; setMode(d.progress.mode ?? 'vertical'); restore.current = d.progress.page_offset ?? 0; visible.current.clear(); observerEpoch.current++;} if (!preview && owner.current) {
+    } const d: ReaderData = await r.json();if(requestEpoch!==loadEpoch.current)return; const keepView=preserveView&&dataRef.current?.edition.id===d.edition.id;readerImageScope(`${userId}`);dataRef.current = d; setData(d); if(!keepView){const i = Math.max(0, d.pages.findIndex(p => p.id === d.progress.page_id)); setPage(i); setVerticalCenter(i); setActivePage(i); cursorPosition.current = { index: i, offset: d.progress.page_offset ?? 0 }; setMode(d.progress.mode ?? 'vertical'); restore.current = d.progress.page_offset ?? 0; visible.current.clear(); observerEpoch.current++;} if (!preview && owner.current) {
         try {
-            const old = parseReaderOutbox(await lease.current!.read()??(()=>{try{return localStorage.getItem(storageKey);}catch{return null;}})());
+            const stored=await lease.current!.read();if(requestEpoch!==loadEpoch.current)return;const old = parseReaderOutbox(stored??(()=>{try{return localStorage.getItem(storageKey);}catch{return null;}})());
             if (old && old.editionId !== d.edition.id) {
                 box.current = { editionId: d.edition.id, revision: d.progress.revision, events: [], blocked: true };
                 setMessage('Есть очередь предыдущей редакции. Она сохранена отдельно и не применяется.');
@@ -191,7 +192,7 @@ export function Reader({ comicId, preview, userId }: {
     } setMessage(preview ? 'Черновик: cursor и progress не записываются' : !owner.current?'Чтение в другой вкладке · сохранение доступно в первой':d.canSave?((()=>{try{return !!localStorage.getItem(`${storageKey}:held`);}catch{return false;}})()?'Есть отложенная очередь. Требуется проверка конфликта.':'Готово'):'Добавьте историю в библиотеку в карточке произведения, чтобы сохранять прогресс.'); }, [comicId, preview, storageKey, persist,userId]);
     useEffect(()=>{
       let cancelled=false,t:ReturnType<typeof setInterval>|undefined,claiming=false,held=false;const hide=()=>{owner.current=false;void lease.current?.release().catch(()=>{});};
-      if(preview){const first=setTimeout(()=>void load(),0);return()=>clearTimeout(first);}
+      if(preview){const first=setTimeout(()=>void load(),0);return()=>{loadEpoch.current++;clearTimeout(first);};}
       void readerLease(storageKey).then(async l=>{
         if(cancelled){await l.close();return;}lease.current=l;addEventListener('pagehide',hide);
         const claim=async()=>{if(cancelled||claiming)return;claiming=true;try{const has=await l.claim();owner.current=has;
@@ -200,7 +201,7 @@ export function Reader({ comicId, preview, userId }: {
         }catch{owner.current=false;setMessage('Не удалось открыть защищённую очередь браузера. Проверьте доступность IndexedDB.');}finally{claiming=false;}};
         await claim();if(!cancelled)t=setInterval(()=>void claim(),2000);
       }).catch(()=>setMessage('Не удалось открыть IndexedDB: изменения не сохранены.'));
-      return()=>{cancelled=true;removeEventListener('pagehide',hide);owner.current=false;clearInterval(t);clearTimeout(scaleTimer.current);const l=lease.current;lease.current=undefined;if(l)void l.close();};
+      return()=>{cancelled=true;loadEpoch.current++;removeEventListener('pagehide',hide);owner.current=false;clearInterval(t);clearTimeout(scaleTimer.current);const l=lease.current;lease.current=undefined;if(l)void l.close();};
     },[load,preview,storageKey]);
     useEffect(()=>{if(preview)return;let disposed=false;const check=async()=>{if(document.hidden)return;try{const r=await fetch(`/api/reader/edition?comicId=${comicId}`,{cache:'no-store'});if(!r.ok){if([401,403,404].includes(r.status)&&!disposed){clearReaderImages();setData(undefined);setMessage('Произведение больше недоступно.');}}else{const d=await r.json();if(dataRef.current&&d.edition.id!==dataRef.current.edition.id&&!disposed){clearReaderImages();setData(undefined);setMessage('Опубликована новая редакция. Откройте произведение заново; старая очередь сохранена.');}}}catch{}};const t=setInterval(()=>void check(),30000);addEventListener('focus',check);return()=>{disposed=true;clearInterval(t);removeEventListener('focus',check);};},[comicId,preview]);
     useEffect(()=>{const t=setTimeout(()=>{try{const p=JSON.parse(localStorage.getItem(`reader-preferences:${userId}`)??'null');if(!p)return;if(['brand','night','light'].includes(p.theme))setTheme(p.theme);setWebtoon(p.webtoon===true);setAutoHide(p.autoHide===true);if(p.keepZoom===true&&typeof p.zoom==='number'&&p.zoom>=50&&p.zoom<=500)setZoom(p.zoom);setRtl(p.rtl===true);setKeepZoom(p.keepZoom===true);setTapZones(p.tapZones!==false);setDoubleTap(p.doubleTap!==false);setWheelZoom(p.wheelZoom!==false);setCounter(p.counter!==false);if(['fit','width','height','original'].includes(p.fit))setFit(p.fit);if(Number.isInteger(p.gap)&&p.gap>=0&&p.gap<=40)setGap(p.gap);}catch{}},0);return()=>clearTimeout(t);},[userId]);
@@ -219,16 +220,17 @@ export function Reader({ comicId, preview, userId }: {
             if (preview || !owner.current || !dataRef.current || document.hidden || resetPending.current || performance.now()<resetSilence.current)
                 return;
             const d = dataRef.current, epoch = observerEpoch.current;
+            const toolbar=document.querySelector<HTMLElement>('.reader-toolbar'),footer=document.querySelector<HTMLElement>('.reader-bottom');const topEdge=toolbar?.getClientRects().length?Math.max(0,toolbar.getBoundingClientRect().bottom):0,bottomEdge=footer?.getClientRects().length?Math.min(innerHeight,footer.getBoundingClientRect().top):innerHeight;
             let cursor: HTMLElement | undefined;
             for (const el of document.querySelectorAll<HTMLElement>('[data-reader-page]')) {
                 const image=el.querySelector<HTMLCanvasElement>('canvas');if(!image?.dataset.ready)continue;const r = image.getBoundingClientRect();
-                if (r.bottom < 70 || r.top > innerHeight - 60)
+                if (r.bottom < topEdge || r.top > bottomEdge)
                     continue;
                 const id = el.dataset.readerPage!, s = visible.current.get(id) ?? { topSeen: false, bottomSeen: false, visibleMs: 0, sent: false };
                 s.visibleMs = Math.min(60000, s.visibleMs + 1000);
-                if (r.top >= -20 && r.top < innerHeight * .8)
+                if (r.top >= topEdge-20 && r.top < topEdge+(bottomEdge-topEdge)*.8)
                     s.topSeen = true;
-                if (r.bottom <= innerHeight - 50)
+                if (r.bottom <= bottomEdge)
                     s.bottomSeen = true;
                 visible.current.set(id, s);
                 if (!s.sent && s.topSeen && s.bottomSeen && s.visibleMs >= 1000 && d.pages.findIndex(p => p.id === id) === d.progress.completed && epoch === observerEpoch.current) {
