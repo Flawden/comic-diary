@@ -36,7 +36,7 @@ test('PG17 lifecycle: authority, ban/session revocation, anonymisation, preserve
   await migrate(drizzle(pool),{migrationsFolder:'drizzle'});
   const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
   const before=(await q('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-  assert.equal(before.length,journal.length);assert.equal(journal[55].tag,'0055_invitation_email_redaction');assert.equal(journal[56].tag,'0056_teahouse_notes');assert.equal(journal.at(-1).tag,'0057_whole_comics');
+  assert.equal(before.length,journal.length);assert.equal(journal[55].tag,'0055_invitation_email_redaction');assert.equal(journal[56].tag,'0056_teahouse_notes');assert.equal(journal[57].tag,'0057_whole_comics');
   before.forEach((r,i)=>assert.equal(r.hash,createHash('sha256').update(readFileSync('drizzle/'+journal[i].tag+'.sql')).digest('hex')));
   await migrate(drizzle(pool),{migrationsFolder:'drizzle'});
   assert.deepEqual((await q('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')).rows,before);

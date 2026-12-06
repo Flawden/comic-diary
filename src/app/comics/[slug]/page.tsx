@@ -1,3 +1,4 @@
+import { ReaderLink } from "@/modules/reader/ReaderLink";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeStory } from "@/modules/whole-comic/WholeStory";
 import { wholeReaderView } from "@/modules/whole-comic/service";
@@ -165,7 +166,7 @@ export default async function ComicPage({
         </aside>
       </header>
       <WorkTabs firstLabel={isWhole ? "Страницы" : "Главы"} count={isWhole ? whole.totalPages! : total} reviews={<>
-        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :
+        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <ReaderLink comicId={comic.id} viewerId={currentUser?.id??null}><WholeStory key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></ReaderLink> :
         <div className={`wd-chapter-content${visibleChapters.length === 0 ? " wd-chapter-content--empty" : ""}`}>
           {visibleChapters.length === 0 ? (
             <div className="wd-empty-state">

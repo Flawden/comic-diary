@@ -44,6 +44,8 @@ services:
       MEDIA_ROOT: /app/data/media
       NODE_OPTIONS: --max-old-space-size=192
       NEXT_TELEMETRY_DISABLED: "1"
+      READER_MVP_ENABLED: ${STAGE_READER_MVP_ENABLED:-false}
+      READER_STORAGE: ${STAGE_READER_STORAGE:-disabled}
       ADMIN_IMPORT_ENABLED: "false"
       PASSWORD_RESET_REQUEST_ENABLED: "false"
       PASSWORD_RESET_REQUEST_MAIL_READY: "false"
