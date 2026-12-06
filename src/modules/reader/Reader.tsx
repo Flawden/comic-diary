@@ -30,7 +30,7 @@ export type ReaderData = {
     progress: Progress;
     preview: boolean;
 };
-import { appendReaderEvent, readerQueueKey, type ReaderEvent as Event, type ReaderOutbox as Outbox } from './queue';
+import { appendReaderEvent, parseReaderOutbox, readerQueueKey, type ReaderEvent as Event, type ReaderOutbox as Outbox } from './queue';
 export function Reader({ comicId, preview, userId }: {
     comicId: number;
     preview?: string;
@@ -128,7 +128,7 @@ export function Reader({ comicId, preview, userId }: {
         return;
     } const d: ReaderData = await r.json(); dataRef.current = d; setData(d); const i = Math.max(0, d.pages.findIndex(p => p.id === d.progress.page_id)); setPage(i); setActivePage(i); cursorPosition.current = { index: i, offset: d.progress.page_offset ?? 0 }; setMode(d.progress.mode ?? 'vertical'); restore.current = d.progress.page_offset ?? 0; visible.current.clear(); observerEpoch.current++; if (!preview) {
         try {
-            const old = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Outbox | null;
+            const old = parseReaderOutbox(localStorage.getItem(storageKey));
             if (old && old.editionId !== d.edition.id) {
                 box.current = { editionId: d.edition.id, revision: d.progress.revision, events: [], blocked: true };
                 setMessage('Есть очередь предыдущей редакции. Она сохранена отдельно и не применяется.');
@@ -170,11 +170,12 @@ export function Reader({ comicId, preview, userId }: {
             persist();
         }
         catch {
-            setMessage('Не удалось прочитать очередь. Она не перезаписана.');
+            box.current=undefined;setMessage('Не удалось прочитать очередь. Она не перезаписана.');
             return;
         }
     } setMessage(preview ? 'Черновик: cursor и progress не записываются' : 'Готово'); }, [comicId, preview, storageKey, persist]);
     useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+    useEffect(()=>{const exit=()=>{if(!document.fullscreenElement)setImmersed(false);};document.addEventListener('fullscreenchange',exit);return()=>document.removeEventListener('fullscreenchange',exit);},[]);
     useEffect(() => { const t = setInterval(() => void flush(), 1200); const online = () => void flush(); addEventListener('online', online); return () => { clearInterval(t); removeEventListener('online', online); }; }, [flush]);
     useEffect(() => { if (!dataRef.current)
         return; const offset = restore.current; restore.current = 0; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>('[data-reader-page]'); if (el)
@@ -250,8 +251,10 @@ export function Reader({ comicId, preview, userId }: {
     return <section className={`reader-integration ${immersed ? 'reader-immersed' : ''}`}><div className="reader-toolbar"><Link href={`/comics/${data.slug}`}>К произведению</Link><strong>{data.title}</strong><button onClick={() => { const position = cursorPosition.current; restore.current = position.offset; setPage(position.index); setMode(mode === 'vertical' ? 'single' : 'vertical'); enqueue({ type: 'CURSOR', pageId: data.pages[cursorPosition.current.index].id, offset: restore.current, mode: mode === 'vertical' ? 'single' : 'vertical' }); }}>Режим: {mode === 'vertical' ? 'лента' : 'страницы'}</button><button onClick={() => setImmersed(true)}>Погружение</button><button onClick={async () => { try {
         if (document.fullscreenElement)
             await document.exitFullscreen();
-        else if (document.documentElement.requestFullscreen)
+        else if (document.documentElement.requestFullscreen) {
+            setImmersed(true);
             await document.documentElement.requestFullscreen();
+        }
         else
             setImmersed(true);
     }
@@ -263,9 +266,9 @@ export function Reader({ comicId, preview, userId }: {
  <div className="reader-images">{data.pages.slice(page, page + (mode === 'vertical' ? 3 : 1)).map((p, i) => <figure key={p.id} data-reader-page={p.id}><Image unoptimized src={`/api/reader/image/${p.id}${preview ? '?preview=1' : ''}`} alt={`Страница ${p.position}`} width={p.width ?? 800} height={p.height ?? 1100} loading={i === 0 ? 'eager' : 'lazy'} style={{ width: `${zoom}%` }}/><figcaption>{p.position} / {data.pages.length}</figcaption></figure>)}</div>
  <div className="reader-navigation"><button disabled={activePage === 0} onClick={() => navigate(cursorPosition.current.index - 1)}>← Назад</button><span>{activePage + 1} / {data.pages.length}</span><button disabled={activePage === data.pages.length - 1} onClick={() => navigate(cursorPosition.current.index + 1)}>Далее →</button></div><div className="reader-save"><p role="status">{message}</p><p data-reader-progress>Прочитано {data.progress.completed} / {data.pages.length}</p>{!preview && <><button onClick={() => void command('MARK_ALL')}>Отметить всё прочитанным</button><button onClick={() => void command('RESET')}>Сбросить прогресс</button><button onClick={() => void flush()}>Повторить сохранение</button><button onClick={() => { if (!confirm('Сохранить конфликтную очередь отдельно и открыть актуальную позицию?'))
         return; try {
-        const old = localStorage.getItem(storageKey);
+        const old = localStorage.getItem(storageKey); if(localStorage.getItem(`${storageKey}:held`)&&!confirm('Заменить ранее отложенную очередь текущей? Ранее отложенные события будут удалены.'))return;
         if (old)
-            localStorage.setItem(`${storageKey}:held:${Date.now()}`, old);
+            localStorage.setItem(`${storageKey}:held`, old);
         localStorage.removeItem(storageKey);
     }
     catch {

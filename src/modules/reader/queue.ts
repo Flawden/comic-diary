@@ -19,6 +19,13 @@ export type ReaderOutbox = {
     blocked?: boolean;
 };
 export const MAX_READER_QUEUE = 256;
+export function parseReaderOutbox(raw:string|null):ReaderOutbox|undefined {
+    if(raw===null)return undefined;
+    const box:ReaderOutbox=JSON.parse(raw);
+    const eventValid=(event:ReaderEvent)=>event&&typeof event.eventId==='string'&&event.eventId.length>0&&event.editionId===box.editionId&&['CURSOR','BOUNDARY','MARK_ALL','RESET'].includes(event.type);
+    if(!box||typeof box.editionId!=='string'||!Number.isSafeInteger(box.revision)||box.revision<0||!Array.isArray(box.events)||box.events.length+Number(!!box.inflight)>MAX_READER_QUEUE||!box.events.every(eventValid)||(box.inflight&&(!eventValid(box.inflight)||!Number.isSafeInteger(box.inflight.revision))))throw Error('Invalid reader outbox');
+    return box;
+}
 export function readerQueueKey(userId: number, comicId: number) { return `reader-outbox:${userId}:${comicId}`; }
 /** Coalesce only events which have never been sent. Preserve inflight bytes for
  * exact idempotent retry after lost ACK; never rebase stale events implicitly. */
