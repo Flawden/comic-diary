@@ -27,8 +27,8 @@ Browser QA: `node tools/reader-local/browser.test.cjs` (сервер долже�
 Скриншоты и results — `.qa/reader-core/`.
 
 Ограничения: синтетические SVG только test adapter; реальные uploads не
-принимаются. DOM window ленты ограничен тремя страницами, переход за окно пока
-кнопкой «далее»; это известное ограничение локального прототипа. Fullscreen —
+принимаются. DOM window ленты ограничен тремя страницами и сдвигается у нижней границы,
+сохраняя page UUID и относительную позицию. Fullscreen —
 через browser API с fallback на погружение, не обещается на iOS. Zoom может
 требовать горизонтального pan внутри страницы, не запрещает native pinch.
 Нет production endpoint/React wiring; перенос DOM-компонентов в existing
