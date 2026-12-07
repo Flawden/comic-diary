@@ -66,3 +66,5 @@ body:has(.reader-integration) .fantasy-page-container>div{max-width:1600px}
 .reader-chapter-navigation{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12px;padding:8px}.reader-chapter-navigation a{text-decoration:underline;text-underline-offset:3px}
 
 .reader-catalog-panel{width:100%;flex-basis:100%;margin:12px 0;border:1px solid var(--border);border-radius:12px;padding:12px}.reader-catalog-panel summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.reader-resume-notice{font-size:13px;padding:8px 12px;color:var(--reader-text);border-left:2px solid var(--reader-gold)}
+
+.reader-mode-reveal{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 52px);z-index:20;background:var(--reader-panel)!important;font-size:12px!important}
