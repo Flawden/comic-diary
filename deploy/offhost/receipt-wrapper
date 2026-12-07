@@ -1,0 +1,8 @@
+#!/bin/sh
+# Managed by comic-diary-offsite-receipts-v1. Exact no-argument sudo target.
+if [ "$#" -ne 0 ]; then
+    printf '%s\n' '{"result":"FAILED","reason":"RECEIPT_REQUEST_REFUSED"}'
+    exit 64
+fi
+exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C \
+    /usr/bin/python3 -I -B /usr/local/lib/comic-diary-backup-pull/receipt_transport.py 2>/dev/null
