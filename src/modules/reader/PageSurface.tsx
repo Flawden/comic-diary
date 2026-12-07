@@ -16,7 +16,7 @@ export const PageSurface=forwardRef<SurfaceHandle,{
  const initialized=useRef(false);
  const fit=useRef(p.fit),props=useRef(p);props.current=p;
  const [status,setStatus]=useState('Загрузка страницы…'),[retry,setRetry]=useState(0);
- const pointers=useRef(new Map<number,{x:number;y:number}>()),gesture=useRef({x:0,y:0,startX:0,startY:0,distance:0,moved:false,pinched:false,time:0}),lastTap=useRef(0);
+ const pointers=useRef(new Map<number,{x:number;y:number}>()),gesture=useRef({x:0,y:0,startX:0,startY:0,clientY:0,distance:0,moved:false,pinched:false,time:0}),lastTap=useRef(0);
  function draw(){cancelAnimationFrame(frame.current);frame.current=requestAnimationFrame(()=>{
   const el=canvas.current,h=host.current;if(!el||!h)return;
   transform.current=bound(transform.current,base.current.w,base.current.h,h.clientWidth,h.clientHeight);
@@ -53,10 +53,12 @@ export const PageSurface=forwardRef<SurfaceHandle,{
  function rebase(){const list=[...pointers.current.values()],g=gesture.current;g.x=list.reduce((s,q)=>s+q.x,0)/list.length;g.y=list.reduce((s,q)=>s+q.y,0)/list.length;g.distance=list.length>1?Math.hypot(list[0].x-list[1].x,list[0].y-list[1].y):0;}
  return <div ref={host} className={`reader-surface ${p.single?'is-single':''}`} style={p.single?undefined:{aspectRatio:`${p.width}/${p.height}`}}
  onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}
- onPointerDown={e=>{if(e.button!==0||(e.target as HTMLElement).closest('button'))return;const q=point(e);pointers.current.set(e.pointerId,q);host.current!.setPointerCapture(e.pointerId);if(pointers.current.size===1)gesture.current={...gesture.current,startX:q.x,startY:q.y,moved:false,pinched:false,time:performance.now()};else gesture.current.pinched=true;rebase();}}
- onPointerMove={e=>{if(!pointers.current.has(e.pointerId))return;const q=point(e),g=gesture.current;const old={x:g.x,y:g.y,d:g.distance};pointers.current.set(e.pointerId,q);rebase();if(Math.hypot(q.x-g.startX,q.y-g.startY)>6)g.moved=true;
+ onPointerDown={e=>{if(e.button!==0||(e.target as HTMLElement).closest('button'))return;const q=point(e);pointers.current.set(e.pointerId,q);host.current!.setPointerCapture(e.pointerId);if(pointers.current.size===1)gesture.current={...gesture.current,startX:q.x,startY:q.y,clientY:e.clientY,moved:false,pinched:false,time:performance.now()};else gesture.current.pinched=true;rebase();}}
+ onPointerMove={e=>{if(!pointers.current.has(e.pointerId))return;const q=point(e),g=gesture.current;const old={x:g.x,y:g.y,d:g.distance},viewportDeltaY=e.clientY-g.clientY;g.clientY=e.clientY;pointers.current.set(e.pointerId,q);rebase();if(Math.hypot(q.x-g.startX,q.y-g.startY)>6)g.moved=true;
  if(pointers.current.size>1&&old.d>0){transform.current=zoomAt(transform.current,transform.current.scale*g.distance/old.d,old.x,old.y);transform.current.x+=g.x-old.x;transform.current.y+=g.y-old.y;draw();}
  else if(pannable()){transform.current.x+=g.x-old.x;transform.current.y+=g.y-old.y;draw();}
+ // At base scale a mouse drag moves the continuous strip; touch keeps native pan-y.
+ else if(!p.single&&e.pointerType==='mouse'&&g.moved){window.scrollBy({top:-viewportDeltaY,behavior:'instant'});}
  }}
  onPointerUp={e=>{if(!pointers.current.has(e.pointerId))return;const g=gesture.current,q=point(e);pointers.current.delete(e.pointerId);if(pointers.current.size){rebase();return;}p.onScale(transform.current.scale);
  if(g.pinched)return;
