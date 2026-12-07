@@ -442,6 +442,13 @@
       "when": 1796515200004,
       "tag": "0062_reader_legacy_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796515200005,
+      "tag": "0063_reader_storage_locator",
+      "breakpoints": true
     }
   ]
 }
