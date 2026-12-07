@@ -13,7 +13,7 @@ export async function resolveSubject(c:PoolClient,comicId:number,actor:Invitatio
   if(b.mode==='WHOLE')throw new WholeError(404,'not_found');
   const h=(await c.query('SELECT h.*,v.title AS volume_title FROM chapters h LEFT JOIN comic_volume_titles v ON v.comic_id=h.comic_id AND v.volume_number=h.volume_number WHERE h.id=$1 AND h.comic_id=$2 FOR SHARE OF h',[chapterId,comicId])).rows[0];
   if(!h||(!manage&&h.status!=='RELEASED'))throw new WholeError(404,'not_found');
-  return {...b,chapter_id:h.id,published_reader_edition_id:h.published_reader_edition_id,chapter_title:[h.display_code,h.title].filter(Boolean).join(' · ')||'Глава',volume_title:h.volume_number==null?null:`Том ${h.volume_number}${h.volume_title?' — '+h.volume_title:''}`,kind:h.kind};
+  return {...b,chapter_id:h.id,published_reader_edition_id:h.published_reader_edition_id,chapter_display_code:h.display_code,chapter_plain_title:h.title,chapter_title:[h.display_code,h.title].filter(Boolean).join(' · ')||'Глава',volume_title:h.volume_number==null?null:`Том ${h.volume_number}${h.volume_title?' — '+h.volume_title:''}`,kind:h.kind};
  }
  if(b.mode!=='WHOLE')throw new WholeError(404,'not_found');
  return {...b,chapter_id:null,chapter_title:null,volume_title:null,kind:null};
