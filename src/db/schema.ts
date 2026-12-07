@@ -1409,6 +1409,8 @@ export const readerPages = pgTable('reader_pages', {
  logicalPageId:uuid('logical_page_id').notNull().defaultRandom(),
  position:integer('position').notNull(),filename:text('filename').notNull(),status:text('status').notNull().default('PENDING'),
  storageId:text('storage_id'),
+ thumbnailKey:text('thumbnail_key'),thumbnailVersionId:text('thumbnail_version_id'),
+ thumbnailSha256:text('thumbnail_sha256'),thumbnailBytes:integer('thumbnail_bytes'),
  assetKey:text('asset_key'),versionId:text('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
  width:integer('width'),height:integer('height'),mime:text('mime'),
 },t=>[unique().on(t.editionId,t.id),unique().on(t.editionId,t.position)]);

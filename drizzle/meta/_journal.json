@@ -449,6 +449,13 @@
       "when": 1796515200005,
       "tag": "0063_reader_storage_locator",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796515200006,
+      "tag": "0064_reader_thumbnail_locator",
+      "breakpoints": true
     }
   ]
 }

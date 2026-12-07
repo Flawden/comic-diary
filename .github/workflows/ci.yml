@@ -281,7 +281,7 @@ jobs:
         run: node --import tsx --test src/modules/appearance/avatar-storage.test.ts src/modules/media/cover-storage.test.ts
 
       - name: Media storage immutable provider contracts
-        run: node --import tsx --test src/modules/storage/storage.test.ts src/modules/storage/s3-provider.test.ts src/modules/reader/asset-storage.test.ts
+        run: node --import tsx --test src/modules/storage/storage.test.ts src/modules/storage/s3-provider.test.ts src/modules/reader/asset-storage.test.ts src/modules/reader/remote-read.test.ts
 
       - name: S3 SDK offline signing and configuration
         run: node --conditions=react-server --import tsx --test src/modules/storage/s3-sdk-transport.test.ts

@@ -12,8 +12,10 @@ import { WholeError } from '@/modules/whole-comic/policy';
 import type { InvitationActor } from '@/modules/auth/beta-invitation-admin';
 const hash = (v: string | Buffer) => createHash('sha256').update(v).digest('hex');
 import { requireReader, localAdapter } from './config';
-import { createLocalReaderStorage, LOCAL_READER_STORAGE, localPageRef, putReaderPage, readReaderPage, requireLegacyPage } from './asset-storage';
+import { createLocalReaderStorage, LOCAL_READER_STORAGE, localPageRef, putReaderPage, readReaderPage, requireLegacyPage, signedPageProvider, signReaderPage } from './asset-storage';
 import { StorageError } from '../storage/contracts';
+import { remoteReadEnabled, remoteReadRegistry } from './remote-read';
+export { remoteReadEnabled } from './remote-read';
 // The only SQL bytea adapter is still restricted to the disposable test DB.
 function localStorage(c: PoolClient) {
     localAdapter();
@@ -102,7 +104,7 @@ export async function mutate(actor: InvitationActor, input: Record<string, unkno
  if(prior){if(prior.request_sha!==fingerprint)throw new WholeError(409,'idempotency_conflict');return snapshot(c,prior.edition_id,actor.userId);}
  if(e.state==='DRAFT')throw new WholeError(409,'published_source_required');
  const id=randomUUID();await c.query('INSERT INTO reader_editions(id,comic_id,chapter_id,created_by) VALUES($1,$2,$3,$4)',[id,e.comic_id,e.chapter_id,actor.userId]);
- await c.query('INSERT INTO reader_pages(id,edition_id,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id) SELECT gen_random_uuid(),$1,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id FROM reader_pages WHERE edition_id=$2',[id,e.id]);
+ await c.query('INSERT INTO reader_pages(id,edition_id,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id,thumbnail_key,thumbnail_version_id,thumbnail_sha256,thumbnail_bytes) SELECT gen_random_uuid(),$1,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id,thumbnail_key,thumbnail_version_id,thumbnail_sha256,thumbnail_bytes FROM reader_pages WHERE edition_id=$2',[id,e.id]);
  await c.query('INSERT INTO reader_upload_sessions(id,edition_id,user_id,request_id,request_sha) VALUES($1,$2,$3,$4,$5)',[randomUUID(),id,actor.userId,requestId,fingerprint]);return snapshot(c,id,actor.userId);
  } if(input.action==='retire'){if(e.state==='RETIRED'&&e.revision===integer(input.revision)+1)return snapshot(c,e.id,actor.userId);if(e.state!=='PUBLISHED'||e.revision!==integer(input.revision))throw new WholeError(409,'revision_conflict');await c.query("UPDATE reader_editions SET state='RETIRED',revision=revision+1 WHERE id=$1",[e.id]);await c.query(b.chapter_id?'UPDATE chapters SET published_reader_edition_id=NULL WHERE id=$1 AND published_reader_edition_id=$2':'UPDATE comic_reading_settings SET published_reader_edition_id=NULL WHERE comic_id=$1 AND published_reader_edition_id=$2',[b.chapter_id??e.comic_id,e.id]);return snapshot(c,e.id,actor.userId);}if (input.action === 'publish' && e.state === 'PUBLISHED') {
     if (input.manifestRevision !== e.revision - 1)
@@ -110,7 +112,7 @@ export async function mutate(actor: InvitationActor, input: Record<string, unkno
     return snapshot(c, e.id, actor.userId);
 } if (e.state !== 'DRAFT' || e.revision !== integer(input.revision))
     throw new WholeError(409, 'revision_conflict'); if(input.action==='replace'){
- const result=await c.query("UPDATE reader_pages SET status='PENDING',storage_id=NULL,asset_key=NULL,version_id=NULL,sha256=NULL,bytes=NULL,width=NULL,height=NULL,mime=NULL,logical_page_id=gen_random_uuid() WHERE id=$1 AND edition_id=$2 RETURNING id",[uuid(input.pageId),e.id]);
+ const result=await c.query("UPDATE reader_pages SET status='PENDING',storage_id=NULL,thumbnail_key=NULL,thumbnail_version_id=NULL,thumbnail_sha256=NULL,thumbnail_bytes=NULL,asset_key=NULL,version_id=NULL,sha256=NULL,bytes=NULL,width=NULL,height=NULL,mime=NULL,logical_page_id=gen_random_uuid() WHERE id=$1 AND edition_id=$2 RETURNING id",[uuid(input.pageId),e.id]);
  if(!result.rowCount)throw new WholeError(404,'not_found');await c.query('UPDATE reader_editions SET revision=revision+1 WHERE id=$1',[e.id]);
  }else if (input.action === 'reorder') {
     if (!Array.isArray(input.ids))
@@ -209,4 +211,24 @@ export async function event(actor: InvitationActor, input: Record<string, unknow
  });
 }
 
-export async function imageMetadata(actor:InvitationActor,pageId:string,preview:boolean){if(!isStagingFixture())localAdapter();return transaction(actor,preview,async c=>{const p=(await c.query("SELECT p.edition_id,p.sha256,e.comic_id,e.chapter_id,e.state FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id WHERE p.id=$1 AND p.status='READY'",[uuid(pageId)])).rows[0];if(!p)throw new WholeError(404,'not_found');const b=await book(c,p.comic_id,actor,preview,p.chapter_id);if(!preview&&(p.state!=='PUBLISHED'||b.published_reader_edition_id!==p.edition_id))throw new WholeError(404,'not_found');return p.sha256 as string;});}
+export async function imageMetadata(actor:InvitationActor,pageId:string,preview:boolean){if(!isStagingFixture())localAdapter();return transaction(actor,preview,async c=>{const p=(await c.query("SELECT p.edition_id,p.sha256,p.storage_id,p.asset_key,e.comic_id,e.chapter_id,e.state FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id WHERE p.id=$1 AND p.status='READY'",[uuid(pageId)])).rows[0];if(!p)throw new WholeError(404,'not_found');const b=await book(c,p.comic_id,actor,preview,p.chapter_id);if(!preview&&(p.state!=='PUBLISHED'||b.published_reader_edition_id!==p.edition_id))throw new WholeError(404,'not_found');await storageOperation(async () => requireLegacyPage(p));return p.sha256 as string;});}
+
+// Only the explicitly isolated remote-read staging mode may issue signed grants.
+// Both HEAD and GET reauthorize, using the same subject/publication fence.
+async function remoteImageAccess<T>(actor: InvitationActor, pageId: string, preview: boolean,
+    fn: (row: import('./asset-storage').ReaderThumbnailRow, registry: import('../storage/registry').StorageRegistry) => Promise<T>) {
+    if (!remoteReadEnabled()) throw new WholeError(404, 'not_found');
+    return transaction(actor, preview, async c => {
+        const p = (await c.query("SELECT p.*,e.comic_id,e.chapter_id,e.state FROM reader_pages p JOIN reader_editions e ON e.id=p.edition_id WHERE p.id=$1 AND p.status='READY'", [uuid(pageId)])).rows[0];
+        if (!p) throw new WholeError(404, 'not_found');
+        const b = await book(c,p.comic_id,actor,preview,p.chapter_id);
+        if (!preview && (p.state !== 'PUBLISHED' || b.published_reader_edition_id !== p.edition_id)) throw new WholeError(404, 'not_found');
+        return storageOperation(() => fn(p, remoteReadRegistry()));
+    });
+}
+export function remoteImageMetadata(actor: InvitationActor, pageId: string, preview: boolean, thumbnail: boolean) {
+    return remoteImageAccess(actor,pageId,preview,async (p,registry) => signedPageProvider(registry,p,thumbnail).ref.sha256);
+}
+export function remoteImageGrant(actor: InvitationActor, pageId: string, preview: boolean, thumbnail: boolean) {
+    return remoteImageAccess(actor,pageId,preview,(p,registry) => signReaderPage(registry,p,thumbnail));
+}

@@ -36,6 +36,8 @@ export class LocalReaderAssetProvider implements StorageProvider {
 }
 // Mapping uses asset_key, NOT the current page ID: clones share immutable bytes.
 export type ReaderAssetRow = { storage_id?: unknown; asset_key: unknown; version_id: unknown; sha256: unknown; bytes: unknown; mime: unknown };
+export type ReaderThumbnailRow = ReaderAssetRow & { thumbnail_key?: unknown; thumbnail_version_id?: unknown; thumbnail_sha256?: unknown; thumbnail_bytes?: unknown };
+export const MAX_READER_THUMBNAIL_BYTES = 256 * 1024;
 export const READER_OBJECT_PREFIX = 'reader-objects/';
 export function requireLegacyPage(row: { storage_id?: unknown; asset_key?: unknown }): void {
   if (row.storage_id != null || (typeof row.asset_key === 'string' && row.asset_key.startsWith(READER_OBJECT_PREFIX))) throw new StorageError('invalid');
@@ -67,4 +69,35 @@ export async function putReaderPage(registry: StorageRegistry, storageId: string
 }
 export async function readReaderPage(registry: StorageRegistry, ref: ObjectRef) {
   return { bytes: Buffer.from(await registry.read(ref)), mime: ref.contentType };
+}
+
+/** Called ONLY after current session, publication and subject authorization.
+ * No GET, no byte proxy, no fallback to another object or storage. */
+export function readerThumbnailRef(row: ReaderThumbnailRow): ObjectRef {
+  const page = providerPageRef(row);
+  if (typeof row.thumbnail_key !== 'string' || !row.thumbnail_key.startsWith('reader-thumbnails/') ||
+      typeof row.thumbnail_version_id !== 'string' || typeof row.thumbnail_sha256 !== 'string' ||
+      typeof row.thumbnail_bytes !== 'number' || row.thumbnail_bytes > MAX_READER_THUMBNAIL_BYTES)
+    throw new StorageError('invalid');
+  const ref = Object.freeze({ storageId: page.storageId, key: row.thumbnail_key, versionId: row.thumbnail_version_id,
+    sha256: row.thumbnail_sha256, bytes: row.thumbnail_bytes, contentType: 'image/webp' as const });
+  validateRef(ref, page.storageId);
+  return ref;
+}
+export function signedPageProvider(registry: StorageRegistry, row: ReaderThumbnailRow, thumbnail = false) {
+  const ref = thumbnail ? readerThumbnailRef(row) : providerPageRef(row);
+  const provider = registry.get(ref.storageId);
+  if (!('signRead' in provider) || typeof provider.signRead !== 'function') throw new StorageError('unavailable');
+  return { ref, provider: provider as import('../storage/contracts').SignedReadProvider };
+}
+export async function signReaderPage(registry: StorageRegistry, row: ReaderThumbnailRow, thumbnail = false) {
+  const { ref, provider } = signedPageProvider(registry, row, thumbnail);
+  const grant = await provider.signRead(ref);
+  let url: URL;
+  try { url = new URL(grant.url); } catch { throw new StorageError('integrity'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+      !Number.isInteger(grant.expiresInSeconds) || grant.expiresInSeconds < 1 || grant.expiresInSeconds > 120)
+    throw new StorageError('integrity');
+  return { kind: 'signed-image-v1' as const, url: grant.url, expiresInSeconds: grant.expiresInSeconds,
+    sha256: ref.sha256, bytes: ref.bytes, contentType: ref.contentType };
 }

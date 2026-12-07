@@ -12,7 +12,7 @@ const target=new URL(process.env.PRESENTATION_TEST_DATABASE_URL??'');
 const ci=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY==='Flawden/comic-diary'&&target.hostname==='127.0.0.1'&&target.port==='5432'&&target.username==='comic_diary_ci'&&target.pathname==='/comic_diary_release';
 if(target.protocol!=='postgresql:'||!ci||target.search||target.hash)throw Error('Refused non-disposable CI target');
 
-test('0062 to 0063: historical immutable pages, manifest, old writers and explicit provider locator',async()=>{
+test('0062 to 0064: historical immutable pages, manifest, old writers and explicit provider locator',async()=>{
  const root=new Pool({connectionString:target.href}),name='reader_storage_'+randomUUID().replaceAll('-',''),folder=mkdtempSync(join(tmpdir(),'reader-storage-'));let pool:Pool|undefined,created=false;
  try {
   assert.equal((await root.query("SELECT current_setting('server_version_num')::int/10000 n")).rows[0].n,17);
@@ -30,7 +30,7 @@ test('0062 to 0063: historical immutable pages, manifest, old writers and explic
   await q('INSERT INTO reader_pages(id,edition_id,position,filename) VALUES($1,$2,1,\'pending.webp\')',[pending,draft]);
   await q("UPDATE reader_editions SET state='PUBLISHED',manifest_sha=$2 WHERE id=$1",[published,manifest]);
   await q('UPDATE comic_reading_settings SET published_reader_edition_id=$1 WHERE comic_id=$2',[published,comic]);
-  const pages=()=>q('SELECT to_jsonb(p)-\'storage_id\' AS page FROM reader_pages p ORDER BY id').then(r=>r.rows);
+  const pages=()=>q('SELECT to_jsonb(p)-ARRAY[\'storage_id\',\'thumbnail_key\',\'thumbnail_version_id\',\'thumbnail_sha256\',\'thumbnail_bytes\'] AS page FROM reader_pages p ORDER BY id').then(r=>r.rows);
   const before=await pages(),editions=(await q('SELECT * FROM reader_editions ORDER BY id')).rows,history=(await q('SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
   await migrate(db,{migrationsFolder:'drizzle'});assert.deepEqual(await pages(),before);assert.deepEqual((await q('SELECT * FROM reader_editions ORDER BY id')).rows,editions);
   assert.equal((await q('SELECT count(*)::int n FROM reader_pages WHERE storage_id IS NOT NULL')).rows[0].n,0);
@@ -49,7 +49,21 @@ test('0062 to 0063: historical immutable pages, manifest, old writers and explic
   const clone=randomUUID();await q('INSERT INTO reader_editions(id,comic_id,created_by) VALUES($1,$2,$3)',[clone,comic,user]);
   const cloneOld='INSERT INTO reader_pages(id,edition_id,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id) SELECT gen_random_uuid(),$1,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id FROM reader_pages WHERE id=$2';
   await assert.rejects(q(cloneOld,[clone,remote]),{code:'23514'});await q(cloneOld,[clone,local]);
-  await q('UPDATE reader_pages SET status=\'PENDING\',storage_id=NULL,asset_key=NULL,version_id=NULL,sha256=NULL,bytes=NULL,width=NULL,height=NULL,mime=NULL,logical_page_id=gen_random_uuid() WHERE id=$1',[remote]);
-  assert.equal((await q('SELECT storage_id FROM reader_pages WHERE id=$1',[remote])).rows[0].storage_id,null);
+  const thumb='reader-thumbnails/work/page.webp',thumbVer='thumb+/=',thumbSha='c'.repeat(64);
+  assert.equal(after[64].hash,createHash('sha256').update(readFileSync('drizzle/0064_reader_thumbnail_locator.sql')).digest('hex'));
+  await assert.rejects(q('UPDATE reader_pages SET thumbnail_key=$2 WHERE id=$1',[remote,thumb]),{code:'23514'});
+  const setThumb='UPDATE reader_pages SET thumbnail_key=$2,thumbnail_version_id=$3,thumbnail_sha256=$4,thumbnail_bytes=$5 WHERE id=$1';
+  for(const [k,v,h,n] of [[key,thumbVer,thumbSha,10],[thumb,'null',thumbSha,10],[thumb,thumbVer,'bad',10],[thumb,thumbVer,thumbSha,262145]])await assert.rejects(q(setThumb,[remote,k,v,h,n]),{code:'23514'});
+  await assert.rejects(q(setThumb,[pending,thumb,thumbVer,thumbSha,10]),{code:'23514'});
+  await q(setThumb,[remote,thumb,thumbVer,thumbSha,10]);
+  const fields='thumbnail_key,thumbnail_version_id,thumbnail_sha256,thumbnail_bytes';
+  const cloneNew='INSERT INTO reader_pages(id,edition_id,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id,'+fields+') SELECT gen_random_uuid(),$1,position,filename,status,asset_key,version_id,sha256,bytes,width,height,mime,logical_page_id,storage_id,'+fields+' FROM reader_pages WHERE id=$2 RETURNING '+fields;
+  assert.deepEqual((await q(cloneNew,[clone,remote])).rows[0],{thumbnail_key:thumb,thumbnail_version_id:thumbVer,thumbnail_sha256:thumbSha,thumbnail_bytes:10});
+  await assert.rejects(q('UPDATE reader_pages SET thumbnail_key=NULL WHERE id=$1',[remote]),{code:'23514'});
+  await q("UPDATE reader_editions SET state='PUBLISHED' WHERE id=$1",[clone]);
+  await assert.rejects(q("UPDATE reader_pages SET thumbnail_sha256=$2 WHERE edition_id=$1 AND storage_id IS NOT NULL",[clone,sha]),/immutable reader edition/);
+  await q('UPDATE reader_pages SET status=\'PENDING\',storage_id=NULL,thumbnail_key=NULL,thumbnail_version_id=NULL,thumbnail_sha256=NULL,thumbnail_bytes=NULL,asset_key=NULL,version_id=NULL,sha256=NULL,bytes=NULL,width=NULL,height=NULL,mime=NULL,logical_page_id=gen_random_uuid() WHERE id=$1',[remote]);
+  assert.equal((await q('SELECT storage_id,thumbnail_key,thumbnail_version_id,thumbnail_sha256,thumbnail_bytes FROM reader_pages WHERE id=$1',[remote])).rows[0].storage_id,null);
+  assert.deepEqual((await q('SELECT '+fields+' FROM reader_pages WHERE id=$1',[remote])).rows[0],{thumbnail_key:null,thumbnail_version_id:null,thumbnail_sha256:null,thumbnail_bytes:null});
  } finally {await pool?.end();if(created)await root.query('DROP DATABASE "'+name+'"');await root.end();rmSync(folder,{recursive:true,force:true});}
 });
