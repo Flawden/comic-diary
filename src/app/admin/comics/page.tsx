@@ -1,3 +1,5 @@
+import { enabled } from '@/modules/reader/config';
+import { hasPermission } from '@/modules/auth/permissions';
 import Link from "next/link";
 
 import "./admin-studio.css";
@@ -84,7 +86,9 @@ export default async function AdminComicsPage() {
         </span>
       </div>
 
+      {enabled() && hasPermission(access.currentUser.role,"EDIT_SHARED_CATALOG") && <p><Link href="/admin/reader">Страницы и редакции произведений</Link></p>}
       <AdminComicManager
+        readerEnabled={enabled()}
         categories={
           categories
         }

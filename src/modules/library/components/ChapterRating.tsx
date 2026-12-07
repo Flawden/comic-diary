@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { PromptSwitch, usePromptPreference, writeReading } from "./WorkControls";
 
 export function ChapterRating({comicId,chapter,rating,onClose,onSaved,showPreference=true,refreshOnSave=true}:{comicId:number; chapter:{id:number;title:string|null;displayCode:string};rating:number|null;onClose:()=>void;onSaved?:(rating:number|null)=>void;showPreference?:boolean;refreshOnSave?:boolean}) {
+  const caption=/^\d/u.test(chapter.displayCode)?"Глава "+chapter.displayCode:chapter.displayCode;
   const dialog=useRef<HTMLDialogElement>(null);
   const [pending,setPending]=useState(false), [error,setError]=useState("");
   const [selected,setSelected]=useState<number|null>(rating);
@@ -22,8 +23,8 @@ export function ChapterRating({comicId,chapter,rating,onClose,onSaved,showPrefer
   }
   return <dialog ref={dialog} aria-labelledby="wd-sheet-title" className="wd-sheet" onCancel={e=>{e.preventDefault();if(!pending&&!prefBusy)onClose();}} onClick={e=>{if(e.target===dialog.current&&!pending&&!prefBusy)onClose();}}>
     <div className="wd-sheet-body"><button type="button" className="wd-close" aria-label="Закрыть окно оценки главы" disabled={pending||prefBusy} onClick={onClose}>×</button>
-    <small>ОЦЕНКА ГЛАВЫ</small><h2 id="wd-sheet-title">{chapter.title||"Глава "+chapter.displayCode}</h2>
-    {chapter.title && chapter.displayCode && <p>Глава {chapter.displayCode}</p>}
+    <small>ОЦЕНКА ГЛАВЫ</small><h2 id="wd-sheet-title">{chapter.title||caption||"Глава"}</h2>
+    {chapter.title && chapter.displayCode && <p>{caption}</p>}
     <div className="wd-stars" role="group" aria-label="Оценка от 1 до 5" onMouseLeave={()=>setPreview(null)}>{[1,2,3,4,5].map(n=><button type="button" key={n} aria-label={n+" из 5"} aria-pressed={selected===n} disabled={pending||prefBusy} onMouseEnter={()=>{if(!pending&&!prefBusy)setPreview(n);}} onFocus={()=>{if(!pending&&!prefBusy)setPreview(n);}} onBlur={()=>setPreview(null)} onClick={()=>void save(n)}>{n<=(preview??selected??0)?"★":"☆"}</button>)}</div>
     {selected!==null && <button type="button" className="tea-text-action" disabled={pending||prefBusy} onClick={()=>void save(null)}>Убрать оценку</button>}
     {!showPreference && <p className="wd-rating-optional">Оценивать необязательно. Можно закрыть окно без оценки.</p>}

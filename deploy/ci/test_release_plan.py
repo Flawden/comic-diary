@@ -67,6 +67,16 @@ class GitPlanningTests(unittest.TestCase):
             'deploy/disk-guard/json.py': ('UNKNOWN', True),
             'deploy/disk-guard/urllib.py': ('UNKNOWN', True),
             'deploy/keeper/new_unreviewed_module.py': ('UNKNOWN', True),
+            'deploy/offhost/receipt_receiver.py': ('INFRASTRUCTURE', False),
+            'deploy/offhost/Pull-Core.ps1': ('INFRASTRUCTURE', False),
+            'deploy/offhost/owner-connection-requirements-win-py313.txt': ('INFRASTRUCTURE', False),
+            'deploy/backup/backup_rotation.py': ('INFRASTRUCTURE', False),
+            'deploy/backup/backup-rotation.policy.example.json': ('INFRASTRUCTURE', False),
+            'deploy/offhost/json.py': ('UNKNOWN', True),
+            'deploy/offhost/test_unreviewed.py': ('UNKNOWN', True),
+            'deploy/offhost/UNREVIEWED.md': ('UNKNOWN', True),
+            'deploy/backup/new_helper.py': ('UNKNOWN', True),
+            'deploy/backup/hidden-app.ts': ('UNKNOWN', True),
         }
         for name, (category, release) in cases.items():
             with self.subTest(path=name):

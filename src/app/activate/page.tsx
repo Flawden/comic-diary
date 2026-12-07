@@ -16,7 +16,7 @@ export default async function ActivationPage() {
         <h1 className="mt-2 reader-title">Подтверждение почты</h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--muted)]">
           Для завершения регистрации потребуется одноразовый код и новый пароль.
-          Код вводится вручную — не вставляйте его в адресную строку.
+          Скопируйте код из письма в поле ниже. Не вставляйте его в адресную строку.
         </p>
         <section className="fantasy-auth-card mt-8 rounded-2xl bg-[var(--surface)] p-6 shadow-sm sm:p-8">
           <h2 className="text-lg font-semibold">Активация аккаунта</h2>

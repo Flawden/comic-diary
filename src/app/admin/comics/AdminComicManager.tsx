@@ -1,4 +1,5 @@
 "use client";
+import {ReaderCatalogPanel} from "@/modules/reader/ReaderCatalogPanel";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeComicEditor } from "@/modules/whole-comic/WholeComicEditor";
 
@@ -96,6 +97,7 @@ type AdminComic = {
 };
 
 type Props = {
+  readerEnabled?:boolean;
   categories: Category[];
   initialComics: AdminComic[];
 };
@@ -732,7 +734,7 @@ function ChapterEditDialog({ children, titleId, busy, onClose }: {
 
 export function AdminComicManager({
   categories,
-  initialComics,
+  initialComics,readerEnabled=false,
 }: Props) {
   const router =
     useRouter();
@@ -1810,6 +1812,7 @@ export function AdminComicManager({
 
                   <div hidden={studioTab !== "metadata" && studioTab !== "chapters"}>
                       <WholeComicEditor onModeChange={mode => setReadingModes(previous => ({...previous,[comic.id]:mode}))} comicId={comic.id} disabled={busyKey !== null || editingChapterId !== null} onDirtyChange={dirty => setWholeDirty(previous => ({...previous,[comic.id]:dirty}))}/>
+                      {readerEnabled&&readingModes[comic.id]==="WHOLE"&&<ReaderCatalogPanel comicId={comic.id}/>}
                   </div>
                   <form
                     ref={form => {
@@ -2135,6 +2138,7 @@ export function AdminComicManager({
                                       <p role="status" className="mt-2 text-sm text-[var(--primary)]">{chapterEditFeedback.message}</p>
                                     ) : null}
 
+                                    {readerEnabled&&<ReaderCatalogPanel comicId={comic.id} chapterId={chapter.id}/>}
                                     {chapter.supersedesChapterId ? <p className="mt-1 text-xs text-[var(--text-secondary)]">Новая редакция · заменяет: {comic.chapters.find(c => c.id === chapter.supersedesChapterId)?.displayCode ?? `ID ${chapter.supersedesChapterId}`}</p> : null}
                                     {comic.chapters.filter(c => c.supersedesChapterId === chapter.id).map(c => <p key={c.id} className="mt-1 text-xs text-[var(--text-secondary)]">Старая редакция · заменена на: {c.displayCode}{c.title ? `${c.displayCode ? " — " : ""}${c.title}` : ""}. История чтения этой редакции сохранена.</p>)}
                                     <div className="admin-chapter-card-actions mt-2 flex flex-wrap gap-2">

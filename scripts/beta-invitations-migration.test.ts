@@ -97,7 +97,7 @@ test('0050 -> 0051 additive upgrade preserves all old rows, old inserts, closed 
           async (t) =>
             (
               await pool!.query(
-                `SELECT coalesce(jsonb_agg(to_jsonb(t)-$1::text[] ORDER BY (to_jsonb(t)-$1::text[])::text),'[]') v FROM "${t}" t`,
+                `SELECT coalesce(jsonb_agg(to_jsonb(t)-$1::text[]-'published_reader_edition_id'-'reader_legacy_chapter_counter' ORDER BY (to_jsonb(t)-$1::text[]-'published_reader_edition_id'-'reader_legacy_chapter_counter')::text),'[]') v FROM "${t}" t`,
                 [t === 'email_verification_tokens' ? ['invitation_id'] : []],
               )
             ).rows[0].v,

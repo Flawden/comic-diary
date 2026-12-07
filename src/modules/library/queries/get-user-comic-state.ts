@@ -18,6 +18,7 @@ export async function getUserComicState(
 ) {
   const result = await db
     .select({
+      legacyChapterCounter:userComics.readerLegacyChapterCounter,
       promptChapterRating: userComics.promptChapterRating,
       trackingEnabled: userComics.trackingEnabled,
       inLibrary: userComics.inLibrary,
@@ -115,7 +116,7 @@ export async function getUserComicState(
 
     progressCeiling,
     chapterReading,
-    unresolvedLegacyProgress: chapterReading.registered && chapterReading.readIds.length === 0 && state.currentChapter > 0 ? state.currentChapter : null,
+    unresolvedLegacyProgress: state.legacyChapterCounter??(chapterReading.registered && chapterReading.readIds.length === 0 && state.currentChapter > 0 ? state.currentChapter : null),
 
     ratingPlot:
       state.ratingPlot,

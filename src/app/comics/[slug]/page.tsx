@@ -1,3 +1,4 @@
+import {readerTargets} from "@/modules/reader/subjects";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeStory } from "@/modules/whole-comic/WholeStory";
 import { wholeReaderView } from "@/modules/whole-comic/service";
@@ -83,6 +84,7 @@ export default async function ComicPage({
   const communityRatings = await getCommunityRatings(comic.id, currentUser?.id ?? null);
   const back = listReturn(await searchParams, comic.id);
 
+  const internalReading=await readerTargets(comic.id,currentUser?.id??null);
   const canSeeUnreleasedChapters =
     comic.visibility === "PRIVATE" &&
     currentUser?.id === comic.ownerUserId;
@@ -165,7 +167,7 @@ export default async function ComicPage({
         </aside>
       </header>
       <WorkTabs firstLabel={isWhole ? "Страницы" : "Главы"} count={isWhole ? whole.totalPages! : total} reviews={<>
-        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :
+        {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory internalReader={internalReading.whole} key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :
         <div className={`wd-chapter-content${visibleChapters.length === 0 ? " wd-chapter-content--empty" : ""}`}>
           {visibleChapters.length === 0 ? (
             <div className="wd-empty-state">
@@ -185,6 +187,7 @@ export default async function ComicPage({
             </div>
           ) : null}
           <ChapterReadingPanel
+            internalTargets={internalReading.chapters}
             volumeDisplay={whole?.mode === "SINGLE" || whole?.mode === "MULTI" ? whole.mode : undefined}
             comicId={comic.id}
             readerId={currentUser?.id ?? null}
