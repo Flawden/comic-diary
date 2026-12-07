@@ -1,7 +1,7 @@
 'use client';
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {readerImage} from './image-cache';
-import {bound,zoomAt,type Transform} from './viewport-math';
+import {bound,zoomAt,resizeAtCenter,type Transform} from './viewport-math';
 export type SurfaceHandle={zoom:(scale:number)=>void;fit:(fit:Fit)=>void;pan:(x:number,y:number)=>void};
 export type Fit='fit'|'width'|'height'|'original';
 // One decoder across the reader and its thumbnails. Abandoned work is skipped.
@@ -13,7 +13,7 @@ export const PageSurface=forwardRef<SurfaceHandle,{
 }>(function PageSurface(p,ref){
  const host=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),frame=useRef(0);
  const transform=useRef<Transform>({scale:p.initialScale,x:0,y:0}),base=useRef({w:1,h:1});
- const initialized=useRef(false);
+ const initialized=useRef(false),viewport=useRef({w:0,h:0});
  const fit=useRef(p.fit),props=useRef(p);props.current=p;
  const [status,setStatus]=useState('Загрузка страницы…'),[retry,setRetry]=useState(0);
  const pointers=useRef(new Map<number,{x:number;y:number}>()),gesture=useRef({x:0,y:0,startX:0,startY:0,clientY:0,distance:0,moved:false,pinched:false,time:0}),lastTap=useRef(0);
@@ -24,10 +24,12 @@ export const PageSurface=forwardRef<SurfaceHandle,{
   h.dataset.scale=String(t.scale);h.style.touchAction=p.single||t.scale>1.01?'none':'pan-y';
  });}
  function zoom(scale:number,x?:number,y?:number){const h=host.current;if(!h)return;transform.current=zoomAt(transform.current,scale,x??h.clientWidth/2,y??h.clientHeight/2);draw();props.current.onScale(transform.current.scale);}
- function resize(){const h=host.current;if(!h)return;const pw=props.current.width,ph=props.current.height;
+ function resize(){const h=host.current;if(!h||h.clientWidth<=0||h.clientHeight<=0)return;const pw=props.current.width,ph=props.current.height;
   const factor=fit.current==='original'?1:fit.current==='width'?h.clientWidth/pw:fit.current==='height'?h.clientHeight/ph:Math.min(h.clientWidth/pw,h.clientHeight/ph);
-  const old=base.current;const nx=(h.clientWidth/2-transform.current.x)/(old.w*transform.current.scale),ny=(h.clientHeight/2-transform.current.y)/(old.h*transform.current.scale);
-  base.current={w:pw*factor,h:ph*factor};if(!initialized.current){transform.current={scale:props.current.initialScale,x:(h.clientWidth-base.current.w*props.current.initialScale)/2,y:-(props.current.getInitialOffset?.()??0)*base.current.h*props.current.initialScale};initialized.current=true;draw();return;}transform.current={...transform.current,x:h.clientWidth/2-nx*base.current.w*transform.current.scale,y:h.clientHeight/2-ny*base.current.h*transform.current.scale};draw();
+  const old=base.current,oldView=viewport.current,nextView={w:h.clientWidth,h:h.clientHeight};
+  base.current={w:pw*factor,h:ph*factor};viewport.current=nextView;
+  if(!initialized.current){transform.current={scale:props.current.initialScale,x:(h.clientWidth-base.current.w*props.current.initialScale)/2,y:-(props.current.getInitialOffset?.()??0)*base.current.h*props.current.initialScale};initialized.current=true;draw();return;}
+  transform.current=resizeAtCenter(transform.current,old,base.current,oldView,nextView);draw();
  }
  useImperativeHandle(ref,()=>({zoom,fit:f=>{fit.current=f;initialized.current=false;transform.current={scale:1,x:0,y:0};resize();props.current.onScale(1);},pan:(x,y)=>{transform.current.x+=x;transform.current.y+=y;draw();}}));
  useEffect(()=>{
