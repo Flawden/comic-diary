@@ -456,6 +456,13 @@
       "when": 1796515200006,
       "tag": "0064_reader_thumbnail_locator",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796515200007,
+      "tag": "0065_media_placement_foundation",
+      "breakpoints": true
     }
   ]
 }
