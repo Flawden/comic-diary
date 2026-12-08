@@ -1438,6 +1438,16 @@ export const mediaActivePlacements = pgTable('media_active_placements', {
  revision:integer('revision').notNull().default(1),
 },t=>[foreignKey({columns:[t.contentId,t.placementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
  check('media_active_placements_revision_check',sql`${t.revision}>0`)]);
+// 05A2A: frozen provider-backed variants, source is historical evidence only.
+export const readerPageMediaBindings=pgTable('reader_page_media_bindings',{
+ pageId:uuid('page_id').notNull(),editionId:uuid('edition_id').notNull(),variant:text('variant').notNull(),
+ contentId:uuid('content_id').notNull().references(()=>mediaActivePlacements.contentId),
+ originPlacementId:uuid('origin_placement_id').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.pageId,t.variant]}),
+ foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]}),
+ foreignKey({columns:[t.contentId,t.originPlacementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
+ index('reader_page_media_bindings_content_idx').on(t.contentId),
+ check('reader_page_media_bindings_variant_check',sql`${t.variant} IN ('FULL','THUMB')`)]);
 export const readerUploadSessions=pgTable('reader_upload_sessions',{
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  userId:integer('user_id').notNull().references(()=>users.id),requestId:uuid('request_id').notNull(),requestSha:text('request_sha').notNull(),
