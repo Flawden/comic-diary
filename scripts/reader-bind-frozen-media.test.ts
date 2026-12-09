@@ -21,6 +21,7 @@ test('frozen bindings: trusted read-back, atomic writes, retries, shared locator
   await migrate(drizzle(p),{migrationsFolder:'drizzle'});
   const user=(await q("INSERT INTO users(email,password_hash,role,email_verified_at) VALUES('bind-worker@example.invalid','untouched','ADMIN',now()) RETURNING id")).rows[0].id;
   const comic=(await q("INSERT INTO comics(slug,title) VALUES('bind-worker','Bind worker') RETURNING id")).rows[0].id;
+  await q("INSERT INTO comic_reading_settings(comic_id,mode,total_pages,revision) VALUES($1,'WHOLE',1,1)",[comic]);
   const mem=new MemoryStorageProvider('media-a');let reads=0;
   const provider:StorageProvider={id:mem.id,async put(){throw Error('unexpected write');},async read(ref){reads++;return mem.read(ref);}};
   const registry=new StorageRegistry([provider]);
