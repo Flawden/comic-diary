@@ -442,6 +442,34 @@
       "when": 1796515200004,
       "tag": "0062_reader_legacy_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796515200005,
+      "tag": "0063_reader_storage_locator",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796515200006,
+      "tag": "0064_reader_thumbnail_locator",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796515200007,
+      "tag": "0065_media_placement_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796515200008,
+      "tag": "0066_reader_page_media_bindings",
+      "breakpoints": true
     }
   ]
 }

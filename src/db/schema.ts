@@ -1408,9 +1408,46 @@ export const readerPages = pgTable('reader_pages', {
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  logicalPageId:uuid('logical_page_id').notNull().defaultRandom(),
  position:integer('position').notNull(),filename:text('filename').notNull(),status:text('status').notNull().default('PENDING'),
+ storageId:text('storage_id'),
+ thumbnailKey:text('thumbnail_key'),thumbnailVersionId:text('thumbnail_version_id'),
+ thumbnailSha256:text('thumbnail_sha256'),thumbnailBytes:integer('thumbnail_bytes'),
  assetKey:text('asset_key'),versionId:text('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
  width:integer('width'),height:integer('height'),mime:text('mime'),
 },t=>[unique().on(t.editionId,t.id),unique().on(t.editionId,t.position)]);
+// MEDIA-STORAGE-05A1: additive foundation; SQL 0065 also owns immutable
+// triggers and the active-pointer transition guard. No runtime use yet.
+export const mediaContents = pgTable('media_contents', {
+ id:uuid('id').primaryKey(),sha256:text('sha256').notNull(),bytes:integer('bytes').notNull(),
+ mime:text('mime').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[unique().on(t.id,t.sha256,t.bytes,t.mime),
+ check('media_contents_sha256_check',sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+ check('media_contents_bytes_check',sql`${t.bytes} BETWEEN 1 AND 12582912`),
+ check('media_contents_mime_check',sql`${t.mime} IN ('image/jpeg','image/png','image/webp')`)]);
+export const mediaPlacements = pgTable('media_placements', {
+ id:uuid('id').primaryKey(),contentId:uuid('content_id').notNull(),storageId:text('storage_id').notNull(),
+ objectKey:text('object_key').notNull(),versionId:text('version_id').notNull(),sha256:text('sha256').notNull(),
+ bytes:integer('bytes').notNull(),mime:text('mime').notNull(),
+ verifiedAt:timestamp('verified_at',{withTimezone:true}).notNull(),verificationId:uuid('verification_id').notNull().unique(),
+},t=>[unique().on(t.contentId,t.id),unique().on(t.storageId,t.objectKey,t.versionId),
+ foreignKey({columns:[t.contentId,t.sha256,t.bytes,t.mime],foreignColumns:[mediaContents.id,mediaContents.sha256,mediaContents.bytes,mediaContents.mime]}),
+ check('media_placements_storage_id_check',sql`${t.storageId} ~ '^[a-z][a-z0-9-]{0,62}$' AND ${t.storageId} <> 'reader-local-test-db'`),
+ check('media_placements_object_key_check',sql`octet_length(${t.objectKey}) BETWEEN 1 AND 512 AND ${t.objectKey} ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127})*$'`),
+ check('media_placements_version_id_check',sql`octet_length(${t.versionId}) BETWEEN 1 AND 2048 AND ${t.versionId} <> 'null' AND ${t.versionId} !~ '[[:cntrl:]]'`)]);
+export const mediaActivePlacements = pgTable('media_active_placements', {
+ contentId:uuid('content_id').primaryKey().references(()=>mediaContents.id),placementId:uuid('placement_id').notNull(),
+ revision:integer('revision').notNull().default(1),
+},t=>[foreignKey({columns:[t.contentId,t.placementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
+ check('media_active_placements_revision_check',sql`${t.revision}>0`)]);
+// 05A2A: frozen provider-backed variants, source is historical evidence only.
+export const readerPageMediaBindings=pgTable('reader_page_media_bindings',{
+ pageId:uuid('page_id').notNull(),editionId:uuid('edition_id').notNull(),variant:text('variant').notNull(),
+ contentId:uuid('content_id').notNull().references(()=>mediaActivePlacements.contentId),
+ originPlacementId:uuid('origin_placement_id').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.pageId,t.variant]}),
+ foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]}),
+ foreignKey({columns:[t.contentId,t.originPlacementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
+ index('reader_page_media_bindings_content_idx').on(t.contentId),
+ check('reader_page_media_bindings_variant_check',sql`${t.variant} IN ('FULL','THUMB')`)]);
 export const readerUploadSessions=pgTable('reader_upload_sessions',{
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  userId:integer('user_id').notNull().references(()=>users.id),requestId:uuid('request_id').notNull(),requestSha:text('request_sha').notNull(),

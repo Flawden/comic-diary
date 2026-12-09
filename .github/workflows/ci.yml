@@ -280,6 +280,12 @@ jobs:
       - name: Avatar decoding, crop, metadata stripping and image limits
         run: node --import tsx --test src/modules/appearance/avatar-storage.test.ts src/modules/media/cover-storage.test.ts
 
+      - name: Media storage immutable provider contracts
+        run: node --import tsx --test src/modules/storage/storage.test.ts src/modules/storage/s3-provider.test.ts src/modules/reader/asset-storage.test.ts src/modules/reader/remote-read.test.ts src/modules/reader/upload-pair.test.ts src/modules/reader/verify-frozen-media.test.ts
+
+      - name: S3 SDK offline signing and configuration
+        run: node --conditions=react-server --import tsx --test src/modules/storage/s3-sdk-transport.test.ts
+
       - name: Canonical Origin and Host regression tests
         run: node --import tsx --test src/modules/auth/request-origin.test.ts src/modules/auth/client-ip.test.ts
 
@@ -419,6 +425,18 @@ jobs:
 
       - name: Whole comic additive migration and historical preservation
         run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/whole-comic-migration.test.ts
+
+      - name: Reader storage locator additive migration and legacy writer guards (isolated PG17)
+        run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/reader-storage-locator-migration.test.ts
+
+      - name: Media placement foundation and immutable content (isolated PG17)
+        run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/media-placement-foundation-migration.test.ts
+
+      - name: Reader frozen media bindings (isolated PG17)
+        run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/reader-page-media-bindings-migration.test.ts
+
+      - name: Reader trusted frozen media binding transaction (isolated PG17)
+        run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/reader-bind-frozen-media.test.ts
 
       - name: Teahouse notes additive migration and data preservation
         run: PRESENTATION_TEST_DATABASE_URL="$DATABASE_URL" node --import tsx --test scripts/teahouse-notes-migration.test.ts
