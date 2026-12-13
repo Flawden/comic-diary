@@ -1,3 +1,5 @@
+import { noteDisplay } from "@/modules/teahouse-notes/service";
+import { TeaNotesCard } from "@/modules/teahouse-notes/TeaNotesCard";
 import Link from "next/link";
 import { HeroSpotlight } from "./HeroSpotlight";
 import { getCurrentUser } from "@/modules/auth/request-identity";
@@ -23,6 +25,7 @@ function ReadingShelf({ items, compact = false }: { items: UserLibraryItem[]; co
 
 export default async function HomePage() {
   const [user, comics, categories] = await Promise.all([getCurrentUser(), getComics({ sort: "UPDATED_DESC" }), getPublishedCatalogCategories()]);
+  const notesDisplay = await noteDisplay("CATALOG");
   const library = user ? await getUserLibrary(user.id) : [];
   const reading = library.filter(item => item.status === "READING" && item.publicationStatus === "PUBLISHED");
 
@@ -52,6 +55,7 @@ export default async function HomePage() {
     </div>
 
     <aside className="home-aside" aria-label="Ваше чтение и чайная">
+      <TeaNotesCard {...notesDisplay}/>
       <div className="home-tea-art"><span>Белый Дракон</span><p>Налейте чаю.<br />История найдётся.</p></div>
       <section className="design-panel"><div className="home-section-heading"><h2><DesignIcon name="book" />Моё чтение</h2><Link href="/library" aria-label="Вся библиотека"><DesignIcon name="arrow" /></Link></div>
         {reading.length ? <ReadingShelf items={reading} compact /> : <div className="home-aside-empty"><p>{user ? "Добавьте историю в библиотеку — продолжение будет ждать вас здесь." : "Войдите, чтобы сохранять место в истории и продолжать с любого устройства."}</p><Link className="design-text-link" href={user ? "/catalog" : "/login?next=%2F"}>{user ? "Найти историю" : "Войти в чайную"} <DesignIcon name="arrow" /></Link></div>}

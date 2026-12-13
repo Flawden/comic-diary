@@ -1,3 +1,4 @@
+import { TeaNotesCard } from "@/modules/teahouse-notes/TeaNotesCard";
 import { CatalogDisplay } from "./CatalogDisplay";
 import { DesignIcon } from "@/shared/components/DesignIcon";
 import { noteDisplay } from "@/modules/teahouse-notes/service";
@@ -161,6 +162,7 @@ export default async function CatalogPage({
   return (
     <div className="reader-page catalog-page design-catalog">
       <aside className="discover-sidebar" aria-label="Разделы каталога">
+        <TeaNotesCard {...notesDisplay}/>
         <p className="design-eyebrow">Ваша чайная</p>
         <Link href="/catalog" className="discover-side-active"><DesignIcon name="book" />Каталог историй</Link>
         <Link href="/catalog?sort=UPDATED_DESC"><DesignIcon name="clock" />Недавние обновления</Link>

@@ -15,7 +15,7 @@ export async function ownReaderProfile(userId:number){
  return {bio:row?.bio??'',revision:row?.revision??0,genres:(row?.genres??[]) as number[],favorites:(row?.favorites??[]) as number[]};
 }
 export async function personalGenres(){return personalEnabled()?(await pool.query('SELECT id,name FROM genres ORDER BY name,id')).rows as {id:number;name:string}[]:[];}
-async function authorized<T>(actor:{userId:number;sessionId:number},run:(c:PoolClient)=>Promise<T>){
+export async function withPersonalActor<T>(actor:{userId:number;sessionId:number},run:(c:PoolClient)=>Promise<T>){
  if(!personalEnabled())throw new AppearanceError(404,'not_found');
  const c=await pool.connect();try{await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock($1)',[ACCOUNT_AUTHORITY_ADVISORY_LOCK]);
  const who=(await c.query('SELECT is_active AS "isActive",email_verified_at AS "emailVerifiedAt",verification_required_at AS "verificationRequiredAt",deleted_at FROM users WHERE id=$1 FOR SHARE',[actor.userId])).rows[0];
@@ -26,7 +26,7 @@ async function authorized<T>(actor:{userId:number;sessionId:number},run:(c:PoolC
 }
 export function saveReaderProfile(actor:{userId:number;sessionId:number},input:Record<string,unknown>){
  const data=normalizeReaderProfile(input),revision=revisionValue(input.revision);
- return authorized(actor,async c=>{
+ return withPersonalActor(actor,async c=>{
  await c.query('INSERT INTO reader_profiles(user_id) VALUES($1) ON CONFLICT DO NOTHING',[actor.userId]);
  const old=(await c.query('SELECT revision FROM reader_profiles WHERE user_id=$1 FOR UPDATE',[actor.userId])).rows[0];
  if(old.revision!==revision)throw new AppearanceError(409,'profile_changed');
@@ -39,7 +39,7 @@ export function saveReaderProfile(actor:{userId:number;sessionId:number},input:R
 }
 export function setFavorite(actor:{userId:number;sessionId:number},comicId:unknown,selected:unknown){
  if(typeof comicId!=='number'||!Number.isSafeInteger(comicId)||comicId<1||typeof selected!=='boolean')throw new AppearanceError(400,'invalid_request');
- return authorized(actor,async c=>{
+ return withPersonalActor(actor,async c=>{
  const book=await c.query("SELECT id FROM comics WHERE id=$1 AND (visibility='PRIVATE' AND owner_user_id=$2 OR visibility='SHARED' AND publication_status='PUBLISHED') FOR SHARE",[comicId,actor.userId]);
  if(!book.rowCount)throw new AppearanceError(404,'not_found');
  if(selected)await c.query('INSERT INTO reader_favorites(user_id,comic_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.userId,comicId]);else await c.query('DELETE FROM reader_favorites WHERE user_id=$1 AND comic_id=$2',[actor.userId,comicId]);

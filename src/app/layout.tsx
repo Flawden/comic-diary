@@ -10,6 +10,7 @@ import "./globals.css";
 import "./redesign.css";
 import "@/shared/theme/design-themes.css";
 import "@/shared/theme/personal-space.css";
+import "@/shared/theme/achievements.css";
 
 export function generateMetadata(): Metadata {
   const staging = process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging";

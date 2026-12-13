@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { HeaderCatalogSearch } from "./HeaderCatalogSearch";
 
 const items = [
+  { href: "/teahouse", label: "Чайная", path: "M3 9h13v7a6 6 0 0 1-12 0V9Zm13 1h3a3 3 0 0 1 0 6h-3M3 22h15M8 6c-4-3 3-3 0-6" },
   { href: "/", label: "Главная", path: "m3 10 9-7 9 7v11h-6v-7H9v7H3z" },
   { href: "/library", label: "Библиотека", path: "M4 4h5v16H4z M10 4h5v16h-5z M17 5l3-1 3 15-3 1z" },
   { href: "/catalog", label: "Каталог", path: "M3 4h7v16H3z M10 4h7v16h-7z M17 7h4v13h-4z M5 8h3 M12 8h3 M19 11v5" },

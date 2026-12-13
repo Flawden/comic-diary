@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   bigint,
+  bigserial,
   check,
   foreignKey,
   index,
@@ -1487,3 +1488,13 @@ export const readerFavorites = pgTable('reader_favorites', {
  comicId: integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),
  createdAt: timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[primaryKey({columns:[t.userId,t.comicId]})]);
+
+export const achievementDefinitions=pgTable('achievement_definitions',{
+ id:serial('id').primaryKey(),requestId:uuid('request_id').notNull().unique(),title:varchar('title',{length:80}).notNull(),description:varchar('description',{length:320}).notNull(),icon:text('icon').notNull(),rule:text('rule').notNull(),threshold:integer('threshold').notNull(),comicId:integer('comic_id').references(()=>comics.id),state:text('state').notNull().default('DRAFT'),revision:integer('revision').notNull().default(1),createdBy:integer('created_by').references(()=>users.id),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[check('achievement_definitions_title_check',sql`length(btrim(${t.title}))>0`),check('achievement_definitions_icon_check',sql`${t.icon} IN ('book','star','leaf','tea')`),check('achievement_definitions_rule_check',sql`${t.rule} IN ('CHAPTERS','WORKS','STREAK','BOOK','MANUAL')`),check('achievement_definitions_threshold_check',sql`${t.threshold} BETWEEN 1 AND 100000`),check('achievement_definitions_state_check',sql`${t.state} IN ('DRAFT','PUBLISHED','ARCHIVED')`),check('achievement_definitions_revision_check',sql`${t.revision}>0`),check('achievement_definitions_check',sql`(${t.rule}='BOOK' AND ${t.comicId} IS NOT NULL AND ${t.threshold}=1) OR (${t.rule}<>'BOOK' AND ${t.comicId} IS NULL)`),check('achievement_definitions_check1',sql`${t.rule}<>'MANUAL' OR ${t.threshold}=1`)]);
+export const achievementGrants=pgTable('achievement_grants',{
+ userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),achievementId:integer('achievement_id').notNull().references(()=>achievementDefinitions.id),earnedAt:timestamp('earned_at',{withTimezone:true}).notNull().defaultNow(),origin:text('origin').notNull(),revokedAt:timestamp('revoked_at',{withTimezone:true}),reason:varchar('reason',{length:240}).notNull().default(''),
+},t=>[primaryKey({columns:[t.userId,t.achievementId]}),check('achievement_grants_origin_check',sql`${t.origin} IN ('AUTO','MANUAL')`)]);
+export const achievementEvents=pgTable('achievement_events',{
+ id:bigserial('id',{mode:'number'}).primaryKey(),achievementId:integer('achievement_id').notNull().references(()=>achievementDefinitions.id),actorUserId:integer('actor_user_id').references(()=>users.id),targetUserId:integer('target_user_id').references(()=>users.id),action:text('action').notNull(),reason:varchar('reason',{length:240}).notNull().default(''),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[index('achievement_events_definition_idx').on(t.achievementId,t.id.desc()),check('achievement_events_action_check',sql`${t.action} IN ('CREATED','UPDATED','PUBLISHED','ARCHIVED','AUTO_GRANTED','MANUAL_GRANTED','REVOKED','RESTORED')`)]);
