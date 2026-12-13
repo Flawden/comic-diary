@@ -1,3 +1,4 @@
+import { exportAnnotations, annotationsEnabled } from "@/modules/reader/annotations-service";
 import { exportAwards, achievementsEnabled } from "@/modules/achievements/service";
 import { exportPersonalData, personalEnabled } from "@/modules/personal/service";
 import { NextResponse } from "next/server";
@@ -14,7 +15,7 @@ export async function GET() {
   try {
     const diary = await exportUserDiary(user.id);
     const personal = personalEnabled() ? await exportPersonalData(user.id) : undefined;
-    return new NextResponse(JSON.stringify({...diary, ...(personal ? {personal} : {}), ...(achievementsEnabled()?{achievements:await exportAwards(user.id)}:{})}, null, 2), {
+    return new NextResponse(JSON.stringify({...diary, ...(personal ? {personal} : {}), ...(achievementsEnabled()?{achievements:await exportAwards(user.id)}:{}),...(annotationsEnabled()?{readerAnnotations:await exportAnnotations(user.id)}:{})}, null, 2), {
       headers: {
         ...headers, "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="comic-diary-${diary.exportedAt.slice(0, 10)}.json"`,

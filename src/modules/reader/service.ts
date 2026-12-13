@@ -1,3 +1,4 @@
+import { annotationsEnabled } from "./annotations-service";
 import 'server-only';
 import {isStagingFixture,stagingFixture} from './staging-fixture';
 import {resolveSubject,chapterNavigation} from './subjects';
@@ -87,7 +88,7 @@ export async function read(actor:InvitationActor,comicId:number,previewId?:strin
  }
  const snap=await snapshot(c,id,actor.userId);if(!previewId)delete snap.edition.legacy_page_map;else snap.progress={completed:0,revision:0,page_id:snap.pages[0]?.id,page_offset:0,mode:'vertical'};
  const preference=(await c.query('SELECT uc.prompt_chapter_rating,r.rating FROM user_comics uc LEFT JOIN user_chapter_reads r ON r.user_id=uc.user_id AND r.chapter_id=$3 WHERE uc.user_id=$1 AND uc.comic_id=$2',[actor.userId,comicId,b.chapter_id])).rows[0];
- return {ratingPromptEnabled:preference?.prompt_chapter_rating??true,chapterRating:preference?.rating??null,chapterLabel:b.chapter_id?{id:b.chapter_id,title:b.chapter_plain_title,displayCode:b.chapter_display_code??''}:null,resumeNotice,title:b.title,slug:b.slug,chapterId:b.chapter_id,chapterTitle:b.chapter_title,volumeTitle:b.volume_title,tocHref:`/comics/${b.slug}#${b.chapter_id?'chapter-'+b.chapter_id:'chapters'}`,navigation:await chapterNavigation(c,b),canSave,...snap,...state,preview:!!previewId};
+ return {annotationsEnabled:annotationsEnabled(),ratingPromptEnabled:preference?.prompt_chapter_rating??true,chapterRating:preference?.rating??null,chapterLabel:b.chapter_id?{id:b.chapter_id,title:b.chapter_plain_title,displayCode:b.chapter_display_code??''}:null,resumeNotice,title:b.title,slug:b.slug,chapterId:b.chapter_id,chapterTitle:b.chapter_title,volumeTitle:b.volume_title,tocHref:`/comics/${b.slug}#${b.chapter_id?'chapter-'+b.chapter_id:'chapters'}`,navigation:await chapterNavigation(c,b,actor.userId),canSave,...snap,...state,preview:!!previewId};
 });}
 export async function editions(actor:InvitationActor,comicId:number,chapterId?:number){return transaction(actor,true,async c=>{const b=await book(c,comicId,actor,true,chapterId);return(await c.query('SELECT * FROM reader_editions WHERE comic_id=$1 AND chapter_id IS NOT DISTINCT FROM $2 ORDER BY created_at DESC',[comicId,b.chapter_id])).rows;});}
 export async function create(actor: InvitationActor, input: Record<string, unknown>) { return transaction(actor, true, async (c) => { const comicId = integer(input.comicId), requestId = uuid(input.requestId); const b=await book(c,comicId,actor,true,input.chapterId==null?undefined:integer(input.chapterId)); if (!Array.isArray(input.names) || !input.names.length || input.names.length > 500 || input.names.some(x => typeof x !== 'string' || !x.length || x.length > 200 || /[\\/\x00]/.test(x)))

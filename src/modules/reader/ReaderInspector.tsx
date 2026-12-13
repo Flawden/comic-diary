@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import {CoverImage} from "@/shared/components/media";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { PageSurface } from "./PageSurface";
 import { ReaderIcon } from "./ReaderIcon";
 
 type Page = { id: string; position: number; width: number; height: number };
-type Destination = { title: string; href: string; external: boolean } | null;
+type Destination = { id?:number;title: string; href: string; external: boolean;read?:boolean;coverUrl?:string|null;volumeTitle?:string|null } | null;
 
 function PageBrowser({ pages, current, preview, select }: { pages: Page[]; current: number; preview?: string; select: (index: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -31,29 +32,36 @@ function PageBrowser({ pages, current, preview, select }: { pages: Page[]; curre
   </div>;
 }
 
-export function ReaderInspector({ pages, current, preview, select, close, title, chapterTitle, tocHref, navigation, chapterId, children }: {
+export function ReaderInspector({ pages, current, preview, select, close, title, chapterTitle, tocHref, navigation, chapterId, initialTab="settings", companion, discussion, children }: {
   pages: Page[]; current: number; preview?: string; select: (index: number) => void; close: () => void;
   title: string; chapterTitle: string | null; tocHref: string;
-  navigation: { previous: Destination; next: Destination; chapters?: {id:number;title:string;href:string;external:boolean}[] }; chapterId?:number|null; children: ReactNode;
+  initialTab?:string; companion?:ReactNode; discussion?:ReactNode;
+  navigation: { previous: Destination; next: Destination; chapters?: {id:number;title:string;href:string;external:boolean;read?:boolean;coverUrl?:string|null;volumeTitle?:string|null}[] }; chapterId?:number|null; children: ReactNode;
 }) {
-  const [tab, setTab] = useState("settings");
+  const [tab, setTab] = useState(initialTab);
   const id = useId();
-  const tabs = [{ id: "pages", label: "Миниатюры" }, { id: "chapters", label: chapterTitle ? "Главы" : "История" }, { id: "settings", label: "Настройки" }];
-  return <aside className="reader-settings reader-inspector" aria-label="Настройки чтения">
-    <div className="reader-panel-heading"><div><small>ВАШ РИТМ ЧТЕНИЯ</small><h2>Настройки чтения</h2></div><button aria-label="Закрыть настройки" onClick={close}><ReaderIcon name="close" /></button></div>
+  const [expanded,setExpanded]=useState(false),[search,setSearch]=useState('');
+  const panel=useRef<HTMLElement>(null),dragStart=useRef(0);
+  useEffect(()=>{if(!expanded)return;const root=panel.current!,previous=document.activeElement as HTMLElement|null,overflow=document.body.style.overflow;document.body.style.overflow='hidden';[...root.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')].find(el=>el.getClientRects().length>0)?.focus();const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setExpanded(false);}if(event.key==='Tab'){const nodes=[...root.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')].filter(el=>el.getClientRects().length>0);const first=nodes[0],last=nodes.at(-1);if(!root.contains(document.activeElement)){event.preventDefault();first?.focus();}else if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}};document.addEventListener('keydown',key,true);return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',key,true);if(previous?.isConnected)previous.focus();};},[expanded]);
+  const tabs = [{ id: "pages", label: "Миниатюры" }, { id: "chapters", label: chapterTitle ? "Главы" : "История" }, { id: "settings", label: "Настройки" },...(companion?[{id:"notes",label:"Заметки"}]:[]),...(discussion?[{id:"discussion",label:"Обсуждение"}]:[])];
+  return <>{expanded&&<button type="button" tabIndex={-1} className="reader-settings-backdrop" aria-label="Свернуть расширенные настройки" onClick={()=>setExpanded(false)}/>}<aside ref={panel} role={expanded?"dialog":undefined} aria-modal={expanded?true:undefined} className={`reader-settings reader-inspector ${expanded?"is-expanded":""}`} aria-label="Настройки чтения">
+    <button className="reader-sheet-handle" aria-label="Закрыть панель" onPointerDown={e=>{dragStart.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={e=>{if(e.clientY-dragStart.current>35)close();}} onClick={close}><span/></button>
+    <div className="reader-panel-heading"><div><small>ВАШ РИТМ ЧТЕНИЯ</small><h2>{tab==='settings'?'Настройки чтения':tab==='pages'?'Страницы':tab==='chapters'?'Оглавление':tab==='notes'?'Мои записи':'Обсуждение'}</h2></div><button type="button" className="reader-inspector-expand" aria-label={expanded?"Свернуть настройки":"Развернуть настройки"} onClick={()=>setExpanded(v=>!v)}><ReaderIcon name="fit"/></button><button aria-label="Закрыть настройки" onClick={close}><ReaderIcon name="close" /></button></div>
     <div className="reader-inspector-tabs" role="tablist" aria-label="Панель читалки" onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault(); event.stopPropagation();
       const index = tabs.findIndex(item => item.id === tab);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? 2 : (index + (event.key === "ArrowRight" ? 1 : 2)) % 3;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length-1 : (index + (event.key === "ArrowRight" ? 1 : tabs.length-1)) % tabs.length;
       setTab(tabs[next].id); document.getElementById(`${id}-${tabs[next].id}`)?.focus();
     }}>
       {tabs.map(item => <button type="button" role="tab" id={`${id}-${item.id}`} aria-selected={tab === item.id} aria-controls={`${id}-panel`} tabIndex={tab === item.id ? 0 : -1} key={item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}
     </div>
-    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
+    <div id={`${id}-panel`} className={`reader-tab-${tab}`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
       {tab === "settings" && children}
+      {tab === "notes" && companion}
+      {tab === "discussion" && discussion}
       {tab === "pages" && <><p className="reader-inspector-caption">{title}<span>{current + 1} из {pages.length} страниц</span></p><PageBrowser pages={pages} current={current} preview={preview} select={select} /></>}
-      {tab === "chapters" && <div className="reader-inspector-chapters"><p className="reader-inspector-caption">{title}</p><p>{chapterTitle ?? "Цельное произведение"}</p><nav className="reader-chapter-list" aria-label="Доступные главы">{(navigation.chapters ?? [navigation.previous,navigation.next].filter(Boolean)).map(target => target && <Link key={target.href} href={target.href} aria-current={"id" in target && target.id === chapterId ? "page" : undefined} target={target.external ? "_blank" : undefined} rel={target.external ? "noopener noreferrer" : undefined}><span>{target.title}</span><small>{target.external ? "Внешний источник ↗" : "Встроенная читалка"}</small></Link>)}</nav><Link className="reader-primary" href={tocHref}>Открыть оглавление</Link></div>}
+      {tab === "chapters" && <div className="reader-inspector-chapters"><p className="reader-inspector-caption">{title}</p><p>{chapterTitle ?? "Цельное произведение"}</p><label className="reader-chapter-search">Поиск по главам<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Номер или название…"/></label><nav className="reader-chapter-list" aria-label="Доступные главы">{(navigation.chapters ?? [navigation.previous,navigation.next].filter(Boolean)).filter(target=>target&&target.title.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru'))).map(target=>target&&<Link key={target.href} href={target.href} aria-current={"id" in target&&target.id===chapterId?"page":undefined} target={target.external?"_blank":undefined} rel={target.external?"noopener noreferrer":undefined}>{"coverUrl" in target&&target.coverUrl?<CoverImage src={target.coverUrl} alt="" fallback=""/>:<ReaderIcon name="book"/>}<span>{"volumeTitle" in target&&target.volumeTitle&&<small>{target.volumeTitle}</small>}<strong>{target.title}</strong><small>{target.external?'Внешний источник ↗':"read" in target&&target.read?'Прочитано ✓':'Встроенная читалка'}</small></span></Link>)}</nav><Link className="reader-primary" href={tocHref}>Открыть оглавление</Link></div>}
     </div>
-  </aside>;
+  </aside></>;
 }

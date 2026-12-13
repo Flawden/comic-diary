@@ -484,6 +484,13 @@
       "when": 1796515200010,
       "tag": "0068_achievement_constructor",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796515200011,
+      "tag": "0069_reader_annotations",
+      "breakpoints": true
     }
   ]
 }
