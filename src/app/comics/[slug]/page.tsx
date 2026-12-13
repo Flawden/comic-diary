@@ -1,3 +1,5 @@
+import { personalEnabled, ownReaderProfile } from "@/modules/personal/service";
+import { FavoriteButton } from "@/modules/personal/FavoriteButton";
 import {readerTargets} from "@/modules/reader/subjects";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeStory } from "@/modules/whole-comic/WholeStory";
@@ -78,6 +80,7 @@ export default async function ComicPage({
     notFound();
   }
 
+  const personalProfile = currentUser && personalEnabled() ? await ownReaderProfile(currentUser.id) : null;
   const whole = await wholeReaderView(comic.id, currentUser?.id ?? null);
   const isWhole = whole?.mode === "WHOLE";
   const commentsRefreshToken = randomUUID();
@@ -164,6 +167,7 @@ export default async function ComicPage({
           {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
             <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
           <div className="wd-hero-actions">
+            {personalProfile&&<FavoriteButton key={String(personalProfile.favorites.includes(comic.id))} comicId={comic.id} selected={personalProfile.favorites.includes(comic.id)}/>}
             {readingLink && <Link className="design-button primary" href={readingLink.href}><WorkIcon name="book" />{readingLink.hasCursor ? "Продолжить чтение" : "Читать"}</Link>}
             <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
           </div>

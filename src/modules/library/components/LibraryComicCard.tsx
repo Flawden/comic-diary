@@ -1,3 +1,4 @@
+import { FavoriteButton } from "@/modules/personal/FavoriteButton";
 import { workTypeLabels, workFormatLabels } from "@/modules/comics/work-metadata";
 import { seriesStatusLabels, caughtUpLabel } from "@/modules/comics/series-status";
 import { TrackingControl } from "./TrackingControl";
@@ -12,7 +13,7 @@ const statuses = {
   WANT_TO_READ: "В планах", READING: "Читаю", COMPLETED: "Прочитано", ON_HOLD: "На паузе",
 } as const;
 
-export function LibraryComicCard({ item, href }: { item: UserLibraryItem; href: string }) {
+export function LibraryComicCard({ item, href, favorite=false, personalEnabled=false }: { item: UserLibraryItem; href: string; favorite?:boolean;personalEnabled?:boolean }) {
   const percent = item.wholeProgress?.percent ?? (item.chapterReading.registered ? getLibraryProgressPercent(item.currentChapter, item.progressCeiling) : null);
   const rating = calculateAverageRating(item);
   const note = item.personalNote?.trim();
@@ -20,6 +21,7 @@ export function LibraryComicCard({ item, href }: { item: UserLibraryItem; href: 
     item.workType !== "UNKNOWN" ? workTypeLabels[item.workType] : null,
     item.workFormat !== "UNKNOWN" ? workFormatLabels[item.workFormat] : null].filter(Boolean);
   return <article id={`book-${item.comicId}`} className="shelf-book" aria-label={item.title}>
+    {personalEnabled&&<FavoriteButton key={String(favorite)} comicId={item.comicId} selected={favorite} compact/>}
     <RemoveFromLibraryControl comicId={item.comicId} comicTitle={item.title} variant="icon" />
     <Link href={href} className="shelf-cover">
       <CoverImage src={item.coverUrl} alt={`Обложка ${item.title}`} className="shelf-cover-image" imageClassName="object-contain" fallback="" />

@@ -27,6 +27,7 @@ function unreadRegistry(userId: number, status: UpdatesStatus = "ALL") {
     JOIN user_comics uc ON uc.comic_id = c.id
     WHERE uc.user_id = ${userId} AND uc.in_library = TRUE AND uc.tracking_enabled = TRUE
       AND (c.visibility = 'SHARED' OR (c.visibility = 'PRIVATE' AND c.owner_user_id = ${userId}))
+      AND (c.publication_status = 'PUBLISHED' OR (c.visibility = 'PRIVATE' AND c.owner_user_id = ${userId}))
       AND (${status} = 'ALL' OR uc.status::text = ${status})
   ), read_lineage(id) AS (
     SELECT r.chapter_id FROM user_chapter_reads r JOIN chapters c ON c.id = r.chapter_id

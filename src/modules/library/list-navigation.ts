@@ -2,7 +2,7 @@ type Query = Record<string, string | string[] | undefined>;
 type Origin = "catalog" | "library";
 const fields = {
   catalog: ["q", "category", "sort", "series", "type", "format"],
-  library: ["q", "status", "sort"],
+  library: ["q", "status", "sort", "favorites"],
 } as const;
 
 function filters(origin: Origin, values: Query) {

@@ -1,3 +1,4 @@
+import { ownReaderProfile, personalEnabled } from '@/modules/personal/service';
 import { getCollectionProgress } from "@/modules/library/queries/get-collection-progress";
 import { CollectionProgress } from "@/modules/library/components/CollectionProgress";
 import { comicListHref } from "@/modules/library/list-navigation";
@@ -6,6 +7,7 @@ import { ResponsiveFilterPanel } from "@/shared/components/ResponsiveFilterPanel
 import { WorkMetadataFields } from "@/modules/comics/components/WorkMetadataFields";
 import { seriesStatusLabels } from "@/modules/comics/series-status";
 import Link from "next/link";
+import { DesignIcon } from "@/shared/components/DesignIcon";
 import { LibraryComicCard } from "@/modules/library/components/LibraryComicCard";
 import { Button } from "@/shared/components/ui";
 import {
@@ -43,6 +45,7 @@ type LibraryPageProps = {
     status?: string | string[];
     sort?: string | string[];
     q?: string | string[];
+    favorites?: string | string[];
   }>;
 };
 
@@ -114,6 +117,8 @@ export default async function LibraryPage({
     getCollectionProgress(currentUser.id),
   ]);
 
+  const profile = await ownReaderProfile(currentUser.id);
+  const favoritesOnly = resolvedSearchParams.favorites === "1";
   const rawStatus =
     resolvedSearchParams.status;
 
@@ -192,6 +197,7 @@ export default async function LibraryPage({
             activeFilter,
         )
   )
+    .filter(item=>!favoritesOnly || profile.favorites.includes(item.comicId))
     .filter((item) => !query || item.title.toLocaleLowerCase("ru").includes(queryLower))
     .map((item) => {
       const averageRating =
@@ -222,26 +228,21 @@ export default async function LibraryPage({
     );
 
   return (
-    <div className="tea-library fantasy-library">
+    <div className="tea-library fantasy-library personal-library">
       <header className="library-heading library-heading-v5 fantasy-library-hero">
         <div className="fantasy-library-hero-copy">
           <p className="fantasy-library-eyebrow">Чайная Белого Дракона · Личная полка</p>
           <span className="fantasy-library-emblem" aria-hidden="true" />
-          <h1>Мой дневник</h1>
-          <p className="fantasy-library-lead">Каждая история оставляет след. Здесь хранятся твои.</p>
+          <h1><DesignIcon name="book" />Моя библиотека</h1>
+          <p className="fantasy-library-lead">Личное пространство для чтения и любимых историй. Продолжайте с того места, где остановились.</p>
         </div>
         <Link href="/catalog" className="tea-text-action fantasy-library-hero-action">
           В каталог <span aria-hidden="true">↗</span>
         </Link>
       </header>
 
-      <section className="fantasy-library-stats" aria-label="Статистика моей полки">
-        <div className="fantasy-library-stat"><strong>{library.length}</strong><span>На полке</span></div>
-        <div className="fantasy-library-stat"><strong>{readingCount}</strong><span>Читаю</span></div>
-        <div className="fantasy-library-stat"><strong>{completedCount}</strong><span>Прочитано</span></div>
-        <div className="fantasy-library-stat"><strong>{wantToReadCount}</strong><span>В планах</span></div>
-      </section>
-
+      <div className="personal-layout"><div className="personal-main">
+      {activeFilter === "ALL" && !query ? <ContinueReading items={library} listQuery={resolvedSearchParams} /> : null}
       {library.length > 0 ? (
         <nav
           aria-label="Фильтр библиотеки"
@@ -267,7 +268,7 @@ export default async function LibraryPage({
                 key={filter}
                 href={href}
                 scroll={false}
-                aria-current={isActive ? "page" : undefined}
+                aria-current={isActive && !favoritesOnly ? "page" : undefined}
                 className="library-tab"
               >
                 {filterLabels[filter]}{" "}
@@ -277,10 +278,11 @@ export default async function LibraryPage({
               </Link>
             );
           })}
+        {personalEnabled()&&<Link className="library-tab" href="/library?favorites=1" aria-current={favoritesOnly?"page":undefined}>♡ Избранное <span>{library.filter(item=>profile.favorites.includes(item.comicId)).length}</span></Link>}
         </nav>
       ) : null}
 
-      {activeFilter === "ALL" && !query ? <ContinueReading items={library} listQuery={resolvedSearchParams} /> : null}
+
 
       {library.length > 0 ? (
         <ResponsiveFilterPanel label="Поиск и сортировка" initiallyExpanded={Boolean(query) || activeSort !== "UPDATED"} className="library-mobile-filter-panel">
@@ -289,6 +291,7 @@ export default async function LibraryPage({
           key={`${activeFilter}:${activeSort}:${query}`}
           className="library-search library-search-v4"
         >
+          {favoritesOnly&&<input type="hidden" name="favorites" value="1"/>}
           {activeFilter !== "ALL" ? (
             <input
               type="hidden"
@@ -370,7 +373,7 @@ export default async function LibraryPage({
           </h2>
 
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            {query ? `По запросу «${query}» нет тайтлов в выбранном разделе.` : `Здесь появятся комиксы со статусом «${filterLabels[activeFilter]}».`}
+            {query ? `По запросу «${query}» нет тайтлов в выбранном разделе.` : favoritesOnly ? "Нажмите сердечко на карточке, чтобы добавить произведение в избранное." : `Здесь появятся комиксы со статусом «${filterLabels[activeFilter]}».`}
           </p>
 
           <Link
@@ -386,11 +389,11 @@ export default async function LibraryPage({
       ) : (
         <LibraryView>
           {filteredLibrary.map((item) => (
-            <LibraryComicCard key={item.comicId} item={item} href={comicListHref(item.slug, "library", resolvedSearchParams)} />
+            <LibraryComicCard key={item.comicId} item={item} favorite={profile.favorites.includes(item.comicId)} personalEnabled={personalEnabled()} href={comicListHref(item.slug, "library", resolvedSearchParams)} />
           ))}
         </LibraryView>
       )}
-      <CollectionProgress progress={collectionProgress} />
+      <div id="library-collections"><CollectionProgress progress={collectionProgress} /></div>
       {canUsePrivateCatalog ? (
         <details className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
           <summary className="min-h-11 cursor-pointer text-lg font-bold focus-visible:outline-2 focus-visible:outline-[var(--primary)]">Добавить личный тайтл</summary>
@@ -483,6 +486,12 @@ export default async function LibraryPage({
         </details>
       ) : null}
 
+      </div><aside className="personal-aside" aria-label="Моя полка">
+        <section className="personal-panel"><h2><DesignIcon name="star" />Мой дневник</h2><div className="personal-metrics"><div><strong>{library.length}</strong><span>На полке</span></div><div><strong>{completedCount}</strong><span>Прочитано</span></div><div><strong>{library.filter(item => item.personalNote?.trim()).length}</strong><span>С заметкой</span></div></div><Link className="design-text-link" href="/account#account-diary">Вся статистика <DesignIcon name="arrow" /></Link></section>
+        <section className="personal-panel"><h2><DesignIcon name="grid" />Быстрые действия</h2><div className="personal-shortcuts"><Link href="/library?status=WANT_TO_READ"><DesignIcon name="bookmark" />В планах <span>{wantToReadCount}</span></Link><Link href="/library?status=ON_HOLD"><DesignIcon name="clock" />На паузе <span>{onHoldCount}</span></Link><Link href="/updates"><DesignIcon name="leaf" />Обновления</Link><Link href="/account#appearance"><DesignIcon name="tea" />Оформление</Link></div></section>
+        <section className="personal-panel"><h2><DesignIcon name="clock" />Недавно на полке</h2><div className="personal-recent">{[...library].sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime()).slice(0,4).map(item=><Link key={item.comicId} href={`/comics/${item.slug}`}><span>{item.title}</span><small>{filterLabels[item.status]}</small></Link>)}</div>{library.length===0&&<p>Здесь появятся ваши истории.</p>}</section>
+        <Link className="personal-discover" href="/catalog"><span className="design-eyebrow">В вашей чайной</span><h2>Следующая любимая история</h2><span>Заглянуть в каталог <DesignIcon name="arrow" /></span></Link>
+      </aside></div>
     </div>
   );
 }

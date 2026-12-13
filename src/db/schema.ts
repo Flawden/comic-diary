@@ -1470,3 +1470,20 @@ export const readerEventReceipts=pgTable('reader_event_receipts',{
 },t=>[primaryKey({columns:[t.userId,t.editionId,t.eventId]}),foreignKey({columns:[t.userId,t.editionId],foreignColumns:[readerProgress.userId,readerProgress.editionId]})]);
 
 export const readerCanonicalRevisions=pgTable('reader_canonical_revisions',{userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),comicId:integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),revision:bigint('revision',{mode:'bigint'}).notNull().default(sql`0`)},t=>[primaryKey({columns:[t.userId,t.comicId]})]);
+
+// PERSONAL-SPACE: optional self-managed data, independent of canonical reading registers.
+export const readerProfiles = pgTable('reader_profiles', {
+ userId: integer('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),
+ bio: varchar('bio',{length:280}).notNull().default(''),
+ revision: integer('revision').notNull().default(0),
+ updatedAt: timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[check('reader_profiles_revision_check',sql`${t.revision}>=0`)]);
+export const readerProfileGenres = pgTable('reader_profile_genres', {
+ userId: integer('user_id').notNull().references(()=>readerProfiles.userId,{onDelete:'cascade'}),
+ genreId: integer('genre_id').notNull().references(()=>genres.id,{onDelete:'cascade'}),
+},t=>[primaryKey({columns:[t.userId,t.genreId]})]);
+export const readerFavorites = pgTable('reader_favorites', {
+ userId: integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),
+ comicId: integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),
+ createdAt: timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.userId,t.comicId]})]);

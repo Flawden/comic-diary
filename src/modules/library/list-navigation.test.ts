@@ -29,3 +29,5 @@ test("direct, ambiguous and external origins never become destinations", () => {
   }
   assert.equal(listReturn({from:"library", next:"https://untrusted.example"},42).href,"/library#book-42");
 });
+
+test("favorites filter survives opening a work and returning to shelf",()=>{assert.equal(roundTrip("library",{favorites:"1",sort:"TITLE",q:"чай"}).href,"/library?q=%D1%87%D0%B0%D0%B9&sort=TITLE&favorites=1#book-42");});
