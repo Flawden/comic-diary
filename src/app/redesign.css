@@ -1,27 +1,4 @@
 /* Dracoteka 1.0. Real application chrome, not a flattened mockup. */
-[data-theme="tea"] {
-  --cd-background: #101b1c;
-  --cd-surface: #182426;
-  --cd-surface-raised: #223133;
-  --cd-text-primary: #f3eee1;
-  --cd-text-secondary: #cccfc5;
-  --cd-text-muted: #abb6ad;
-  --cd-text-accent: #e6c997;
-  --cd-primary: #e2c38d;
-  --cd-primary-foreground: #192322;
-  --cd-border: #47524b;
-  --fe-page: #101b1c;
-  --fe-panel: #182426;
-  --fe-raised: #223133;
-  --fe-ink: #f3eee1;
-  --fe-muted: #bbc5bc;
-  --fe-accent: #e6c997;
-  --fe-border: #47524b;
-  --fe-action: #e2c38d;
-  --fe-on-action: #192322;
-  --fe-chrome: #111c1d;
-  --fe-chrome-nav: #111c1d;
-}
 .dracoteka-1 {
   --design-line: color-mix(in srgb, var(--text-accent) 30%, transparent);
   --design-panel: color-mix(in srgb, var(--surface) 95%, transparent);

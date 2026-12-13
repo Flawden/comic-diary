@@ -156,6 +156,11 @@ export default async function ComicPage({
               <small>{comic.publicationStatus === "HIDDEN" ? "Скрыт из публичного каталога" : "Архивный комикс"}</small>
             ) : null}
           </div>
+        <aside className="wd-hero-summary" aria-label="Описание произведения">
+          {comic.description?.trim() ? <WorkDescriptionModal text={comic.description} previewChars={245} /> :
+            <div className="wd-hero-summary-empty"><h2>Об истории</h2><p>Описание пока не добавлено.</p></div>}
+          {genreNames.length>0&&<ul className="wd-genre-tags" aria-label="Жанры произведения">{genreNames.map(name=><li key={name}>{name}</li>)}</ul>}
+        </aside>
           {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
             <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
           <div className="wd-hero-actions">
@@ -163,11 +168,7 @@ export default async function ComicPage({
             <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
           </div>
         </div>
-        <aside className="wd-hero-summary" aria-label="Описание произведения">
-          {comic.description?.trim() ? <WorkDescriptionModal text={comic.description} previewChars={245} /> :
-            <div className="wd-hero-summary-empty"><h2>Об истории</h2><p>Описание пока не добавлено.</p></div>}
-          {genreNames.length>0&&<ul className="wd-genre-tags" aria-label="Жанры произведения">{genreNames.map(name=><li key={name}>{name}</li>)}</ul>}
-        </aside>
+
       </header>
       <WorkTabs firstLabel={isWhole ? "Страницы" : "Главы"} count={isWhole ? whole.totalPages! : total} reviews={<>
         {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory internalReader={internalReading.whole} key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :

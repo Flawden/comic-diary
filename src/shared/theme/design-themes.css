@@ -1,0 +1,98 @@
+/* One palette owns application chrome, legacy components and reader appearance. */
+html[data-theme="tea"] {
+  color-scheme: dark;
+  --cd-background:#101b1c; --cd-surface:#182426; --cd-surface-raised:#223133;
+  --cd-text-primary:#f3eee1; --cd-text-secondary:#cccfc5; --cd-text-muted:#abb6ad;
+  --cd-text-accent:#e6c997; --cd-primary:#e2c38d; --cd-primary-foreground:#192322; --cd-border:#47524b;
+  --scene-veil:#101c1ee8; --scene-fade:#101c1e30; --scene-filter:none; --scene-opacity:1;
+}
+html[data-theme="paper"] {
+  color-scheme: light;
+  --cd-background:#f2ebdf; --cd-surface:#fffbf3; --cd-surface-raised:#e9decc;
+  --cd-text-primary:#352a21; --cd-text-secondary:#645343; --cd-text-muted:#76624e;
+  --cd-text-accent:#80511e; --cd-primary:#80511e; --cd-primary-foreground:#fff9ed; --cd-border:#b8a78e;
+  --scene-veil:#f7efdfFA; --scene-fade:#f7efdf90; --scene-filter:sepia(.65) saturate(.65); --scene-opacity:.65;
+}
+html[data-theme="night"] {
+  color-scheme: dark;
+  --cd-background:#0d1422; --cd-surface:#151f31; --cd-surface-raised:#233149;
+  --cd-text-primary:#e8eef8; --cd-text-secondary:#b9c7dc; --cd-text-muted:#9eafc9;
+  --cd-text-accent:#adcaef; --cd-primary:#adcaef; --cd-primary-foreground:#122138; --cd-border:#465a77;
+  --scene-veil:#0d1422ed; --scene-fade:#0d142260; --scene-filter:saturate(.45) hue-rotate(12deg); --scene-opacity:.8;
+}
+html[data-theme] {
+  --fe-page:var(--cd-background); --fe-panel:var(--cd-surface); --fe-raised:var(--cd-surface-raised);
+  --fe-ink:var(--cd-text-primary); --fe-muted:var(--cd-text-secondary); --fe-accent:var(--cd-text-accent);
+  --fe-border:var(--cd-border); --fe-action:var(--cd-primary); --fe-on-action:var(--cd-primary-foreground);
+  --fe-chrome:var(--cd-surface); --fe-chrome-nav:var(--cd-surface); --wd-gold:var(--cd-text-accent);
+}
+html[data-theme] .reader-integration {
+  --reader-bg:var(--cd-background); --reader-panel:var(--cd-surface); --reader-ink:var(--cd-text-primary);
+  --reader-soft:var(--cd-text-secondary); --reader-gold:var(--cd-text-accent); --reader-line:var(--cd-border);
+}
+html[data-theme] .home-feature { background:var(--cd-surface); color:var(--cd-text-primary); }
+html[data-theme] .home-feature-art { filter:var(--scene-filter); opacity:var(--scene-opacity); }
+html[data-theme] .home-feature::after { background:linear-gradient(90deg,var(--scene-veil) 0%,var(--scene-veil) 30%,var(--scene-fade) 100%); }
+html[data-theme] .home-feature :is(.design-eyebrow,.home-feature-tag,.home-feature-signature) { color:var(--cd-text-accent); }
+html[data-theme] .home-feature-tag { background:var(--cd-surface-raised); }
+html[data-theme] .home-feature .design-button:not(.primary), html[data-theme] .design-catalog .catalog-hero-library { color:var(--cd-text-primary); background:var(--cd-surface); border-color:var(--cd-border); }
+html[data-theme] .design-catalog .catalog-hero { background:linear-gradient(90deg,var(--scene-veil),var(--scene-fade)),url('/images/dracoteka-1/white-dragon-1600.webp') center/cover; }
+html[data-theme] .design-catalog .catalog-hero :is(h1,p) { color:var(--cd-text-primary); }
+html[data-theme] :is(.home-tea-art,.home-category,.discover-tea-card) { color:var(--cd-text-primary); background-image:linear-gradient(0deg,var(--scene-veil),var(--scene-fade)),url('/images/fantasy-editorial/catalog/catalog-corner-left.webp'); }
+html[data-theme] :is(.home-tea-art,.home-category,.discover-tea-card) :is(p,.design-eyebrow,span) { color:inherit; }
+html[data-theme] .home-reading-item progress::-webkit-progress-value { background:var(--cd-text-accent); }
+html[data-theme] .home-reading-item progress::-moz-progress-bar { background:var(--cd-text-accent); }
+html[data-theme] .theme-preview-night { background:#0d1422; border-color:#465a77; }
+html[data-theme] .theme-preview-paper { background:#f2ebdf; border-color:#b8a78e; }
+html[data-theme] .theme-preview-tea { background:#101b1c; border-color:#47524b; }
+.dracoteka-1 .catalog-more-filters { border:0; padding:0; margin:0; grid-column:1/-1; min-width:0; }
+.dracoteka-1 .catalog-filter-fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:0; }
+.dracoteka-1 .catalog-filters label>span { font-size:11px; }
+.home-feature-controls { position:absolute; bottom:16px; left:32px; right:20px; display:flex; align-items:center; gap:8px; }
+.home-feature-controls button { width:32px; height:32px; border:1px solid var(--design-line); border-radius:50%; background:var(--surface); color:var(--text-primary); cursor:pointer; }
+.home-feature-controls button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.home-feature-copy { padding-bottom:35px; }
+.home-feature-signature { display:none; }
+@media(max-width:700px) {
+  .dracoteka-1 .catalog-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html[data-theme] .home-feature::after { background:linear-gradient(0deg,var(--scene-veil) 25%,var(--scene-fade)); }
+  .home-feature-controls { left:20px; }
+}
+html[data-theme] .reader-integration { --reader-text:var(--cd-text-primary); }
+html[data-theme] .wd-work .wd-hero { grid-template-columns:minmax(140px,220px) minmax(0,1fr); min-height:330px; color:var(--cd-text-primary); }
+html[data-theme] .wd-work .wd-identity { color:var(--cd-text-primary); text-shadow:none; }
+html[data-theme] .wd-work .wd-identity :is(h1,.wd-hero-eyebrow,.wd-hero-meta) { color:var(--cd-text-primary); text-shadow:none; }
+html[data-theme] .wd-work .wd-hero--banner::before { background:linear-gradient(90deg,var(--scene-veil),var(--scene-fade)); }
+html[data-theme] .wd-work .wd-hero-summary { padding:0; border:0; background:none; width:100%; }
+html[data-theme] .wd-work .wd-hero-summary :is(.wd-story-block,.wd-hero-summary-empty) { padding:0; background:none; border:0; }
+html[data-theme] .wd-work .wd-hero-summary :is(h2,p,summary,.wd-story-text) { color:var(--cd-text-secondary); }
+html[data-theme] .wd-work .wd-hero-summary h2 { display:none; }
+html[data-theme] .wd-work .wd-hero-summary summary b { color:var(--cd-text-accent); }
+.reader-chapter-list { max-height:52dvh; overflow:auto; overscroll-behavior:contain; }
+.reader-chapter-list a[aria-current=page] { border-color:var(--reader-gold); background:color-mix(in srgb,var(--reader-gold) 10%,var(--reader-panel)); }
+.theme-quick-switch { position:relative; flex-shrink:0; }
+.theme-quick-switch select { border:1px solid var(--design-line); border-radius:20px; min-height:40px; max-width:105px; padding:7px 10px; background:var(--surface); color:var(--text-primary); font-size:11px; }
+.theme-quick-switch [role=alert] { position:absolute; top:100%; right:0; padding:12px; width:200px; background:var(--surface); border:1px solid var(--border); z-index:60; }
+@media(max-width:700px) {
+ html[data-theme] .wd-work .wd-hero { grid-template-columns:100px minmax(0,1fr); padding:18px; min-height:0; }
+ .dracoteka-1 .tea-header-inner { gap:12px; }
+ .theme-quick-switch select { max-width:92px; min-height:40px; }
+}
+html[data-theme] body.dracoteka-1 .wd-work .wd-hero-summary .wd-story-block { box-shadow:none; text-shadow:none; color:var(--cd-text-secondary); }
+html[data-theme] body.dracoteka-1 .wd-work .wd-hero-summary .wd-story-block :is(p,summary,.wd-story-text) { color:var(--cd-text-secondary); text-shadow:none; }
+html[data-theme] body.dracoteka-1 .wd-work .wd-hero-progress { background:var(--cd-surface-raised); color:var(--cd-text-primary); border-color:var(--cd-border); }
+html[data-theme] body.dracoteka-1 .wd-work .wd-hero-progress :is(p,strong) { color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .wd-work .wd-shelf :is(button,a) { background:var(--cd-surface); color:var(--cd-text-primary); border-color:var(--cd-border); text-shadow:none; }
+@media(max-width:700px) {
+ html[data-theme] body.dracoteka-1 .wd-work .wd-hero { display:flex; flex-direction:column; align-items:stretch; gap:20px; }
+ html[data-theme] body.dracoteka-1 .wd-work .wd-cover { align-self:center; width:140px; max-width:45%; }
+ html[data-theme] body.dracoteka-1 .wd-work .wd-identity { display:flex; width:100%; min-width:0; gap:14px; }
+ html[data-theme] body.dracoteka-1 .wd-work .wd-identity h1 { font-size:32px; }
+ html[data-theme] body.dracoteka-1 .wd-work .wd-hero-summary { grid-column:auto; }
+}
+/* Retire the old inset/shadow ornament so Paper stays crisp and readable. */
+html[data-theme] body.dracoteka-1 .design-catalog { --primary-foreground:var(--cd-primary-foreground); }
+html[data-theme] body.dracoteka-1 .design-catalog :is(.catalog-shelf,.catalog-book) { box-shadow:none; }
+html[data-theme] body.dracoteka-1 .design-catalog .catalog-hero :is(h1,p,a) { text-shadow:none; box-shadow:none; }
+html[data-theme] body.dracoteka-1 .design-catalog .catalog-filters :is(input,select) { box-shadow:none; background:var(--cd-surface-raised); color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .design-catalog .catalog-filters input::placeholder { color:var(--cd-text-muted); opacity:1; }

@@ -251,8 +251,8 @@ export default async function CatalogPage({
               )}
             </select>
           </label>          <Button type="submit" className="catalog-search-button">Найти</Button>
-          <details className="catalog-more-filters" open={categorySlug !== null || seriesStatus !== null || workType !== null || workFormat !== null}>
-            <summary>Фильтры <span>Категория, тип и статус выпуска</span></summary>
+          <fieldset className="catalog-more-filters">
+            <legend className="sr-only">Фильтры каталога</legend>
             <div className="catalog-filter-fields">
           <label className="block">
             <span className="mb-2 block text-sm font-medium">
@@ -304,7 +304,7 @@ export default async function CatalogPage({
               {Object.entries(workFormatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>            </div>
-          </details>
+          </fieldset>
 
         </form>
         </ResponsiveFilterPanel>

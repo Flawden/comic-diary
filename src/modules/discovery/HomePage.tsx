@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HeroSpotlight } from "./HeroSpotlight";
 import { getCurrentUser } from "@/modules/auth/request-identity";
 import { getComics, getPublishedCatalogCategories } from "@/modules/comics/queries/get-comics";
 import { getUserLibrary, type UserLibraryItem } from "@/modules/library/queries/get-user-library";
@@ -24,25 +25,10 @@ export default async function HomePage() {
   const [user, comics, categories] = await Promise.all([getCurrentUser(), getComics({ sort: "UPDATED_DESC" }), getPublishedCatalogCategories()]);
   const library = user ? await getUserLibrary(user.id) : [];
   const reading = library.filter(item => item.status === "READING" && item.publicationStatus === "PUBLISHED");
-  const featured = comics[0];
 
   return <div className="discovery-home">
     <div className="home-main">
-      <section className="home-feature" aria-labelledby="home-feature-title">
-        <div className="home-feature-art" aria-hidden="true" />
-        {featured && <Link href={`/comics/${featured.slug}`} className="home-feature-cover" tabIndex={-1} aria-hidden="true"><CoverImage src={featured.coverUrl} alt="" fallback={featured.title} /></Link>}
-        <div className="home-feature-copy">
-          <p className="design-eyebrow"><DesignIcon name="leaf" /> Белый Дракон · Чайная историй</p>
-          <h1 id="home-feature-title">{featured?.title ?? "У каждой истории есть своё место"}</h1>
-          <p className="home-feature-tag">{featured?.categoryName ?? "Добро пожаловать в Dracoteka"}</p>
-          <p className="home-feature-description">{featured?.description || "Налейте чаю и откройте новую историю. Любимые произведения, главы и ваше место в книге — всегда рядом."}</p>
-          <div className="home-feature-actions">
-            <Link className="design-button primary" href={featured ? `/comics/${featured.slug}` : "/catalog"}><DesignIcon name="book" />{featured ? "Открыть историю" : "В каталог"}<DesignIcon name="arrow" /></Link>
-            <Link className="design-button" href="/library"><DesignIcon name="bookmark" />Моя библиотека</Link>
-          </div>
-        </div>
-        <span className="home-feature-signature" aria-hidden="true">Новая история начинается здесь</span>
-      </section>
+      <HeroSpotlight comics={comics.slice(0, 5).map(({id,slug,title,coverUrl,description,categoryName}) => ({id,slug,title,coverUrl,description,categoryName}))} />
 
       {reading.length > 0 && <section className="home-section" aria-labelledby="home-continue-title">
         <div className="home-section-heading"><h2 id="home-continue-title"><DesignIcon name="book" />Продолжить чтение</h2><Link href="/library?status=READING">Всё на полке <DesignIcon name="arrow" /></Link></div>

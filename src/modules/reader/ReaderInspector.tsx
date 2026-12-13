@@ -31,10 +31,10 @@ function PageBrowser({ pages, current, preview, select }: { pages: Page[]; curre
   </div>;
 }
 
-export function ReaderInspector({ pages, current, preview, select, close, title, chapterTitle, tocHref, navigation, children }: {
+export function ReaderInspector({ pages, current, preview, select, close, title, chapterTitle, tocHref, navigation, chapterId, children }: {
   pages: Page[]; current: number; preview?: string; select: (index: number) => void; close: () => void;
   title: string; chapterTitle: string | null; tocHref: string;
-  navigation: { previous: Destination; next: Destination }; children: ReactNode;
+  navigation: { previous: Destination; next: Destination; chapters?: {id:number;title:string;href:string;external:boolean}[] }; chapterId?:number|null; children: ReactNode;
 }) {
   const [tab, setTab] = useState("settings");
   const id = useId();
@@ -53,10 +53,7 @@ export function ReaderInspector({ pages, current, preview, select, close, title,
     <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
       {tab === "settings" && children}
       {tab === "pages" && <><p className="reader-inspector-caption">{title}<span>{current + 1} из {pages.length} страниц</span></p><PageBrowser pages={pages} current={current} preview={preview} select={select} /></>}
-      {tab === "chapters" && <div className="reader-inspector-chapters"><p className="reader-inspector-caption">{title}</p><p>{chapterTitle ?? "Цельное произведение"}</p>{(["previous", "next"] as const).map(key => {
-        const target = navigation[key];
-        return target && <Link key={key} href={target.href} target={target.external ? "_blank" : undefined} rel={target.external ? "noopener noreferrer" : undefined}><small>{key === "previous" ? "Предыдущая глава" : "Следующая глава"}{target.external ? " · внешний источник" : ""}</small>{target.title}</Link>;
-      })}<Link className="reader-primary" href={tocHref}>Открыть оглавление</Link></div>}
+      {tab === "chapters" && <div className="reader-inspector-chapters"><p className="reader-inspector-caption">{title}</p><p>{chapterTitle ?? "Цельное произведение"}</p><nav className="reader-chapter-list" aria-label="Доступные главы">{(navigation.chapters ?? [navigation.previous,navigation.next].filter(Boolean)).map(target => target && <Link key={target.href} href={target.href} aria-current={"id" in target && target.id === chapterId ? "page" : undefined} target={target.external ? "_blank" : undefined} rel={target.external ? "noopener noreferrer" : undefined}><span>{target.title}</span><small>{target.external ? "Внешний источник ↗" : "Встроенная читалка"}</small></Link>)}</nav><Link className="reader-primary" href={tocHref}>Открыть оглавление</Link></div>}
     </div>
   </aside>;
 }

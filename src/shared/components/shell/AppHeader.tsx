@@ -1,9 +1,11 @@
+import type { ThemeId } from "@/shared/theme/themes";
 import Link from "next/link";
+import { ThemeQuickSwitch } from "@/shared/theme/ThemeQuickSwitch";
 import { DragonMark } from "@/shared/components/DesignIcon";
 import { AppNavigation } from "./AppNavigation";
 import { ProfileEntryMenu } from "./ProfileEntryMenu";
 
-export function AppHeader() {
+export function AppHeader({ initialTheme }: { initialTheme: ThemeId }) {
   return (
     <header className="tea-header">
       <a href="#main-content" className="skip-link">К содержимому</a>
@@ -16,6 +18,7 @@ export function AppHeader() {
           </span>
         </Link>
         <AppNavigation />
+        <ThemeQuickSwitch initialTheme={initialTheme} />
         <ProfileEntryMenu />
       </div>
     </header>

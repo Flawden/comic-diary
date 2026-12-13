@@ -8,6 +8,7 @@ import { AppShell } from "@/shared/components/shell";
 
 import "./globals.css";
 import "./redesign.css";
+import "@/shared/theme/design-themes.css";
 
 export function generateMetadata(): Metadata {
   const staging = process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging";
@@ -33,7 +34,7 @@ export default async function RootLayout({
             STAGE · Тестовая среда · Данные тестовые · Письма не отправляются
           </aside>
         )}
-        <AppShell>
+        <AppShell initialTheme={theme}>
           {children}
         </AppShell>
       </body>

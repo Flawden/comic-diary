@@ -19,10 +19,10 @@ export async function resolveSubject(c:PoolClient,comicId:number,actor:Invitatio
  return {...b,chapter_id:null,chapter_title:null,volume_title:null,kind:null};
 }
 export async function chapterNavigation(c:PoolClient,b:Awaited<ReturnType<typeof resolveSubject>>){
- if(!b.chapter_id)return {previous:null,next:null};
+ if(!b.chapter_id)return {previous:null,next:null,chapters:[]};
  const rows=(await c.query("SELECT h.id,h.display_code,h.title,h.source_url,e.id AS edition_id FROM chapters h LEFT JOIN reader_editions e ON e.id=h.published_reader_edition_id AND e.comic_id=h.comic_id AND e.chapter_id=h.id AND e.state='PUBLISHED' WHERE h.comic_id=$1 AND h.kind=$2 AND h.status='RELEASED' ORDER BY h.sort_order,h.id",[b.id,b.kind])).rows;
  const accessible=rows.flatMap(h=>{const external=safeSource(h.source_url)||safeSource(b.source_url);return h.edition_id||external?[{id:h.id,title:[h.display_code,h.title].filter(Boolean).join(' · ')||'Глава',href:h.edition_id?subjectHref(b.id,h.id):external!,external:!h.edition_id}]:[];});
- const i=accessible.findIndex(h=>h.id===b.chapter_id);return {previous:i>0?accessible[i-1]:null,next:i>=0?accessible[i+1]??null:null};
+ const i=accessible.findIndex(h=>h.id===b.chapter_id);return {previous:i>0?accessible[i-1]:null,next:i>=0?accessible[i+1]??null:null,chapters:accessible};
 }
 export type ReaderTarget={href:string;chapterId:number|null;hasCursor:boolean};
 export async function readerTargets(comicId:number,viewerId:number|null):Promise<{whole:ReaderTarget|null;chapters:Record<number,ReaderTarget>;resume:ReaderTarget|null}>{

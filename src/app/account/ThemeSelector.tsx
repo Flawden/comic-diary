@@ -1,23 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { themes, THEME_COOKIE, type ThemeId } from "@/shared/theme/themes";
+import { persistTheme, useTheme } from "@/shared/theme/client";
+import { themes, type ThemeId } from "@/shared/theme/themes";
 
 const descriptions: Record<ThemeId, { label: string; detail: string }> = {
-  night: { label: "Ночная", detail: "Тёплый графит и чайный акцент" },
-  paper: { label: "Бумажная", detail: "Светлый фон и тёплые оттенки" },
-  tea: { label: "Чайная", detail: "Тёмный фон и мягкий зелёный акцент" },
+  night: { label: "Ночная", detail: "Глубокий синий графит и серебряный акцент" },
+  paper: { label: "Бумажная", detail: "Светлый пергамент, коричневые чернила и бронза" },
+  tea: { label: "Чайная", detail: "Тёмный нефрит, сливочный текст и тёплое золото" },
 };
 
-function persistTheme(theme: ThemeId): boolean {
-  document.cookie = `${THEME_COOKIE}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
-  const saved = document.cookie.split(";").some((part) => part.trim() === `${THEME_COOKIE}=${theme}`);
-  if (saved) document.documentElement.setAttribute("data-theme", theme);
-  return saved;
-}
-
 export function ThemeSelector({ initialTheme }: { initialTheme: ThemeId }) {
-  const [selected, setSelected] = useState(initialTheme);
+  const selected = useTheme(initialTheme);
   const [message, setMessage] = useState("");
 
   function choose(theme: ThemeId) {
@@ -26,7 +20,6 @@ export function ThemeSelector({ initialTheme }: { initialTheme: ThemeId }) {
         setMessage("Браузер не разрешил сохранить тему. Проверьте настройки cookie.");
         return;
       }
-      setSelected(theme);
       setMessage(`Тема «${descriptions[theme].label}» сохранена.`);
     } catch {
       setMessage("Не удалось сохранить тему. Попробуйте ещё раз.");
