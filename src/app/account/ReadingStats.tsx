@@ -50,7 +50,7 @@ export function ReadingStats({ stats }: { stats: UserReadingStats }) {
       ) : null}
       </details>
       {stats.titles === 0 ? (
-        <Link href="/" className="mt-4 inline-flex min-h-11 items-center font-semibold text-[var(--primary)] hover:underline">Найти первый тайтл →</Link>
+        <Link href="/catalog" className="mt-4 inline-flex min-h-11 items-center font-semibold text-[var(--primary)] hover:underline">Найти первый тайтл →</Link>
       ) : null}
     </section>
   );

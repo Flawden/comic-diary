@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/shared/components/shell";
 
 import "./globals.css";
+import "./redesign.css";
 
 export function generateMetadata(): Metadata {
   const staging = process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging";
@@ -26,7 +27,7 @@ export default async function RootLayout({
 
   return (
     <html lang="ru" data-theme={theme}>
-      <body>
+      <body className="dracoteka-1">
         {process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging" && (
           <aside aria-label="Тестовая среда" style={{ background: "#7b341e", color: "#fff", padding: "8px 16px", textAlign: "center" }}>
             STAGE · Тестовая среда · Данные тестовые · Письма не отправляются

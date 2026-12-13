@@ -230,7 +230,7 @@ export default async function LibraryPage({
           <h1>Мой дневник</h1>
           <p className="fantasy-library-lead">Каждая история оставляет след. Здесь хранятся твои.</p>
         </div>
-        <Link href="/" className="tea-text-action fantasy-library-hero-action">
+        <Link href="/catalog" className="tea-text-action fantasy-library-hero-action">
           В каталог <span aria-hidden="true">↗</span>
         </Link>
       </header>
@@ -357,7 +357,7 @@ export default async function LibraryPage({
           </p>
 
           <Link
-            href="/"
+            href="/catalog"
             className="mt-5 inline-flex rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Перейти в каталог

@@ -132,6 +132,8 @@ export default async function ComicPage({
     (chapter) => chapter.status === "RELEASED" || chapter.status === "SCHEDULED" ||
       (chapter.status === "ARCHIVED" && readIds.includes(chapter.id)),
   );
+  const firstInternal = visibleChapters.find(chapter => chapter.status === "RELEASED" && chapter.kind === "MAIN" && internalReading.chapters[chapter.id]);
+  const readingLink = internalReading.resume ?? internalReading.whole ?? (firstInternal ? internalReading.chapters[firstInternal.id] : null);
   return <WorkPreferences key={comic.id} comicId={comic.id} initial={readingState?.promptChapterRating ?? true}>
     <WorkChapterProgressProvider key={comic.id} readIds={readIds}>
     <article className="wd-work">
@@ -157,6 +159,7 @@ export default async function ComicPage({
           {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
             <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
           <div className="wd-hero-actions">
+            {readingLink && <Link className="design-button primary" href={readingLink.href}><WorkIcon name="book" />{readingLink.hasCursor ? "Продолжить чтение" : "Читать"}</Link>}
             <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
           </div>
         </div>
