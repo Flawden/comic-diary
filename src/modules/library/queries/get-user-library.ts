@@ -38,6 +38,7 @@ export async function getUserLibrary(
       totalChapters: comics.totalChapters,
       categoryName: categories.name,
       visibility: comics.visibility,
+      publicationStatus: comics.publicationStatus,
       ownerUserId: comics.ownerUserId,
       status: userComics.status,
       currentChapter: userComics.currentChapter,

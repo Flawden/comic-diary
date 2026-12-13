@@ -23,7 +23,7 @@ function ReadingShelf({ items, compact = false }: { items: UserLibraryItem[]; co
 export default async function HomePage() {
   const [user, comics, categories] = await Promise.all([getCurrentUser(), getComics({ sort: "UPDATED_DESC" }), getPublishedCatalogCategories()]);
   const library = user ? await getUserLibrary(user.id) : [];
-  const reading = library.filter(item => item.status === "READING");
+  const reading = library.filter(item => item.status === "READING" && item.publicationStatus === "PUBLISHED");
   const featured = comics[0];
 
   return <div className="discovery-home">
