@@ -78,12 +78,18 @@ export async function read(actor:InvitationActor,comicId:number,previewId?:strin
  }
  let resumeNotice:string|null=null;
  if(canSave&&!(await c.query('SELECT 1 FROM reader_cursors WHERE user_id=$1 AND edition_id=$2',[actor.userId,id])).rowCount){
-  const last=(await c.query(`SELECT cur.page_offset,cur.mode,op.logical_page_id,op.sha256 FROM reader_cursors cur JOIN reader_editions oe ON oe.id=cur.edition_id JOIN reader_pages op ON op.id=cur.page_id
+  const last=(await c.query(`SELECT cur.page_offset,cur.mode,cur.updated_at,op.logical_page_id,op.sha256,prev.completed,prev.baseline_revision FROM reader_cursors cur JOIN reader_editions oe ON oe.id=cur.edition_id JOIN reader_pages op ON op.id=cur.page_id LEFT JOIN reader_progress prev ON prev.user_id=cur.user_id AND prev.edition_id=cur.edition_id
    WHERE cur.user_id=$1 AND oe.comic_id=$2 AND oe.chapter_id IS NOT DISTINCT FROM $3 AND oe.id<>$4 ORDER BY cur.updated_at DESC,cur.edition_id LIMIT 1`,[actor.userId,comicId,b.chapter_id,id])).rows[0];
-  if(last){
+  const mapping=e.legacy_page_map as {pageIds?:string[]}|null;
+  const declared=b.chapter_id==null&&mapping?.pageIds?.length?(await c.query('SELECT updated_at FROM whole_comic_progress WHERE user_id=$1 AND comic_id=$2',[actor.userId,comicId])).rows[0]:null;
+  const preferDeclared=declared&&(!last||(last.baseline_revision===null&&last.completed!==state.legacyPages)||declared.updated_at.getTime()>=last.updated_at.getTime());
+  if(last&&!preferDeclared){
    const same=(await c.query('SELECT id FROM reader_pages WHERE edition_id=$1 AND logical_page_id=$2 AND sha256=$3',[id,last.logical_page_id,last.sha256])).rows[0];
    if(same)await c.query('INSERT INTO reader_cursors(user_id,edition_id,page_id,page_offset,mode) VALUES($1,$2,$3,$4,$5)',[actor.userId,id,same.id,last.page_offset,last.mode]);
    else resumeNotice='Страница сохранённой позиции заменена или удалена. Открыто начало новой редакции; исторические отметки сохранены.';
+  }else if(declared&&mapping?.pageIds?.length){
+   const page=mapping.pageIds[Math.min(state.legacyPages,mapping.pageIds.length-1)];
+   await c.query("INSERT INTO reader_cursors(user_id,edition_id,page_id,page_offset,mode) VALUES($1,$2,$3,0,'single')",[actor.userId,id,page]);
   }else if(state.legacyPages>0)resumeNotice='Исторический прогресс сохранён. Точная позиция в читалке ещё не была сохранена.';
  }
  const snap=await snapshot(c,id,actor.userId);if(!previewId)delete snap.edition.legacy_page_map;else snap.progress={completed:0,revision:0,page_id:snap.pages[0]?.id,page_offset:0,mode:'vertical'};

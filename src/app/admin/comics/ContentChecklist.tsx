@@ -1,0 +1,23 @@
+"use client";
+import {useEffect,useRef,useState} from 'react';
+type Chapter={status:string;kind?:string;volumeNumber?:number|null};
+type Item={key:string;label:string;done:boolean;required:boolean;target:string};
+/** Presentation of the existing form's validity; never a publication permission gate. */
+export function ContentChecklist({comicId,mode,chapters,onMetadata,onChapters}:{comicId:number;mode:string;chapters:Chapter[];onMetadata:()=>void;onChapters:()=>void}){
+ const host=useRef<HTMLDetailsElement>(null),[items,setItems]=useState<Item[]>([]),[wholeTotal,setWholeTotal]=useState<number|null>(null);
+ useEffect(()=>{const c=new AbortController();fetch(`/api/admin/catalog/comics/${comicId}/reading`,{signal:c.signal,cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d)setWholeTotal(d.totalPages);}).catch(()=>{});return()=>c.abort();},[comicId,mode]);
+ useEffect(()=>{const article=host.current?.closest('article');if(!article)return;let frame=0;
+ const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const form=article.querySelector<HTMLFormElement>('form[data-comic-metadata]');if(!form)return;const next:Item[]=[];
+ for(const field of form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('[required][name]')){const label=field.closest('label')?.textContent?.split('*')[0]?.trim()||field.name;next.push({key:field.name,label,done:field.validity.valid,required:true,target:`[name="${field.name}"]`});}
+ for(const[name,label]of [['description','Описание'],['authorName','Автор'],['translatorName','Переводчик'],['coverUrl','Обложка'],['sourceUrl','Внешний источник']]){const field=form.elements.namedItem(name) as HTMLInputElement|null;next.push({key:name,label,done:!!field?.value.trim()&&field.validity.valid,required:false,target:`[name="${name}"]`});}
+ const wholeInput=article.querySelector<HTMLInputElement>('.whole-editor [data-whole-total]');
+ if(mode==='WHOLE')next.push({key:'pages',label:'Количество страниц WHOLE',done:wholeInput?!!wholeInput.value&&wholeInput.validity.valid:(wholeTotal??0)>0,required:true,target:'.whole-editor [data-whole-total]'});
+ else{next.push({key:'chapters',label:'Вышедшие главы',done:chapters.some(c=>c.status==='RELEASED'),required:false,target:'chapters'});if(mode==='MULTI')next.push({key:'volumes',label:'Главы распределены по томам',done:chapters.some(c=>c.volumeNumber!=null),required:false,target:'chapters'});}
+ setItems(current=>JSON.stringify(current)===JSON.stringify(next)?current:next);});};
+ article.addEventListener('input',update);article.addEventListener('change',update);article.addEventListener('toggle',update,true);const observer=new MutationObserver(update);observer.observe(article,{childList:true,subtree:true});update();
+ return()=>{cancelAnimationFrame(frame);observer.disconnect();article.removeEventListener('input',update);article.removeEventListener('change',update);article.removeEventListener('toggle',update,true);};
+ },[mode,chapters,wholeTotal]);
+ function jump(item:Item){if(item.target==='chapters'){onChapters();return;}onMetadata();requestAnimationFrame(()=>{const article=host.current?.closest('article');if(!article)return;let field=(item.key==='pages'?article:article.querySelector('form[data-comic-metadata]'))?.querySelector<HTMLElement>(item.target);const dialog=field?.closest('dialog');if(dialog instanceof HTMLDialogElement&&!dialog.open)dialog.showModal();if(field instanceof HTMLInputElement&&field.type==='hidden')field=field.parentElement?.querySelector<HTMLElement>('input[type=file],button')??field;if(!field&&item.key==='pages'){const d=article.querySelector<HTMLDetailsElement>('.whole-editor');if(d)d.open=true;d?.scrollIntoView({block:'center'});return;}for(let parent=field?.parentElement;parent&&parent!==article;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;field?.scrollIntoView({block:'center',behavior:'smooth'});field?.focus({preventScroll:true});});}
+ const done=items.filter(i=>i.done).length;
+ return <details ref={host} className="content-checklist"><summary>Заполнение карточки: {items.length?Math.round(done/items.length*100):0}% · {done} из {items.length}</summary><p>Проверяется текущее содержимое полей. Несохранённые правки нужно сохранить обычной кнопкой. Дополнительные сведения не блокируют публикацию.</p>{[true,false].map(required=><section key={String(required)}><h4>{required?'Обязательные сведения':'Дополнительные сведения'}</h4><ul>{items.filter(i=>i.required===required).map(i=><li key={i.key}><button type="button" onClick={()=>jump(i)}><span aria-hidden="true">{i.done?'✓':'○'}</span> {i.label}<small>{i.done?'Заполнено':'Перейти к полю'}</small></button></li>)}</ul></section>)}</details>;
+}

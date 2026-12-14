@@ -40,6 +40,11 @@ async function writeReview(actor:Actor,input:unknown,ratingOnly=false){const v=r
  await lockTarget(c.tx,v);requireUnrestricted(c);
  const [old]=await c.tx.select().from(reviews).where(and(whereTarget(v),eq(reviews.userId,actor.userId))).for('update');
  if(old?.hiddenAt)throw new CommunityError(403,'review_hidden');
+ // Retire chapter prose writes without erasing old text or breaking score-only clients.
+ if(v.chapterId!==null&&!ratingOnly){
+   if(v.body!==''&&v.body!==old?.body)throw new CommunityError(400,'chapter_text_retired');
+   v.body=old?.body??'';v.spoiler=old?.spoiler??false;
+ }
  // A score-only edit must preserve previously written chapter text and its spoiler flag.
  if(ratingOnly){v.body=old?.body??'';v.spoiler=old?.spoiler??false;}
  const fields=v.chapterId===null?{ratingPlot:v.scores[0],ratingCharacters:v.scores[1],ratingArt:v.scores[2],ratingDepth:v.scores[3],ratingWorld:v.scores[4],rating:null}:

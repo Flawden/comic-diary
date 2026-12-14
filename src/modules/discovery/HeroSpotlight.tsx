@@ -3,13 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { CoverImage } from "@/shared/components/media";
 import { DesignIcon } from "@/shared/components/DesignIcon";
-type Story = {id:number;slug:string;title:string;coverUrl:string|null;description:string|null;categoryName:string|null};
+type Story = {id:number;slug:string;title:string;coverUrl:string|null;coverMobileUrl?:string|null;description:string|null;categoryName:string|null};
 export function HeroSpotlight({comics}:{comics:Story[]}) {
   const [index,setIndex]=useState(0);
   const featured=comics[index];
   return <section className="home-feature" aria-labelledby="home-feature-title" aria-roledescription="карусель">
     <div className="home-feature-art" aria-hidden="true" />
-    {featured && <Link href={`/comics/${featured.slug}`} className="home-feature-cover" tabIndex={-1} aria-hidden="true"><CoverImage src={featured.coverUrl} alt="" fallback={featured.title} /></Link>}
+    {featured && <Link href={`/comics/${featured.slug}`} className="home-feature-cover" tabIndex={-1} aria-hidden="true"><CoverImage src={featured.coverUrl} mobileSrc={featured.coverMobileUrl} alt="" fallback={featured.title} /></Link>}
     <div className="home-feature-copy" aria-live="polite" aria-atomic="true">
       <p className="design-eyebrow"><DesignIcon name="leaf" />Белый Дракон · Чайная историй</p>
       <h1 id="home-feature-title">{featured?.title ?? "У каждой истории есть своё место"}</h1>

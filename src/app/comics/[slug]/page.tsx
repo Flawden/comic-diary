@@ -141,11 +141,12 @@ export default async function ComicPage({
     <WorkChapterProgressProvider key={comic.id} readIds={readIds}>
     <article className="wd-work">
       <Link href={back.href} className="reader-back">← {back.label}</Link>
-      <header className={`wd-hero${comic.bannerUrl ? " wd-hero--banner" : ""}`}
-        style={comic.bannerUrl ? {
+      <header className={`wd-hero${comic.bannerUrl||comic.bannerMobileUrl ? " wd-hero--banner" : ""}`}
+        style={comic.bannerUrl&&!comic.bannerMobileUrl ? {
           backgroundImage: `url("${comic.bannerUrl}"), url("/art/reader-hills.svg")`,
         } : undefined}>
-        <CoverImage src={comic.coverUrl} alt={`Обложка: ${comic.title}`} className="wd-cover" imageClassName="object-contain" fallback={comic.title}/>
+        {comic.bannerMobileUrl&&<CoverImage src={comic.bannerUrl??comic.bannerMobileUrl} mobileSrc={comic.bannerMobileUrl} alt="" decorative className="wd-responsive-banner"/>}
+        <CoverImage src={comic.coverUrl} mobileSrc={comic.coverMobileUrl} alt={`Обложка: ${comic.title}`} className="wd-cover" imageClassName="object-contain" fallback={comic.title}/>
         <div className="wd-identity">
           <p className="wd-hero-eyebrow">{comic.categoryName}</p>
           <h1 className={Array.from(comic.title).length > 20 ? "wd-title--long" : undefined}>{comic.title}</h1>

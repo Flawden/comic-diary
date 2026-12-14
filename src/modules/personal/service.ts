@@ -55,7 +55,7 @@ export async function readingHistory(userId:number){
 
 export async function favoriteBooks(userId:number,limit=8,offset=0){
  if(!personalEnabled())return [];
- return (await pool.query("SELECT c.id,c.title,c.slug,c.cover_url FROM reader_favorites f JOIN comics c ON c.id=f.comic_id WHERE f.user_id=$1 AND (c.visibility='PRIVATE' AND c.owner_user_id=$1 OR c.visibility='SHARED' AND c.publication_status='PUBLISHED') ORDER BY f.created_at DESC,c.id LIMIT $2 OFFSET $3",[userId,limit,offset])).rows as {id:number;title:string;slug:string;cover_url:string|null}[];
+ return (await pool.query("SELECT c.id,c.title,c.slug,c.cover_url,ma.cover_mobile FROM reader_favorites f JOIN comics c ON c.id=f.comic_id LEFT JOIN comic_mobile_art ma ON ma.comic_id=c.id WHERE f.user_id=$1 AND (c.visibility='PRIVATE' AND c.owner_user_id=$1 OR c.visibility='SHARED' AND c.publication_status='PUBLISHED') ORDER BY f.created_at DESC,c.id LIMIT $2 OFFSET $3",[userId,limit,offset])).rows as {id:number;title:string;slug:string;cover_url:string|null;cover_mobile:string|null}[];
 }
 
 /** Private export: retain all owned favorite associations, including hidden IDs,

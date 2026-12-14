@@ -14,7 +14,7 @@ function ReadingShelf({ items, compact = false }: { items: UserLibraryItem[]; co
       const percent = item.wholeProgress?.percent ?? (item.progressCeiling ? Math.min(100, Math.round(item.currentChapter / item.progressCeiling * 100)) : null);
       const href = item.internalReading.resume?.href ?? `/comics/${item.slug}`;
       return <Link href={href} className="home-reading-item" key={item.comicId}>
-        <CoverImage src={item.coverUrl} alt="" fallback="" className="home-reading-cover" />
+        <CoverImage src={item.coverUrl} mobileSrc={item.coverMobileUrl} alt="" fallback="" className="home-reading-cover" />
         <div><strong>{item.title}</strong><small>{item.wholeProgress ? `${item.wholeProgress.pages} из ${item.wholeProgress.totalPages} стр.` : `Прочитано глав: ${item.currentChapter}`}</small>
           {percent !== null && <progress value={percent} max={100} aria-label={`Прогресс: ${item.title}`} />}
         </div><span className="home-play"><DesignIcon name="play" /></span>
@@ -31,7 +31,7 @@ export default async function HomePage() {
 
   return <div className="discovery-home">
     <div className="home-main">
-      <HeroSpotlight comics={comics.slice(0, 5).map(({id,slug,title,coverUrl,description,categoryName}) => ({id,slug,title,coverUrl,description,categoryName}))} />
+      <HeroSpotlight comics={comics.slice(0, 5).map(({id,slug,title,coverUrl,coverMobileUrl,description,categoryName}) => ({id,slug,title,coverUrl,coverMobileUrl,description,categoryName}))} />
 
       {reading.length > 0 && <section className="home-section" aria-labelledby="home-continue-title">
         <div className="home-section-heading"><h2 id="home-continue-title"><DesignIcon name="book" />Продолжить чтение</h2><Link href="/library?status=READING">Всё на полке <DesignIcon name="arrow" /></Link></div>
@@ -42,7 +42,7 @@ export default async function HomePage() {
         <div className="home-section-heading"><div><p className="design-eyebrow">Выберите настроение</p><h2 id="home-shelf-title">На полках нашей чайной</h2></div><Link href="/catalog">Весь каталог <DesignIcon name="arrow" /></Link></div>
         {comics.length ? <div className="home-book-grid">{comics.slice(0, 6).map(comic => <article className="home-book" key={comic.id}>
           <Link href={`/comics/${comic.slug}`} className="home-book-link">
-            <CoverImage src={comic.coverUrl} alt={`Обложка: ${comic.title}`} fallback={comic.title} className="home-book-cover" />
+            <CoverImage src={comic.coverUrl} mobileSrc={comic.coverMobileUrl} alt={`Обложка: ${comic.title}`} fallback={comic.title} className="home-book-cover" />
             <div className="home-book-copy"><span>{comic.categoryName}</span><h3>{comic.title}</h3><p>{comic.readingMode === "WHOLE" ? `${comic.wholeTotal ?? 0} страниц · цельное произведение` : "Главы и истории"}</p><span className="home-book-open">Открыть <DesignIcon name="arrow" /></span></div>
           </Link>
         </article>)}</div> : <div className="design-empty"><DesignIcon name="book" /><h3>На полках скоро появятся истории</h3><p>Опубликованные произведения появятся здесь.</p></div>}

@@ -24,7 +24,7 @@ export function LibraryComicCard({ item, href, favorite=false, personalEnabled=f
     {personalEnabled&&<FavoriteButton key={String(favorite)} comicId={item.comicId} selected={favorite} compact/>}
     <RemoveFromLibraryControl comicId={item.comicId} comicTitle={item.title} variant="icon" />
     <Link href={href} className="shelf-cover">
-      <CoverImage src={item.coverUrl} alt={`Обложка ${item.title}`} className="shelf-cover-image" imageClassName="object-contain" fallback="" />
+      <CoverImage src={item.coverUrl} mobileSrc={item.coverMobileUrl} alt={`Обложка ${item.title}`} className="shelf-cover-image" imageClassName="object-contain" fallback="" />
     </Link>
     <div className="shelf-content">
       <h2><Link href={href}>{item.title}</Link></h2>

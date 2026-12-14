@@ -104,3 +104,12 @@ export function escapeCatalogLikePattern(
     "\\$&",
   );
 }
+
+/** Exact stored classification, not a minimum-age access policy. Unknown is explicit. */
+export const catalogAges = [0,6,12,16,18] as const;
+export type CatalogAge = typeof catalogAges[number] | "unknown";
+export function parseCatalogAge(value: unknown): CatalogAge | null {
+  if(value === "unknown") return value;
+  if(typeof value !== "string" || !catalogAges.some(n=>String(n)===value)) return null;
+  return Number(value) as typeof catalogAges[number];
+}

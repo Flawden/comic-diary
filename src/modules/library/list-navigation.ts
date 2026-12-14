@@ -1,7 +1,7 @@
 type Query = Record<string, string | string[] | undefined>;
 type Origin = "catalog" | "library";
 const fields = {
-  catalog: ["q", "category", "sort", "series", "type", "format"],
+  catalog: ["q", "category", "sort", "series", "type", "format", "age"],
   library: ["q", "status", "sort", "favorites"],
 } as const;
 

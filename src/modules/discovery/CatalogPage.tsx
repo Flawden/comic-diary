@@ -1,3 +1,6 @@
+import {readVisuals} from "@/modules/site-appearance/service";
+import {CatalogAtmosphere} from "@/modules/site-appearance/Atmosphere";
+import { catalogAges, parseCatalogAge } from "@/modules/comics/catalog-view";
 import { getDesignAppearance } from "@/shared/theme/design-server";
 import { TeaNotesCard } from "@/modules/teahouse-notes/TeaNotesCard";
 import { CatalogDisplay } from "./CatalogDisplay";
@@ -39,6 +42,7 @@ type HomePageProps = {
     series?: string | string[];
     type?: string | string[];
     format?: string | string[];
+    age?: string | string[];
   }>;
 };
 
@@ -91,6 +95,7 @@ export default async function CatalogPage({
   const rawFormat = firstQueryValue(resolvedSearchParams.format);
   const workType = isWorkType(rawType) ? rawType : null;
   const workFormat = isWorkFormat(rawFormat) ? rawFormat : null;
+  const age = parseCatalogAge(firstQueryValue(resolvedSearchParams.age));
 
   const currentUser =
     await getCurrentUser();
@@ -109,6 +114,7 @@ export default async function CatalogPage({
       seriesStatus,
       workType,
       workFormat,
+      age,
     }),
     currentUser
       ? getUserLibrary(
@@ -131,6 +137,7 @@ export default async function CatalogPage({
     search !== "" ||
     categorySlug !== null ||
     seriesStatus !== null ||
+    age !== null ||
     workType !== null ||
     workFormat !== null ||
     sort !== "TITLE_ASC";
@@ -160,6 +167,8 @@ export default async function CatalogPage({
 
   const notesDisplay = await noteDisplay("CATALOG");
   const classic = (await getDesignAppearance()).design === "classic";
+  const visuals=await readVisuals();
+  const hasArt=classic||visuals.some(v=>v.key==="catalog"&&(v.desktop||v.mobile));
 
   return (
     <div className="reader-page catalog-page design-catalog">
@@ -173,7 +182,8 @@ export default async function CatalogPage({
         <Link className="discover-tea-card" href="/library"><span className="design-eyebrow">Чайная Белого Дракона</span><strong>Для ваших<br />любимых историй</strong><span>Моя библиотека →</span></Link>
       </aside>
       <div className="catalog-editorial-main">
-      <header className="reader-heading catalog-hero">
+      <header className={`reader-heading catalog-hero ${hasArt?"has-atmosphere":""}`}>
+        {hasArt&&<CatalogAtmosphere visuals={visuals}/>}
         <div className="catalog-hero-copy">
           <span className="catalog-hero-emblem" aria-hidden="true" />
           <p className="reader-eyebrow">Чайная Белого Дракона · зал историй</p>
@@ -308,6 +318,7 @@ export default async function CatalogPage({
               {Object.entries(workFormatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>            </div>
+          <label className="block"><span className="mb-2 block text-sm font-medium">Возрастной рейтинг</span><select name="age" defaultValue={age??""} className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2"><option value="">Все рейтинги</option>{catalogAges.map(n=><option key={n} value={n}>{n}+</option>)}<option value="unknown">Не указан</option></select></label>
           </fieldset>
 
         </form>

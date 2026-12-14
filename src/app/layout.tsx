@@ -1,3 +1,6 @@
+import {readVisuals} from "@/modules/site-appearance/service";
+import {SiteDecoration} from "@/modules/site-appearance/Atmosphere";
+import "@/modules/site-appearance/appearance.css";
 import { getDesignAppearance } from "@/shared/theme/design-server";
 import { DesignProvider } from "@/shared/theme/design-client";
 
@@ -28,6 +31,7 @@ export default async function RootLayout({
   children: ReactNode;
 }) {
   const appearance = await getDesignAppearance();
+  const visuals=await readVisuals();
   const { theme, design, nextEnabled } = appearance;
 
   return (
@@ -38,7 +42,7 @@ export default async function RootLayout({
             STAGE · Тестовая среда · Данные тестовые · Письма не отправляются
           </aside>
         )}
-        <DesignProvider initial={appearance}><AppShell initialTheme={theme}>
+        <DesignProvider initial={appearance}><SiteDecoration visuals={visuals}/><AppShell initialTheme={theme}>
           {children}
         </AppShell></DesignProvider>
       </body>

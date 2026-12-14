@@ -27,7 +27,9 @@ test('chapter averages deduplicate legacy read rating and public review',async()
 test('score-only chapter edits preserve historical text, spoiler and private diary',async()=>{
  const target={comicId:books[0],chapterId:chapter};
  await q('INSERT INTO user_chapter_reads(user_id,chapter_id,rating) VALUES($1,$2,1)',[actors[0].userId,chapter]);
- const original=await svc.saveReview(actors[0],{...target,scores:[5],body:'Historical text kept verbatim',spoiler:true});
+ const original=await svc.saveReview(actors[0],{...target,scores:[5]});
+ // A historical row is seeded directly: current clients cannot create chapter prose.
+ await q("UPDATE community_reviews SET body='Historical text kept verbatim',spoiler=true WHERE id=$1",[original.id]);
  await svc.saveChapterRating(actors[0],{...target,rating:4,version:original.version});
  const row=(await q('SELECT body,spoiler,rating,version FROM community_reviews WHERE id=$1',[original.id])).rows[0];
  await assert.rejects(svc.reactToReview(actors[1],original.id,{value:1}),{status:404});
@@ -125,4 +127,16 @@ test('hide/restore retains reactions and review-specific admin audit with author
  // A full history stays reachable even when it exceeds the recent-events page.
  await q("INSERT INTO community_comment_moderation_events(actor_user_id,action,review_id,reason) SELECT $1,'HIDE',$2,'synthetic history '||n FROM generate_series(1,23) n",[actors[2].userId,item.id]);
  const first=await moderationQueue(actors[2],'OPEN',null,{reviewId:item.id});assert.equal(first.audit.length,20);assert.ok(first.nextAuditCursor);const second=await moderationQueue(actors[2],'OPEN',null,{reviewId:item.id,auditCursor:first.nextAuditCursor});assert.equal(second.audit.length,5);assert.equal(second.nextAuditCursor,null);assert.equal(new Set([...first.audit,...second.audit].map(e=>e.id)).size,25);
+});
+
+test('legacy chapter API refuses new or changed prose; score-only legacy updates preserve historical bytes',async()=>{
+ const target={comicId:books[0],chapterId:chapter};
+ await assert.rejects(svc.saveReview(actors[0],{...target,scores:[4],body:'New prose'}),{status:400});
+ assert.equal((await q('SELECT count(*)::int n FROM community_reviews WHERE chapter_id=$1',[chapter])).rows[0].n,0);
+ const row=await svc.saveReview(actors[0],{...target,scores:[4]});
+ await q("UPDATE community_reviews SET body='Historical text',spoiler=true WHERE id=$1",[row.id]);
+ await assert.rejects(svc.saveReview(actors[0],{...target,scores:[5],body:'Replacement',version:row.version}),{status:400});
+ await q("UPDATE community_comment_restrictions SET last_post_at=now()-interval '16 seconds' WHERE user_id=$1",[actors[0].userId]);
+ await svc.saveReview(actors[0],{...target,scores:[5],version:row.version});
+ assert.deepEqual((await q('SELECT body,spoiler,rating FROM community_reviews WHERE id=$1',[row.id])).rows[0],{body:'Historical text',spoiler:true,rating:5});
 });

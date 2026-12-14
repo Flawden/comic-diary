@@ -178,6 +178,7 @@ export const administrativeAuditAction = pgEnum(
     "CATEGORY_UPDATE",
     "COMIC_CREATE",
     "COMIC_UPDATE",
+    "SITE_APPEARANCE_UPDATE",
     "CHAPTER_CREATE",
     "CHAPTER_UPDATE",
     "CHAPTER_REORDER",
@@ -195,6 +196,7 @@ export const administrativeAuditTarget = pgEnum(
   [
     "CATEGORY",
     "COMIC",
+    "SITE_APPEARANCE",
     "CHAPTER",
     "IMPORT_BATCH",
     "USER",
@@ -1500,3 +1502,10 @@ export const achievementEvents=pgTable('achievement_events',{
 },t=>[index('achievement_events_definition_idx').on(t.achievementId,t.id.desc()),check('achievement_events_action_check',sql`${t.action} IN ('CREATED','UPDATED','PUBLISHED','ARCHIVED','AUTO_GRANTED','MANUAL_GRANTED','REVOKED','RESTORED')`)]);
 
 export const readerAnnotations=pgTable('reader_annotations',{userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),editionId:uuid('edition_id').notNull(),pageId:uuid('page_id').notNull(),body:varchar('body',{length:1000}).notNull().default(''),bookmarked:boolean('bookmarked').notNull().default(false),revision:integer('revision').notNull(),requestId:uuid('request_id').notNull(),requestSha:varchar('request_sha',{length:64}).notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()},t=>[primaryKey({columns:[t.userId,t.editionId,t.pageId]}),foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]}).onDelete('cascade'),check('reader_annotations_revision_check',sql`${t.revision}>0`)]);
+
+export const siteVisuals=pgTable('site_visuals',{
+ key:text('key').primaryKey(),desktop:text('desktop'),mobile:text('mobile'),revision:integer('revision').notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});
+export const comicMobileArt=pgTable('comic_mobile_art',{
+ comicId:integer('comic_id').primaryKey().references(()=>comics.id,{onDelete:'cascade'}),coverMobile:text('cover_mobile'),bannerMobile:text('banner_mobile'),revision:integer('revision').notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});

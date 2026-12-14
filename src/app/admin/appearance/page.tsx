@@ -1,0 +1,3 @@
+import {redirect} from 'next/navigation';import {getAdminWorkspaceAccess} from '@/modules/admin-ui/admin-page-access';import {readVisuals} from '@/modules/site-appearance/service';import {AppearanceManager} from '@/modules/site-appearance/AppearanceManager';
+export const dynamic='force-dynamic';
+export default async function AppearancePage(){const access=await getAdminWorkspaceAccess();if(!access.currentUser)redirect('/login?next=%2Fadmin%2Fappearance');if(access.currentUser.role!=='ADMIN')return <h1>Доступ запрещён</h1>;return <div className="reader-page"><h1>Оформление сайта</h1><AppearanceManager initial={await readVisuals()}/></div>;}

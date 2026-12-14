@@ -29,6 +29,18 @@ export async function prepareProgress(c:PoolClient,userId:number,b:Subject,editi
   const completed=b.chapter_id?0:v1?Math.max(old.completed,state.legacyPages):state.legacyPages;
   await c.query(`INSERT INTO reader_progress(user_id,edition_id,completed,baseline_revision,baseline_origin) VALUES($1,$2,$3,$4,$5)
    ON CONFLICT(user_id,edition_id) DO UPDATE SET completed=$3,baseline_revision=$4,baseline_origin=$5,revision=reader_progress.revision+1`,[userId,edition.id,completed,fence,completed&&(!v1||state.legacyPages>old.completed)?'LEGACY_DECLARED':'OBSERVED']);
+  // A manual/old-client WHOLE write can invalidate an existing baseline. Move
+  // its cursor only with a reviewed map and a declaration newer than that cursor.
+  // Ordinary V2 page observations must keep their precise saved position.
+  if(b.chapter_id==null&&old?.baseline_revision==null&&old&&mapping?.pageIds?.length){
+   const declared=(await c.query('SELECT updated_at FROM whole_comic_progress WHERE user_id=$1 AND comic_id=$2',[userId,b.id])).rows[0];
+   const cursor=(await c.query('SELECT updated_at FROM reader_cursors WHERE user_id=$1 AND edition_id=$2',[userId,edition.id])).rows[0];
+   // Older versions may update pages/revision without touching updated_at.
+   if(declared&&cursor&&(old.completed!==completed||declared.updated_at.getTime()>=cursor.updated_at.getTime())){
+    const page=mapping.pageIds[Math.min(completed,mapping.pageIds.length-1)];
+    await c.query('UPDATE reader_cursors SET page_id=$3,page_offset=0,updated_at=clock_timestamp() WHERE user_id=$1 AND edition_id=$2',[userId,edition.id,page]);
+   }
+  }
  }
  return {...state,canonicalRevision:fence};
 }

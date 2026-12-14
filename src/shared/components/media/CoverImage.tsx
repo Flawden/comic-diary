@@ -1,13 +1,12 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-
 import {
   useState,
 } from "react";
 
 type CoverImageProps = {
   src?: string | null;
+  mobileSrc?: string | null;
   alt: string;
   className?: string;
   imageClassName?: string;
@@ -17,6 +16,7 @@ type CoverImageProps = {
 
 type CoverSourceProps = {
   src: string;
+  mobileSrc?: string | null;
   alt: string;
   imageClassName: string;
   fallback: string;
@@ -39,6 +39,7 @@ function CoverFallback({
 
 function CoverSource({
   src,
+  mobileSrc,
   alt,
   imageClassName,
   fallback,
@@ -68,6 +69,8 @@ function CoverSource({
         >{decorative ? null : "Загружаем обложку…"}</div>
       ) : null}
 
+      <picture style={{display:"contents"}}>
+      {mobileSrc&&mobileSrc!==src&&<source media="(max-width:639px)" srcSet={mobileSrc}/>}
       <img
         ref={(image) => {
           // Cached images can finish before React attaches onLoad.
@@ -92,12 +95,14 @@ function CoverSource({
           imageClassName,
         ].join(" ")}
       />
+      </picture>
     </>
   );
 }
 
 export function CoverImage({
   src,
+  mobileSrc,
   alt,
   className = "",
   imageClassName = "",
@@ -105,7 +110,7 @@ export function CoverImage({
   decorative = false,
 }: CoverImageProps) {
   const normalized =
-    src?.trim() ?? "";
+    src?.trim() || mobileSrc?.trim() || "";
 
   return (
     <div
@@ -119,7 +124,8 @@ export function CoverImage({
     >
       {normalized ? (
         <CoverSource
-          key={normalized}
+          key={normalized+":"+(mobileSrc??"")}
+          mobileSrc={mobileSrc}
           src={normalized}
           alt={alt}
           imageClassName={

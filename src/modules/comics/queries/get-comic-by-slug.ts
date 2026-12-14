@@ -1,3 +1,4 @@
+import {comicMobileArt} from "@/db/schema";
 import {
   and,
   eq,
@@ -44,7 +45,9 @@ export async function getComicBySlug(
       translatorName: comics.translatorName,
       translatorNote: comics.translatorNote,
       coverUrl: comics.coverUrl,
+      coverMobileUrl: comicMobileArt.coverMobile,
       bannerUrl: comics.bannerUrl,
+      bannerMobileUrl: comicMobileArt.bannerMobile,
       sourceUrl: comics.sourceUrl,
       seriesStatus: comics.seriesStatus,
       workType: comics.workType,
@@ -59,6 +62,7 @@ export async function getComicBySlug(
       categoryName: categories.name,
     })
     .from(comics)
+    .leftJoin(comicMobileArt,eq(comicMobileArt.comicId,comics.id))
     .leftJoin(
       categories,
       eq(comics.categoryId, categories.id),
