@@ -22,7 +22,7 @@ import { ChapterGroupSummary } from "./ChapterGroupSummary";
 import { WorkIcon } from "@/shared/components/WorkIcon";
 import { readingMeasures } from "@/modules/catalog/work-presentation-policy";
 
-type Chapter = Omit<ComicChapter, "releasedAt">;
+type Chapter = Omit<ComicChapter, "releasedAt"> & { releasedAt?: string | null };
 type Props = { internalTargets?:Record<number,{href:string;hasCursor:boolean}>; volumeDisplay?:"SINGLE"|"MULTI"; comicId: number; readerId: number | null; chapters: Chapter[]; ratings: Record<number, number>; canMark: boolean; workSourceUrl: string | null; volumeTitles?: Record<number, string>; communityRatings?: Record<number, RatingAggregate>; volumeRatings?:Record<number,RatingAggregate>;unassignedRating?:RatingAggregate;viewerRatings?:Record<number,{rating:number|null;source:'review'|'diary'|'withdrawn';hidden:boolean}>; ratingsEnabled?: boolean };
 
 export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId, readerId, chapters, ratings, canMark, workSourceUrl, volumeTitles = {}, communityRatings = {}, volumeRatings={},unassignedRating,viewerRatings={},ratingsEnabled = false }: Props) {
@@ -30,7 +30,6 @@ export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId,
   const [query, setQuery] = useState("");
   const [mainLimit, setMainLimit] = useState(30);
   const [specialLimit, setSpecialLimit] = useState(30);
-  const [hideScheduled, setHideScheduled] = useState(false);
   // A reader's explicit expand/collapse choice overrides automatic next-chapter focus.
   const [manualVolumeOpen, setManualVolumeOpen] = useState<Record<string, boolean>>({});
   const sharedSource = readingSource(workSourceUrl);
@@ -79,10 +78,8 @@ export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId,
   const allMain = chapters.filter(c => c.kind === "MAIN" && (c.status === "RELEASED" || c.status === "SCHEDULED"));
   const allSpecials = chapters.filter(c => c.kind === "SPECIAL" && (c.status === "RELEASED" || c.status === "SCHEDULED"));
   const main = allMain.filter(c => c.status === "RELEASED");
-  const scheduledCount = [...allMain, ...allSpecials].filter(c => c.status === "SCHEDULED").length;
   const search = query.trim().toLocaleLowerCase("ru");
-  const matches = (c: Chapter) => (!hideScheduled || c.status !== "SCHEDULED") &&
-    `${c.displayCode} ${c.title ?? ""}`.toLocaleLowerCase("ru").includes(search);
+  const matches = (c: Chapter) => `${c.displayCode} ${c.title ?? ""}`.toLocaleLowerCase("ru").includes(search);
   const filteredMain = allMain.filter(matches);
   const filteredSpecials = allSpecials.filter(matches);
   const visibleMain = filteredMain.slice(0, mainLimit);
@@ -148,6 +145,7 @@ export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId,
             ) : null}
           </div>
           <div className="wd08-state-line">
+            {!isScheduled && c.releasedAt && <time className="wd08-date" dateTime={c.releasedAt}>{new Intl.DateTimeFormat("ru", {dateStyle:"medium", timeZone:"Europe/Moscow"}).format(new Date(c.releasedAt))}</time>}
             {isScheduled&&<span className="wd08-publication wd08-publication--planned"><WorkIcon name="clock"/>Ожидается</span>}
             {isRead && !isScheduled ? <span className="wd08-read-state"><WorkIcon name="check"/>Прочитано</span> : null}
             {isNext ? <span className="wd08-next-state"><WorkIcon name="play"/>Продолжить чтение</span> : null}
@@ -185,10 +183,6 @@ export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId,
         <div><p className="font-semibold">Общий источник произведения</p><p className="text-xs text-[var(--text-secondary)]">Переход ведёт к произведению целиком, не к отдельной главе.</p></div>
         <a className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--text-accent)]" href={sharedSource.href} target="_blank" rel="noopener noreferrer">{sharedSource.label} ↗</a>
       </div> : null}
-      {scheduledCount > 0 && <label className="wd-planned-toggle">
-        <span>Скрыть запланированные <small>Ещё не вышли: {scheduledCount}</small></span>
-        <input type="checkbox" checked={hideScheduled} onChange={(e) => { setHideScheduled(e.target.checked); setMainLimit(30); setSpecialLimit(30); }}/>
-      </label>}
       {chapters.length > 0 && <div className="wd-chapter-navigation">
         {allSpecials.length > 0 && <nav className="wd-chapter-sections" aria-label="Разделы оглавления">
           <a href="#main-chapters">Основная история <span>{main.length}</span></a>
@@ -224,7 +218,7 @@ export function ChapterReadingPanel({ internalTargets={},volumeDisplay, comicId,
           <div className="wd-volume-summary"><ChapterGroupSummary title="Основная история" headingAs="h2" chapters={allMain} read={read} canMark={canMark} rating={unassignedRating} showProgress={false}/></div>
           <ul className="wd-chapters">{visibleMain.map(renderChapter)}</ul>
         </section> : null}
-        {filteredMain.length === 0 && <p className="wd-no-chapters mt-4 text-sm text-[var(--text-secondary)]">{search ? "Основные главы по запросу не найдены." : hideScheduled && allMain.length ? "Основные главы пока ожидаются." : "Основных глав пока нет."}</p>}
+        {filteredMain.length === 0 && <p className="wd-no-chapters mt-4 text-sm text-[var(--text-secondary)]">{search ? "Основные главы по запросу не найдены." : "Основных глав пока нет."}</p>}
         {filteredMain.length > mainLimit && <Button variant="secondary" className="mt-3" onClick={() => setMainLimit(mainLimit + 30)}>Показать ещё 30 глав</Button>}
       </section>
       {allSpecials.length > 0 && <section id="special-chapters" data-chapter-section="special" aria-labelledby="special-chapters-title" className="wd-chapter-section wd-specials">

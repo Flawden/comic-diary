@@ -199,7 +199,7 @@ export default async function ComicPage({
             volumeDisplay={whole?.mode === "SINGLE" || whole?.mode === "MULTI" ? whole.mode : undefined}
             comicId={comic.id}
             readerId={currentUser?.id ?? null}
-            chapters={visibleChapters.map((chapter) => ({ id: chapter.id, displayCode: chapter.displayCode, title: chapter.title, coverUrl: chapterCoverUrls.get(chapter.id) ?? null, pageCount:chapterMeasures.get(chapter.id)?.pageCount??null,readingMinutes:chapterMeasures.get(chapter.id)?.readingMinutes??null,sourceUrl: chapter.status === "RELEASED" ? chapter.sourceUrl : null, sortOrder: chapter.sortOrder, volumeNumber: chapter.volumeNumber, status: chapter.status, kind: chapter.kind, supersedesChapterId: chapter.supersedesChapterId, expectedRelease: chapter.expectedRelease }))}
+            chapters={visibleChapters.map((chapter) => ({ id: chapter.id, displayCode: chapter.displayCode, title: chapter.title, coverUrl: chapterCoverUrls.get(chapter.id) ?? null, pageCount:chapterMeasures.get(chapter.id)?.pageCount??null,readingMinutes:chapterMeasures.get(chapter.id)?.readingMinutes??null,sourceUrl: chapter.status === "RELEASED" ? chapter.sourceUrl : null, sortOrder: chapter.sortOrder, volumeNumber: chapter.volumeNumber, status: chapter.status, releasedAt: chapter.releasedAt?.toISOString() ?? null, kind: chapter.kind, supersedesChapterId: chapter.supersedesChapterId, expectedRelease: chapter.expectedRelease }))}
             ratings={readingState?.chapterReading.ratings ?? {}}
             canMark={readingState?.inLibrary === true}
             workSourceUrl={comic.sourceUrl}
