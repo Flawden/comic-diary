@@ -1,3 +1,4 @@
+import { getDesignAppearance } from "@/shared/theme/design-server";
 import { TeaNotesCard } from "@/modules/teahouse-notes/TeaNotesCard";
 import { CatalogDisplay } from "./CatalogDisplay";
 import { DesignIcon } from "@/shared/components/DesignIcon";
@@ -158,6 +159,7 @@ export default async function CatalogPage({
     );
 
   const notesDisplay = await noteDisplay("CATALOG");
+  const classic = (await getDesignAppearance()).design === "classic";
 
   return (
     <div className="reader-page catalog-page design-catalog">
@@ -175,7 +177,7 @@ export default async function CatalogPage({
         <div className="catalog-hero-copy">
           <span className="catalog-hero-emblem" aria-hidden="true" />
           <p className="reader-eyebrow">Чайная Белого Дракона · зал историй</p>
-          <h1>Каталог историй</h1>
+          <h1>{classic ? "Каталог произведений" : "Каталог историй"}</h1>
           <p>Комиксы, манхвы, манги и другие истории, которые стоит открыть.</p>
         </div>
         <Link href="/library" className="tea-outline catalog-hero-library">

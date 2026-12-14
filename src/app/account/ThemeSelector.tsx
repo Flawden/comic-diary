@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { persistTheme, useTheme } from "@/shared/theme/client";
 import { themes, type ThemeId } from "@/shared/theme/themes";
+import { useDesign } from "@/shared/theme/design-client";
 
 const descriptions: Record<ThemeId, { label: string; detail: string }> = {
   night: { label: "Ночная", detail: "Глубокий синий графит и серебряный акцент" },
@@ -11,6 +12,7 @@ const descriptions: Record<ThemeId, { label: string; detail: string }> = {
 };
 
 export function ThemeSelector({ initialTheme }: { initialTheme: ThemeId }) {
+  const design = useDesign();
   const selected = useTheme(initialTheme);
   const [message, setMessage] = useState("");
 
@@ -43,7 +45,7 @@ export function ThemeSelector({ initialTheme }: { initialTheme: ThemeId }) {
               <span className="theme-choice-content">
                 <span className={`theme-preview theme-preview-${theme}`} aria-hidden="true"><i /><i /><i /></span>
                 <span className="block font-semibold">{description.label}</span>
-                <span className="mt-1 block text-sm text-[var(--text-secondary)]">{description.detail}</span>
+                <span className="mt-1 block text-sm text-[var(--text-secondary)]">{design === "classic" ? ({tea:"Знакомая зелёная чайная",paper:"Светлая бумага и тёплые чернила",night:"Спокойный графит и тёплые акценты"}[theme]) : description.detail}</span>
               </span>
             </label>
           );

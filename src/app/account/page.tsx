@@ -16,8 +16,8 @@ import { getActivationState } from "@/modules/auth/registration-activation-polic
 import { legacyVerificationEnabled, legacyVerificationRequestEnabled } from "@/modules/auth/verification-purpose";
 import { AccountEmailVerificationForm } from "./AccountEmailVerificationForm";
 import { DiaryExport } from "./DiaryExport";
-import { cookies } from "next/headers";
-import { resolveTheme, THEME_COOKIE } from "@/shared/theme/themes";
+import { getDesignAppearance } from "@/shared/theme/design-server";
+import { DesignSwitch } from "@/shared/theme/design-client";
 import { getUserReadingStats } from "@/modules/library/queries/get-user-reading-stats";
 import { ReadingStats } from "./ReadingStats";
 import { ThemeSelector } from "./ThemeSelector";
@@ -83,7 +83,7 @@ export default async function AccountPage({searchParams}: {searchParams:Promise<
   const [account] = await db.select({ isActive: users.isActive, emailVerifiedAt: users.emailVerifiedAt,
       verificationRequiredAt: users.verificationRequiredAt }).from(users).where(eq(users.id, user.id));
   const verificationState = account ? getActivationState(account) : null;
-  const theme = resolveTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const { theme } = await getDesignAppearance();
 
   return (
     <div className="reader-page account-page fantasy-account personal-account">
@@ -112,7 +112,7 @@ export default async function AccountPage({searchParams}: {searchParams:Promise<
             <section className="personal-panel profile-security"><h2><DesignIcon name="grid" />Безопасность аккаунта</h2><p>Электронная почта <strong>{verificationState==='verified'?'Подтверждена':'Не подтверждена'}</strong></p><a href="#account-password">Изменить пароль →</a><a href="#account-settings">Экспорт и управление данными →</a></section>
           </div>
           {personalEnabled()&&<section id="profile-edit" className="personal-panel"><h2>О себе и любимых историях</h2><ReaderProfileForm initial={profile} genres={genres}/></section>}
-          <div id="appearance"><AvatarSettings name={user.displayName || "Читатель"} initial={appearance}/><ThemeSelector initialTheme={theme} /></div>
+          <div id="appearance"><AvatarSettings name={user.displayName || "Читатель"} initial={appearance}/><DesignSwitch/><ThemeSelector initialTheme={theme} /></div>
           <section id="account-settings" className="reader-panel account-settings">
             <h2>Настройки и данные</h2>
             {legacyVerificationEnabled(process.env) && verificationState === "legacy_unverified" && <AccountEmailVerificationForm requestEnabled={legacyVerificationRequestEnabled(process.env)} />}

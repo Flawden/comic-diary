@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useDesign } from "@/shared/theme/design-client";
 import { usePathname } from "next/navigation";
 import { HeaderCatalogSearch } from "./HeaderCatalogSearch";
 
@@ -12,10 +13,12 @@ const items = [
 ];
 export function AppNavigation() {
   const pathname = usePathname();
+  const classic = useDesign() === "classic";
+  const shown = classic ? [items[3], {...items[2],label:"Дневник"},items[4],items[0]] : items;
   return <nav aria-label="Основная навигация" className="tea-navigation">
     <div className="tea-navigation-items">
-      {items.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+      {shown.map((item) => {
+        const active = item.href === "/" ? pathname === "/" : (classic && item.href==="/catalog" ? pathname==="/"||pathname==="/catalog"||pathname.startsWith("/comics/") : pathname === item.href || pathname.startsWith(`${item.href}/`));
         return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`tea-nav-link ${active ? "is-active" : ""}`}>
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={item.path} /></svg><span className="tea-nav-label">{item.label}</span>
         </Link>;

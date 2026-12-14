@@ -1,7 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { resolveTheme, THEME_COOKIE, type ThemeId } from "./themes";
+import { useContext, useSyncExternalStore } from "react";
+import { resolveTheme, type ThemeId } from "./themes";
+import { designThemeCookie } from "./design";
+import { DesignContext } from "./design-client";
 
 const changeEvent = "dracoteka-theme-change";
 function snapshot(): ThemeId {
@@ -13,12 +15,14 @@ function subscribe(listener: () => void) {
   window.addEventListener(changeEvent, listener);
   return () => { observer.disconnect(); window.removeEventListener(changeEvent, listener); };
 }
-export function useTheme(initialTheme: ThemeId = "tea") {
-  return useSyncExternalStore(subscribe, snapshot, () => initialTheme);
+export function useTheme(initialTheme?: ThemeId) {
+  const appearance = useContext(DesignContext);
+  return useSyncExternalStore(subscribe, snapshot, () => initialTheme ?? appearance.theme);
 }
 export function persistTheme(theme: ThemeId): boolean {
-  document.cookie = `${THEME_COOKIE}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
-  const saved = document.cookie.split(";").some(part => part.trim() === `${THEME_COOKIE}=${theme}`);
+  const name = designThemeCookie(document.documentElement.dataset.design === "next" ? "next" : "classic");
+  document.cookie = `${name}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  const saved = document.cookie.split(";").some(part => part.trim() === `${name}=${theme}`);
   if (saved) {
     document.documentElement.dataset.theme = theme;
     window.dispatchEvent(new Event(changeEvent));
