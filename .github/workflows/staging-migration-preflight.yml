@@ -1,0 +1,44 @@
+name: Staging migration preflight (existing image only)
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: comic-diary-staging
+  cancel-in-progress: false
+jobs:
+  existing-image:
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    steps:
+      - uses: actions/checkout@v5
+      - name: Probe pinned existing application; never deploy or build
+        env:
+          STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
+          STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+          STAGE_HOST: ${{ vars.STAGING_DEPLOY_HOST }}
+          STAGE_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
+          STAGE_USER: ${{ vars.STAGING_DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          test "$STAGE_HOST" = '48.102.18.255'
+          test "$STAGE_PORT" = '22'
+          test "$STAGE_USER" = 'draco-stage-deploy'
+          test -n "$STAGE_KEY" && test -n "$STAGE_HOST_KEYS"
+          umask 077
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$STAGE_KEY" > "$HOME/.ssh/g3-stage"
+          printf '%s\n' "$STAGE_HOST_KEYS" > "$HOME/.ssh/g3-known-hosts"
+          trap 'rm -f "$HOME/.ssh/g3-stage" "$HOME/.ssh/g3-known-hosts"' EXIT
+          ssh -T -i "$HOME/.ssh/g3-stage" -p "$STAGE_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/g3-known-hosts" -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=6 \
+            "$STAGE_USER@$STAGE_HOST" 'probe 00d058a2dc6e6774a0527986a24029523e636033' > "$RUNNER_TEMP/g3-receipt.json"
+          python3 deploy/staging-migration/verify_receipt.py --file "$RUNNER_TEMP/g3-receipt.json" \
+            --sha 00d058a2dc6e6774a0527986a24029523e636033 \
+            --digest sha256:f57583fa2f97a97e97c939dd13785de4bb20533d5a557df30a5ec7da20c1a046
