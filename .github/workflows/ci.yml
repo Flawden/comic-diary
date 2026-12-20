@@ -105,6 +105,9 @@ jobs:
       - name: Production Compose AUTH configuration contract (no containers or secrets)
         run: node --test deploy/compose-auth-contract.test.mjs
 
+      - name: G3 host contract security tests
+        run: python3 -m unittest discover -s deploy/staging-migration -p 'test*.py' -v
+
       - name: Staging isolation and promotion contracts
         run: |
           node --test deploy/staging/contract.test.mjs
@@ -929,9 +932,9 @@ jobs:
           SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
         run: |
           if [ "$SAFE_SOURCE_ONLY" = true ]; then
-            python3 deploy/staging/promotion.py --source-only
+            python3 deploy/staging-migration/promotion.py --source-only
           else
-            python3 deploy/staging/promotion.py
+            python3 deploy/staging-migration/promotion.py
           fi
       - name: Remove stage identity
         if: always()
@@ -939,7 +942,8 @@ jobs:
 
   publish:
     name: Publish immutable image
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.classify.outputs.requires_deployment != 'false'
+    # G3 hold: stage stays on its existing immutable image. No new stage build/push.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'
     needs:
       - classify
       - verify
@@ -1124,7 +1128,7 @@ jobs:
             -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
             "$STAGING_DEPLOY_USER@$STAGING_DEPLOY_HOST" "deploy $GITHUB_SHA $RELEASE_DIGEST" \
             > "$RUNNER_TEMP/stage-receipt.json"
-          python3 deploy/staging/verify_receipt.py --file "$RUNNER_TEMP/stage-receipt.json" \
+          python3 deploy/staging-migration/verify_receipt.py --file "$RUNNER_TEMP/stage-receipt.json" \
             --sha "$GITHUB_SHA" --digest "$RELEASE_DIGEST"
           cat "$RUNNER_TEMP/stage-receipt.json"
       - name: Record accepted stage retention evidence

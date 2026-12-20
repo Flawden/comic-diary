@@ -1,0 +1,2 @@
+deploy/staging-migration/* text eol=lf
+deploy/independent-recovery/verify_image_archive.py text eol=lf
