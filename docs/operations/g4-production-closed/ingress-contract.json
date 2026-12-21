@@ -1,0 +1,37 @@
+{
+  "status": "PASS",
+  "loopbackTunnelBridgeContract": [
+    {
+      "host": "dracoteka.com",
+      "visitorHTTPS": true,
+      "visitorIPPresent": true,
+      "status": 200
+    },
+    {
+      "host": "dracoteka.com",
+      "visitorHTTPS": false,
+      "visitorIPPresent": true,
+      "status": 308
+    },
+    {
+      "host": "dracoteka.com",
+      "visitorHTTPS": true,
+      "visitorIPPresent": false,
+      "status": 400
+    },
+    {
+      "host": "untrusted.invalid",
+      "visitorHTTPS": true,
+      "visitorIPPresent": true,
+      "status": 421
+    },
+    {
+      "host": "www.dracoteka.com",
+      "visitorHTTPS": true,
+      "visitorIPPresent": true,
+      "status": 308
+    }
+  ],
+  "noPublishedPorts": true,
+  "publicDNSChanged": false
+}

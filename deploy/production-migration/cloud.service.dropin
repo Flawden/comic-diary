@@ -1,0 +1,6 @@
+# Adds a writer-authority fence to the existing independently approved repository.
+[Unit]
+ConditionPathExists=/etc/dracoteka-backup/PRODUCTION_AUTHORITY_APPROVED.json
+[Service]
+ExecStart=
+ExecStart=/usr/bin/python3 /opt/dracoteka-production/bin/cloud_worker.py

@@ -1,0 +1,21 @@
+{
+  "productionTemplateEnabled": "false",
+  "tasks": [
+    {
+      "registered": false,
+      "name": "DracotekaNext-Production-BackupPull",
+      "state": "ABSENT"
+    },
+    {
+      "registered": true,
+      "name": "DracotekaNext-Staging-BackupPull",
+      "state": "Ready"
+    },
+    {
+      "registered": true,
+      "name": "ComicDiary-BackupPull",
+      "state": "Ready"
+    }
+  ],
+  "taskChangesPerformed": false
+}

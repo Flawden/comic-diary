@@ -1,0 +1,25 @@
+{
+  "exitCode": 1,
+  "observations": [
+    {
+      "diagnostic": "ROLLBACK_SNAPSHOT",
+      "plan": "index",
+      "valuesEqualByID": true,
+      "arrayEqual": false,
+      "beforeIDs": [
+        109,
+        110,
+        108,
+        107
+      ],
+      "afterIDs": [
+        108,
+        110,
+        107,
+        109
+      ]
+    }
+  ],
+  "sourceProbeSHA256": "7fe0907433f71d13a349465278c5f6a450b858bd392423dafb1d8dcf6a144a8d",
+  "productCodeChanged": false
+}

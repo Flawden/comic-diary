@@ -1,0 +1,12 @@
+{
+  "accessOnly": "PASS",
+  "ownerUnchanged": true,
+  "dnsCalls": 0,
+  "legacy": {
+    "status": "PASS",
+    "exceptionType": null,
+    "privilege": null
+  },
+  "privilegesChanged": false,
+  "ownerOnlyProtected": true
+}

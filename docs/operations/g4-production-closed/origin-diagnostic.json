@@ -1,0 +1,15 @@
+{
+  "node": "v22.23.5",
+  "origin": "https://dracoteka.com",
+  "nodeEnv": "production",
+  "fetchWireHeaders": {
+    "host": "127.0.0.1:46773",
+    "origin": "https://dracoteka.com",
+    "forwardedHost": null,
+    "forwardedProto": null
+  },
+  "nativeRequest": {
+    "status": 400,
+    "error": "invalid_request"
+  }
+}

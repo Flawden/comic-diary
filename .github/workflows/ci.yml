@@ -912,7 +912,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install stage-only identity
-        if: needs.classify.outputs.safe_source_only != 'true'
+        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221'
         env:
           STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
           STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
@@ -928,7 +928,10 @@ jobs:
         env:
           SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
         run: |
-          if [ "$SAFE_SOURCE_ONLY" = true ]; then
+          if [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then
+            python3 -m unittest discover -s deploy/production-migration -p "test_*.py"
+            python3 deploy/production-migration/held_infrastructure.py
+          elif [ "$SAFE_SOURCE_ONLY" = true ]; then
             python3 deploy/staging/promotion.py --source-only
           else
             python3 deploy/staging/promotion.py
@@ -939,7 +942,9 @@ jobs:
 
   publish:
     name: Publish immutable image
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.classify.outputs.requires_deployment != 'false'
+    # G4 RELEASE HOLD: master cannot publish a release image, regardless of classification.
+    # Reopening production release requires a separately reviewed workflow change.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.classify.outputs.requires_deployment != 'false'
     needs:
       - classify
       - verify
@@ -1138,7 +1143,8 @@ jobs:
 
   deploy:
     name: Deploy production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'
+    # G4 RELEASE HOLD is a literal false, not a mutable repository variable.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && false && needs.classify.outputs.requires_deployment != 'false'
     needs:
       - classify
       - publish

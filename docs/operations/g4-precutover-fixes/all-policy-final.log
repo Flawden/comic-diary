@@ -1,0 +1,57 @@
+STAGING_RELEASE_GATE=PASS; SOURCE_ONLY; BRANCH_AND_TREE_VERIFIED; NO_DEPLOYMENT_RECORDED; 65d1b59384d08152c69b055205e8d525355a1179
+test_inactive_receipt_needs_same_sha_successful_automatic_environment (test_release_plan.DeploymentEvidenceTests.test_inactive_receipt_needs_same_sha_successful_automatic_environment) ... ok
+test_latest_pending_failed_or_unrecognized_record_cannot_use_older_success (test_release_plan.DeploymentEvidenceTests.test_latest_pending_failed_or_unrecognized_record_cannot_use_older_success) ... ok
+test_only_real_successful_deployment_can_be_a_baseline (test_release_plan.DeploymentEvidenceTests.test_only_real_successful_deployment_can_be_a_baseline) ... ok
+test_source_only_success_without_deploy_job_cannot_fake_deployed_sha (test_release_plan.DeploymentEvidenceTests.test_source_only_success_without_deploy_job_cannot_fake_deployed_sha) ... ok
+test_wrong_creator_or_identity_is_not_deployment_evidence (test_release_plan.DeploymentEvidenceTests.test_wrong_creator_or_identity_is_not_deployment_evidence) ... ok
+test_actual_deployed_sha_is_preserved_and_no_host_install_is_claimed (test_release_plan.GitPlanningTests.test_actual_deployed_sha_is_preserved_and_no_host_install_is_claimed) ... ok
+test_both_production_and_staging_baselines_are_checked (test_release_plan.GitPlanningTests.test_both_production_and_staging_baselines_are_checked) ... ok
+test_delete_documentation_and_delete_application (test_release_plan.GitPlanningTests.test_delete_documentation_and_delete_application) ... ok
+test_deleted_or_forced_push_and_wrong_repository_fail_closed (test_release_plan.GitPlanningTests.test_deleted_or_forced_push_and_wrong_repository_fail_closed) ... ok
+test_diff_failure_shallow_history_and_truncated_diff (test_release_plan.GitPlanningTests.test_diff_failure_shallow_history_and_truncated_diff) ... ok
+test_feature_push_never_executes_policy_from_its_unreviewed_previous_commit (test_release_plan.GitPlanningTests.test_feature_push_never_executes_policy_from_its_unreviewed_previous_commit) ... ok
+test_missing_commit_and_nonancestor_fail_closed (test_release_plan.GitPlanningTests.test_missing_commit_and_nonancestor_fail_closed) ... ok
+test_missing_exclusion_or_later_negation_forbids_skipping (test_release_plan.GitPlanningTests.test_missing_exclusion_or_later_negation_forbids_skipping) ... ok
+test_missing_target_cannot_remove_deployed_baseline_requirement (test_release_plan.GitPlanningTests.test_missing_target_cannot_remove_deployed_baseline_requirement) ... ok
+test_mixed_application_and_documentation_requires_release (test_release_plan.GitPlanningTests.test_mixed_application_and_documentation_requires_release) ... ok
+test_mixed_documentation_and_infrastructure_requires_release (test_release_plan.GitPlanningTests.test_mixed_documentation_and_infrastructure_requires_release) ... ok
+test_prior_undeployed_application_is_not_hidden_by_docs_pr (test_release_plan.GitPlanningTests.test_prior_undeployed_application_is_not_hidden_by_docs_pr) ... ok
+test_real_pr_merge_and_source_only_gate_never_call_api_or_ssh (test_release_plan.GitPlanningTests.test_real_pr_merge_and_source_only_gate_never_call_api_or_ssh) ... ok
+test_real_shallow_clone_cannot_authorize_skipping (test_release_plan.GitPlanningTests.test_real_shallow_clone_cannot_authorize_skipping) ... ok
+test_rename_checks_both_old_and_new_paths (test_release_plan.GitPlanningTests.test_rename_checks_both_old_and_new_paths) ... ok
+test_required_path_matrix (test_release_plan.GitPlanningTests.test_required_path_matrix) ... ok
+test_symlink_in_allowed_directory_is_not_an_infra_file (test_release_plan.GitPlanningTests.test_symlink_in_allowed_directory_is_not_an_infra_file) ... ok
+test_actual_required_check_guard_rejects_failure_and_inconsistent_outputs (test_release_plan.WorkflowBoundaryTests.test_actual_required_check_guard_rejects_failure_and_inconsistent_outputs) ... ok
+test_required_jobs_and_secrets_are_gated_without_skip_ci_or_labels (test_release_plan.WorkflowBoundaryTests.test_required_jobs_and_secrets_are_gated_without_skip_ci_or_labels) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 1.409s
+
+OK
+test_job_conditions (test_ci_hold.Hold.test_job_conditions) ... ok
+test_no_new_mutating_workflow (test_ci_hold.Hold.test_no_new_mutating_workflow) ... warning: in the working copy of '.github/workflows/ci.yml', LF will be replaced by CRLF the next time Git touches it
+ok
+test_complete_diff_and_workflow_tampering_rejected (test_held_infrastructure.InfrastructureGate.test_complete_diff_and_workflow_tampering_rejected) ... ok
+test_exact_event_only (test_held_infrastructure.InfrastructureGate.test_exact_event_only) ... ok
+test_gate_rejects_any_other_probe_change (test_held_infrastructure.InfrastructureGate.test_gate_rejects_any_other_probe_change) ... ok
+test_no_product_or_other_workflow_paths (test_held_infrastructure.InfrastructureGate.test_no_product_or_other_workflow_paths) ... ok
+test_only_exact_test_query_change_preserves_every_assertion (test_held_infrastructure.InfrastructureGate.test_only_exact_test_query_change_preserves_every_assertion) ... ok
+test_workflow_is_exact_bounded_patch (test_held_infrastructure.InfrastructureGate.test_workflow_is_exact_bounded_patch) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.538s
+
+OK
+test_feature_and_fork_cannot_skip_staging (test_staging.StageBoundary.test_feature_and_fork_cannot_skip_staging) ... ok
+test_host_operations_are_scoped (test_staging.StageBoundary.test_host_operations_are_scoped) ... ok
+test_image_identity_is_fixed_repository_and_strict (test_staging.StageBoundary.test_image_identity_is_fixed_repository_and_strict) ... ok
+test_low_host_memory_refuses_deployment_before_docker (test_staging.StageBoundary.test_low_host_memory_refuses_deployment_before_docker) ... ok
+test_receipt_requires_actual_installed_host_sources (test_staging.StageBoundary.test_receipt_requires_actual_installed_host_sources) ... ok
+test_ssh_shell_and_injection_are_denied (test_staging.StageBoundary.test_ssh_shell_and_injection_are_denied) ... ok
+test_stage_image_is_not_a_production_rollback_candidate (test_staging.StageBoundary.test_stage_image_is_not_a_production_rollback_candidate) ... ok
+test_staged_and_merge_tree_must_match (test_staging.StageBoundary.test_staged_and_merge_tree_must_match) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.267s
+
+OK

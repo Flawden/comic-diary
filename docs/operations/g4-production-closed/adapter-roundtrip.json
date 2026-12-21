@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "kind": "production",
+  "sourceMode": "closed-validation-not-authoritative",
+  "backupId": "backup-20261221T021412Z-f84ed5b0",
+  "snapshotId": "4aa2ff6adc2a72b7abfd3a003465eccf8be3409b1ea2952c7bcf9e99d1987d86",
+  "allSevenCloudHashesMatch": true,
+  "mediaFiles": 184,
+  "actualDatabaseRestore": true,
+  "all39TableFingerprintsMatchAdapterSource": true,
+  "cloudBackupSeconds": 66.327,
+  "readbackAndActualRestoreSeconds": 284.885,
+  "authorityActivated": false,
+  "forgetPrune": false
+}

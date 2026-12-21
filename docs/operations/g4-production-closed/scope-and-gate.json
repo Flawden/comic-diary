@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "base": "f39ed4df31533fdd718303a468330c1b2baa8387",
+  "coreSHA": "20bf8b56ec43db7991de7a8d0ada981bdd6fee93",
+  "functionalCodeChanges": [],
+  "entireDiffWithinInfrastructureScope": true,
+  "masterReleaseHeld": true,
+  "remoteChecksRun": false,
+  "pushed": false
+}

@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "pendingTemplateValid": true,
+  "withoutActivationFileStartupRefused": true,
+  "pendingDatabasePorts": false,
+  "pendingApplicationPorts": false,
+  "pendingProxyLoopbackOnly": true,
+  "pendingMailWorkersDisabled": true,
+  "pendingTemplateActivated": false
+}

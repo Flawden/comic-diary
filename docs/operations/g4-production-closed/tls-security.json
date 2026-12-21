@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "validChainAndCanonicalName": {
+    "authorized": true,
+    "protocol": "TLSv1.3"
+  },
+  "untrustedCARejected": "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "wrongNameRejected": "ERR_TLS_CERT_ALTNAME_INVALID",
+  "tlsVerificationDisabled": false
+}
