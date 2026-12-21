@@ -1,0 +1,27 @@
+{
+  "status": "PASS",
+  "kind": "production",
+  "quota": {
+    "total": 16106127360,
+    "used": 9857364134,
+    "trashed": 14834,
+    "other": 140730,
+    "free": 6248622496
+  },
+  "accountUsagePercent": 61.2,
+  "level": 0,
+  "thresholds": [
+    70,
+    85
+  ],
+  "durableFailure": {
+    "delivered": 0,
+    "pending": 2
+  },
+  "telegramTestRetry": {
+    "delivered": 2,
+    "pending": 0
+  },
+  "timersActivated": false,
+  "forgetPrune": false
+}

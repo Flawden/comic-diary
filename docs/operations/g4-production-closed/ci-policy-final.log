@@ -1,0 +1,12 @@
+test_job_conditions (test_ci_hold.Hold.test_job_conditions) ... ok
+test_no_new_mutating_workflow (test_ci_hold.Hold.test_no_new_mutating_workflow) ... warning: in the working copy of '.github/workflows/ci.yml', LF will be replaced by CRLF the next time Git touches it
+ok
+test_complete_diff_and_workflow_tampering_rejected (test_held_infrastructure.InfrastructureGate.test_complete_diff_and_workflow_tampering_rejected) ... ok
+test_exact_event_only (test_held_infrastructure.InfrastructureGate.test_exact_event_only) ... ok
+test_no_product_or_other_workflow_paths (test_held_infrastructure.InfrastructureGate.test_no_product_or_other_workflow_paths) ... ok
+test_workflow_is_exact_bounded_patch (test_held_infrastructure.InfrastructureGate.test_workflow_is_exact_bounded_patch) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.110s
+
+OK

@@ -1,0 +1,7 @@
+{
+  "status": "PASS",
+  "originalPasswordAndNoteRecoveredFromExactBackup": true,
+  "baselineDatabasePreserved": true,
+  "liveSourceRead": false,
+  "privateValuesLogged": false
+}

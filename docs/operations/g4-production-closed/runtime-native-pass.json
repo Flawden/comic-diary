@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "runtimeRole": {
+    "rolsuper": false,
+    "rolcreatedb": false,
+    "rolcreaterole": false,
+    "rolreplication": false,
+    "rolbypassrls": false
+  },
+  "ddlDenied": true,
+  "migrationHashes": 58,
+  "sequencesChecked": 25,
+  "passwordLogin": true,
+  "secureSessionCookie": true,
+  "authenticatedAccount": true,
+  "diaryWriteReadExport": true,
+  "logoutRevoked": true,
+  "originAndHostNegativeCases": 4,
+  "forwardedHeadersDoNotOverrideHost": true,
+  "originalPasswordAndNoteRestored": true,
+  "rateLimitAuditAndSequenceTestEffectsRemainOnlyInClosedCopy": true,
+  "mailDisabled": true
+}

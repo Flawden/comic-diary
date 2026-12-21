@@ -1,5 +1,24 @@
 # Comic Diary Roadmap
 
+## G4 closed preparation — Origin/TLS/runtime/cloud gates PASS, cutover pending
+
+21 December:403 traced to Node fetch overriding Host; only the test client changed.
+Native and private TLS/Nginx password login, diary write/read/export/logout,
+Origin/Host/forwarded-header negatives and certificate validation PASS. Exact live
+0219095/image59ee retained; PG17 runtime remains nonsuperuser, no extra grants.
+Fresh Drive-only restore and separate new adapter→PC/Drive→actual DB restore PASS.
+Production authority/timers/task remain inactive; stage untouched/healthy.
+Bounded held-infrastructure acceptance mode prepared in the existing required
+Staging release gate; ordinary product promotion unchanged. No push/PR/merge.
+Next owner gates: approve remote CI/review, create dedicated production Tunnel and
+DNS rollback/independent token copy, then separately approve live write fence and
+cutover window. Before DNS stop for owner. See [current G4 report](docs/operations/G4-PRODUCTION-READINESS.md)
+and [cutover/rollback](docs/operations/G4-PRODUCTION-CUTOVER.md). Earlier STOP below
+is retained history. Google Drive migration to Nikita2TB,7-day minimum rollback
+retention, separate deletion approval and temporary NOPASSWD/token withdrawal remain.
+RELEASE HOLD; Reader OFF; candidate1.0 untouched. Production/staging sustained
+RPO≤24h is not inferred from rehearsal tests or one calendar observation.
+
 ## G4 closed preparation — 21 December 2026, STOP before cutover
 
 Owner accepted G3 visual/technical staging migration; further stage UI changes

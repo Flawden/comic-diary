@@ -1,0 +1,4 @@
+# Install only during the approved production activation checkpoint.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/python3 /opt/dracoteka-production/bin/backup_adapter.py

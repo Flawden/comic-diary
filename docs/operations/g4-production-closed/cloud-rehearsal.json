@@ -1,0 +1,100 @@
+{
+  "status": "PASS_CLOUD_ONLY_PRODUCTION_RESTORE",
+  "snapshotId": "78fbf93765217f7b02a46280265a641b5e6a3b0ff8123a789f3563678cee2cbc",
+  "sourceBackupId": "backup-20261221T001958Z-d7066111",
+  "sourceMode": "closed-preparation-not-authoritative",
+  "allSevenSHA256Verified": true,
+  "cloudBackupSeconds": 26.662,
+  "cloudRestoreSeconds": 124.295,
+  "restoreAndRuntimeProbeSeconds": 7.374,
+  "endToEndSeconds": 167.161,
+  "databaseRestore": {
+    "status": "RESTORED_PENDING_APPLICATION_PROBES",
+    "backupId": "backup-20261221T001958Z-d7066111",
+    "databaseRestoreSeconds": 0.493,
+    "mediaRestoreSeconds": 1.0,
+    "totalRestoreStartSeconds": 4.837,
+    "mediaFiles": 184,
+    "mediaHashesMatch": true,
+    "tables": 39,
+    "migrations": 58,
+    "invalidConstraints": 0,
+    "invalidIndexes": 0,
+    "runtimeSuperuser": false,
+    "migrationsExecuted": false,
+    "authoritative": false,
+    "portsPublished": false,
+    "mailWorkersEnabled": false
+  },
+  "runtimeProbe": {
+    "status": "PASS",
+    "runtimeRole": {
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false
+    },
+    "ddlDenied": true,
+    "migrationHashes": 58,
+    "sequencesChecked": 25,
+    "passwordLogin": true,
+    "secureSessionCookie": true,
+    "authenticatedAccount": true,
+    "diaryWriteReadExport": true,
+    "logoutRevoked": true,
+    "originAndHostNegativeCases": 4,
+    "forwardedHeadersDoNotOverrideHost": true,
+    "originalPasswordAndNoteRestored": true,
+    "rateLimitAuditAndSequenceTestEffectsRemainOnlyInClosedCopy": true,
+    "mailDisabled": true
+  },
+  "binaryArchive": {
+    "status": "PASS_OFFHOST_OCI_ARCHIVE_INTEGRITY",
+    "platform": "linux/amd64",
+    "allExportedBlobsVerified": 74,
+    "images": [
+      {
+        "imageId": "sha256:59eecc8955a6a38422eb093e50e8ba9e2edcbe98f0861104f42edc1983fd3a5c",
+        "manifestDigest": "sha256:b72a8fed262b588b731bb6d9f28f19706f3e655f4006cb70990a3a56a5958530",
+        "payloadVerified": true
+      },
+      {
+        "imageId": "sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
+        "manifestDigest": "sha256:7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee",
+        "payloadVerified": true
+      },
+      {
+        "imageId": "sha256:f57583fa2f97a97e97c939dd13785de4bb20533d5a557df30a5ec7da20c1a046",
+        "manifestDigest": "sha256:f219dd863ce8f82f148c5dd30e152f43bf9b4651a1b82cc8e39d1a6b424c697a",
+        "payloadVerified": true
+      },
+      {
+        "imageId": "sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+        "manifestDigest": "sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5",
+        "payloadVerified": true
+      }
+    ],
+    "rawBytes": 607398400,
+    "rawSHA256": "2161275cc8909bdd08b0a03320e97430e407ece373bc6d1e8a1a3ee19de7f764",
+    "gzipBytes": 603534850,
+    "gzipSHA256": "5daa4892f0fa9b4635ea670d9dcb784450e79948a4554be7e7b664e4eca325ea",
+    "dockerLoadInCleanEngineTested": false
+  },
+  "independentArchiveLoaded": true,
+  "freshDockerEngineClaimed": false,
+  "noPCOldVPSOrBackupCacheDuringRestore": true,
+  "productionAuthority": false,
+  "timersActivated": false,
+  "quota": {
+    "total": 16106127360,
+    "used": 9855524293,
+    "trashed": 14486,
+    "other": 140730,
+    "free": 6250462337
+  },
+  "warningThresholdPercent": 70,
+  "criticalThresholdPercent": 85,
+  "forgetPruneOrDeletion": false,
+  "room": "/opt/dracoteka-g4-cloud-2491ae9f"
+}

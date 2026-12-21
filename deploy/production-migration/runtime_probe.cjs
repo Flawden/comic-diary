@@ -1,8 +1,11 @@
 /* Run with node stdin ONLY inside the closed G4 app. No private values logged. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Operational CommonJS probe runs inside the pinned Docker image. */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { Client } = require('pg');
+const http = require('node:http');
+const https = require('node:https');
 let phase = 'isolation';
 (async () => {
   assert.equal(process.env.CD07_ISOLATED_RESTORE, 'true');
@@ -44,7 +47,23 @@ let phase = 'isolation';
     const pw=crypto.randomBytes(32).toString('base64url');
     const hash=await require('@node-rs/argon2').hash(pw,{memoryCost:19456,timeCost:2,parallelism:1,outputLen:32});
     let cookie;
-    const req=(path,body,headers={})=>fetch('http://127.0.0.1:3000'+path,{method:body===undefined?'GET':'POST',body,headers:{Host:'dracoteka.com',Origin:'https://dracoteka.com','X-Real-IP':'192.0.2.245',...headers,...(cookie?{Cookie:cookie}:{})},redirect:'manual',signal:AbortSignal.timeout(30000)});
+    // Node's bundled fetch overwrites a custom Host. Serialize FormData using
+    // Request, then use http.request so the production canonical Host is sent.
+    const req=async(path,body,headers={})=>{
+      const request=new Request('http://127.0.0.1:3000'+path,{method:body===undefined?'GET':'POST',body,headers:{Host:'dracoteka.com',Origin:'https://dracoteka.com','X-Real-IP':'192.0.2.245',...(cookie?{Cookie:cookie}:{}),...headers}});
+      const bytes=body===undefined?undefined:Buffer.from(await request.arrayBuffer());
+      return new Promise((resolve,reject)=>{
+        const tls=process.env.G4_PROXY_TLS==='true';
+        const options=tls?{hostname:'proxy',port:8080,servername:'dracoteka.com',ca:fs.readFileSync('/tmp/g4-origin-ca.pem')}:{hostname:'127.0.0.1',port:3000};
+        const q=(tls?https:http).request({...options,path,method:request.method,headers:Object.fromEntries(request.headers)},r=>{
+          const parts=[];r.on('data',d=>parts.push(d));r.on('end',()=>{
+            const h=new Headers();for(const[k,v]of Object.entries(r.headers))if(v!==undefined)for(const item of Array.isArray(v)?v:[v])h.append(k,item);
+            try {resolve(new Response([204,205,304].includes(r.statusCode)?null:Buffer.concat(parts),{status:r.statusCode,headers:h}));}
+            catch(error){reject(error);}
+          });r.on('error',reject);
+        });q.on('error',reject);q.setTimeout(30000,()=>q.destroy(new Error('PROBE_TIMEOUT')));q.end(bytes);
+      });
+    };
     try {
       await c.query('UPDATE users SET password_hash=$1 WHERE id=$2',[hash,user.id]);
       const login=await req('/api/auth/login',JSON.stringify({email:user.email,password:pw}),{'Content-Type':'application/json'});
@@ -59,12 +78,18 @@ let phase = 'isolation';
       assert.equal((await req('/api/library/reading-state',form)).status,303);
       assert.equal((await c.query('SELECT personal_note FROM user_comics WHERE user_id=$1 AND comic_id=$2',[user.id,diary.comic_id])).rows[0].personal_note,note);
       const exported=await req('/api/account/export');assert.equal(exported.status,200);assert((await exported.text()).includes(note));
-      phase='logout';assert.equal((await req('/api/auth/logout','')).status,200);
+      phase='logout';assert.equal((await req('/api/auth/logout','')).status,204);
       assert.equal((await req('/api/account/export')).status,401);
+      phase='negative-origin';
+      for (const bad of [{Origin:'https://untrusted.invalid'},{Origin:''},{Host:'untrusted.invalid'},{Host:'untrusted.invalid','X-Forwarded-Host':'dracoteka.com','X-Forwarded-Proto':'https'}]) {
+        const response=await req('/api/auth/login','{}',{'Content-Type':'application/json',...bad});
+        if(process.env.G4_PROXY_TLS==='true' && bad.Host){assert.equal(response.status,421);}
+        else {assert.equal(response.status,403);assert.equal((await response.json()).error,'forbidden_origin');}
+      }
     } finally {
       await c.query('UPDATE users SET password_hash=$1 WHERE id=$2',[user.password_hash,user.id]);
       await c.query('UPDATE user_comics SET personal_note=$1,updated_at=$2 WHERE user_id=$3 AND comic_id=$4',[diary.personal_note,diary.updated_at,user.id,diary.comic_id]);
     }
-    console.log(JSON.stringify({status:'PASS',runtimeRole:role,ddlDenied:true,migrationHashes:58,sequencesChecked:sequences,passwordLogin:true,secureSessionCookie:true,authenticatedAccount:true,diaryWriteReadExport:true,logoutRevoked:true,originalPasswordAndNoteRestored:true,rateLimitAuditAndSequenceTestEffectsRemainOnlyInClosedCopy:true,mailDisabled:true}));
+    console.log(JSON.stringify({status:'PASS',tlsIngress:process.env.G4_PROXY_TLS==='true',runtimeRole:role,ddlDenied:true,migrationHashes:58,sequencesChecked:sequences,passwordLogin:true,secureSessionCookie:true,authenticatedAccount:true,diaryWriteReadExport:true,logoutRevoked:true,originAndHostNegativeCases:4,forwardedHeadersDoNotOverrideHost:true,originalPasswordAndNoteRestored:true,rateLimitAuditAndSequenceTestEffectsRemainOnlyInClosedCopy:true,mailDisabled:true}));
   } finally {await c.end();}
-})().catch(error=>{console.error(JSON.stringify({status:'STOP',phase,errorType:error.name,code:error.code}));process.exitCode=1;});
+})().catch(error=>{console.error(JSON.stringify({status:'STOP',phase,errorType:error.name,code:error.code,site:(error.stack||'').split('\n').filter(l=>l.includes('[stdin]')).map(l=>(l.match(/\[stdin\]:[0-9]+:[0-9]+/)||[])[0]),safeMarker:/^[A-Z0-9_]+$/.test(error.message||'')?error.message:undefined}));process.exitCode=1;});

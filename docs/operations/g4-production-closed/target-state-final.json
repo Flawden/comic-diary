@@ -1,0 +1,146 @@
+{
+  "at": "2026-12-21T02:30:16.583793+00:00",
+  "closedApp": {
+    "image": "sha256:59eecc8955a6a38422eb093e50e8ba9e2edcbe98f0861104f42edc1983fd3a5c",
+    "state": "running",
+    "user": "996:996",
+    "portsPublished": false,
+    "mailDisabled": true,
+    "providerKeyAbsent": true,
+    "networkInternal": true
+  },
+  "runtimeRole": {
+    "superuser": false,
+    "createDB": false,
+    "createRole": false,
+    "replication": false,
+    "bypassRLS": false
+  },
+  "allSequences": [
+    {
+      "sequence": "drizzle.__drizzle_migrations_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.account_lifecycle_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.activation_mail_outbox_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.administrative_audit_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.auth_rate_limits_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.beta_invitation_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.beta_registration_invitations_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.catalog_import_receipts_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.categories_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.chapters_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.comics_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.community_comment_moderation_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.community_comment_reports_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.community_comments_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.community_reviews_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.email_verification_tokens_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.genres_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.password_reset_mail_outbox_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.password_reset_tokens_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.sessions_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.site_access_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.teahouse_note_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.teahouse_notes_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.user_appearance_events_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.user_comics_id_seq",
+      "nextExceedsMax": true
+    },
+    {
+      "sequence": "public.users_id_seq",
+      "nextExceedsMax": true
+    }
+  ],
+  "sequencesChecked": 26,
+  "stage": {
+    "id": "b09f88ec1a7773778a2ebe1de476c27a2f6ebbf0a87ca25d27cd34cb4d178ed6",
+    "image": "sha256:f57583fa2f97a97e97c939dd13785de4bb20533d5a557df30a5ec7da20c1a046",
+    "health": "healthy"
+  },
+  "resources": {
+    "freeBytes": 79328944128,
+    "memory": {
+      "MemTotal": 6213353472,
+      "MemAvailable": 4968284160
+    },
+    "dockerStats": "dracoteka-production-proxy-1 2.801MiB / 32MiB 0.00%\ndracoteka-g4-cloud-2491ae9f-app-1 56.38MiB / 768MiB 0.00%\ndracoteka-g4-cloud-2491ae9f-db-1 48.12MiB / 512MiB 0.11%\ndracoteka-production-app-1 89.86MiB / 768MiB 0.00%\ndracoteka-production-db-1 50.6MiB / 512MiB 0.60%\ndracoteka-staging-proxy-1 2.66MiB / 24MiB 0.00%\ndracoteka-staging-app-1 79.32MiB / 320MiB 0.00%\ndracoteka-staging-db-1 44.69MiB / 128MiB 4.01%\ndracoteka-rehearsal-stage-app-1 102.5MiB / 768MiB 0.00%\ndracoteka-rehearsal-stage-db-1 30.58MiB / 512MiB 0.00%\ndracoteka-rehearsal-restore-app-1 126.3MiB / 768MiB 14.28%\ndracoteka-rehearsal-restore-db-1 31.71MiB / 512MiB 0.59%"
+  },
+  "productionAuthority": false,
+  "timers": {
+    "dracoteka-backup-producer.timer": "disabled",
+    "dracoteka-backup-cloud.timer": "disabled",
+    "dracoteka-staging-backup.timer": "enabled",
+    "dracoteka-staging-cloud.timer": "enabled"
+  }
+}
