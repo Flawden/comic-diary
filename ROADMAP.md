@@ -1,5 +1,24 @@
 # Comic Diary Roadmap
 
+## G4 closed preparation — 21 December 2026, STOP before cutover
+
+Owner accepted G3 visual/technical staging migration; further stage UI changes
+are not required. Existing nightly/RPO observation continues through existing jobs.
+G4 branch starts at exact masterf39ed4d, product code/image unchanged. Local CI
+patch holds master release publication and production deployment; no push/PR/merge.
+Fresh production backup restored privately:39 tables/58 migrations/184 media,
+26 sequences valid; HTTP synthetic-session diary/export/media PASS. Runtime role
+has no superuser/createDB/createRole/replication/bypassRLS; no live source changes.
+Real password login in closed ingress returned403 forbidden_origin: STOP.
+Do not treat session probes as password-login/write acceptance or full readiness.
+See [G4 checkpoint, evidence and remaining gates](docs/operations/G4-CLOSED-PREPARATION.md).
+Fresh cloud restore/PC delivery, final CI promotion compatibility, production
+Tunnel/DNS rollback, Kit updates and cutover remain open. No authority/timers
+activated; staging remains healthy. Reader OFF, candidate1.0 unchanged.
+Owner approved at least7 days old production retention after successful cutover;
+deletion requires separate approval. RELEASE HOLD; later NOPASSWD/token withdrawal
+remains mandatory. All earlier roadmap history and obligations below preserved.
+
 ## Current release checkpoint — 2026-11-15 (closed beta / AUTH-01)
 
 **Latest planning decision (15 November 2026):** [Closed beta, self-service password recovery, ratings, community and safe content removal](docs/roadmaps/BETA-AUTH-2026-11-15.md). It records the next agreed delivery order **AUTH-01 → RATE-01 → COMMUNITY-01 → CONTENT-01 → PROFILE-01 → GALLERY-01**, the **28 November 2026 closed-beta start**, and the **early-2027 public-release target**. This checkpoint supersedes *dated next-step ordering* in older sections below; it does **not** erase historical commitments or silently mark earlier WD/CD/R milestones complete. Existing specialized design and operations roadmaps remain authoritative for their detailed contracts until explicitly reconciled during feature audits.

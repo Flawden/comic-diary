@@ -1,0 +1,7 @@
+test_job_conditions (test_ci_hold.Hold.test_job_conditions) ... ok
+test_no_new_mutating_workflow (test_ci_hold.Hold.test_no_new_mutating_workflow) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.045s
+
+OK

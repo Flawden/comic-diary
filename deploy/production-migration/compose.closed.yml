@@ -1,0 +1,58 @@
+name: dracoteka-production
+services:
+  db:
+    image: sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    pull_policy: never
+    restart: 'no'
+    env_file: /etc/dracoteka-production/database.closed.env
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 128
+    volumes: [prod_pgdata:/var/lib/postgresql/data]
+    networks: [closed]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+  app:
+    image: sha256:59eecc8955a6a38422eb093e50e8ba9e2edcbe98f0861104f42edc1983fd3a5c
+    pull_policy: never
+    restart: 'no'
+    user: '996:996'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file: /etc/dracoteka-production/app.closed.env
+    environment:
+      READER_MVP_ENABLED: 'false'
+      READER_STORAGE: disabled
+      ADMIN_IMPORT_ENABLED: 'false'
+      REGISTRATION_ENABLED: 'false'
+      REGISTRATION_ACTIVATION_REDEEM_ENABLED: 'false'
+      PASSWORD_RESET_REDEEM_ENABLED: 'false'
+      PASSWORD_RESET_REQUEST_ENABLED: 'false'
+      PASSWORD_RESET_REQUEST_MAIL_READY: 'false'
+      AUTH_ACTIVATION_WORKER_ENABLED: 'false'
+      AUTH_ACTIVATION_DISPATCH_ENABLED: 'false'
+      AUTH_ACTIVATION_RESEND_CONFIG_READY: 'false'
+      AUTH_ACTIVATION_SENDER_VERIFIED: 'false'
+      AUTH_ACTIVATION_OPERATOR_CONTROL_ENABLED: 'false'
+      AUTH_BETA_INVITATION_DISPATCH_ENABLED: 'false'
+      AUTH_BETA_INVITATION_REGISTRATION_ENABLED: 'false'
+      AUTH_RECOVERY_WORKER_ENABLED: 'false'
+      AUTH_RECOVERY_DISPATCH_ENABLED: 'false'
+      AUTH_RECOVERY_RESEND_CONFIG_READY: 'false'
+      AUTH_RECOVERY_SENDER_VERIFIED: 'false'
+      AUTH_LEGACY_EMAIL_VERIFICATION_ENABLED: 'false'
+      AUTH_LEGACY_EMAIL_VERIFICATION_REQUEST_ENABLED: 'false'
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=996,gid=996
+      - /app/.next/cache:rw,noexec,nosuid,nodev,size=64m,uid=996,gid=996
+    volumes: [prod_media:/app/data/media:ro]
+    networks: [closed]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+networks:
+  closed: {external: true, name: dracoteka-production_closed}
+volumes:
+  prod_pgdata: {external: true, name: dracoteka-production_pgdata}
+  prod_media: {external: true, name: dracoteka-production_media}

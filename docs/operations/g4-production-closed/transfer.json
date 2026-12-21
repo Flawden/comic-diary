@@ -1,0 +1,16 @@
+{
+  "backupId": "backup-20261221T001958Z-d7066111",
+  "files": 7,
+  "bytes": 208101159,
+  "allPinnedPCHashesMatch": true,
+  "seconds": 15.193,
+  "allSevenSHA256": {
+    "SUCCESS.json": "d02b57c11492f768b4cd0f52f8a5082bd3daba43d5f5149c7159d396c8c8a4a4",
+    "SHA256SUMS": "d0117ce5cc3fa0009e4d1086754142a5a928dfe31e88fbc10831397dbeac2007",
+    "media.tar.gz": "270fffd73a971fa5899224816204e88b5ada1c59e478d645906008eba3c961ef",
+    "backup.json": "a4ac4e3bdd1714cdca48b75f19f2c2d232a7ab49dc89fd02629f85017e8981b7",
+    "media-manifest.json": "728c5f3a1d2c1ecf9024ede95f48b08b379d176e21173608a481bf0e9be2ff86",
+    "database.dump": "fab818c3e63bcda6122654a05ccd19818b319d195d9e16fc616f33439b3bc777",
+    "dump-list.txt": "f85d03b43c2885509b91f7556a37c3611e1412c431a6767206f217a2ccd5a87d"
+  }
+}

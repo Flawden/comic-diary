@@ -939,7 +939,9 @@ jobs:
 
   publish:
     name: Publish immutable image
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.classify.outputs.requires_deployment != 'false'
+    # G4 RELEASE HOLD: master cannot publish a release image, regardless of classification.
+    # Reopening production release requires a separately reviewed workflow change.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.classify.outputs.requires_deployment != 'false'
     needs:
       - classify
       - verify
@@ -1138,7 +1140,8 @@ jobs:
 
   deploy:
     name: Deploy production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'
+    # G4 RELEASE HOLD is a literal false, not a mutable repository variable.
+    if: ${{ false }}
     needs:
       - classify
       - publish
