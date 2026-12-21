@@ -12,6 +12,15 @@ import subprocess
 BASE = 'f39ed4df31533fdd718303a468330c1b2baa8387'
 BRANCH = 'codex/g4-production-infra-20261221'
 REPO = 'Flawden/comic-diary'
+PROBE = 'scripts/chapter-move-probe.ts'
+
+
+def expected_chapter_probe(base):
+    old = 'const registry = async () => await db.select().from(chapters).where(eq(chapters.comicId, comic.id));'
+    new = old[:-1] + '.orderBy(chapters.id);'
+    if base.count(old) != 1:
+        raise ValueError('EXACT_BASE_PROBE_REQUIRED')
+    return base.replace(old, new)
 
 
 def expected_workflow(base):
@@ -21,7 +30,7 @@ def expected_workflow(base):
     base = base.replace(old, new)
     old = "    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.requires_deployment != 'false'"
     assert base.count(old) == 1
-    base = base.replace(old, "    # G4 RELEASE HOLD is a literal false, not a mutable repository variable.\n    if: ${{ false }}")
+    base = base.replace(old, "    # G4 RELEASE HOLD is a literal false, not a mutable repository variable.\n    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && false && needs.classify.outputs.requires_deployment != 'false'")
     old = "        if: needs.classify.outputs.safe_source_only != 'true'"
     assert base.count(old) == 1
     base = base.replace(old, old + " && github.head_ref != '" + BRANCH + "'")
@@ -39,7 +48,7 @@ def validate_event(event):
 
 
 def allowed_path(path):
-    return (path in {'.github/workflows/ci.yml', 'ROADMAP.md'} or
+    return (path in {'.github/workflows/ci.yml', 'ROADMAP.md', PROBE} or
             path.startswith('deploy/production-migration/') or
             path.startswith('docs/operations/')) and '..' not in path.split('/')
 
@@ -56,6 +65,11 @@ def verify_tree(git):
     candidate = git('show', 'HEAD:.github/workflows/ci.yml').decode()
     if candidate != expected_workflow(base):
         raise ValueError('ONLY_EXACT_REVIEWED_HOLD_WORKFLOW_PATCH_ALLOWED')
+    if PROBE in paths:
+        original = git('show', BASE + ':' + PROBE).decode()
+        candidate = git('show', 'HEAD:' + PROBE).decode()
+        if candidate != expected_chapter_probe(original):
+            raise ValueError('ONLY_REGISTRY_ORDER_BY_ID_TEST_CHANGE_ALLOWED')
     return paths
 
 

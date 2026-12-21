@@ -2,6 +2,7 @@ param([ValidateSet('dracoteka.com','www.dracoteka.com')][string]$Hostname='draco
 [string]$ExpectedContent='6af8667b-ccfd-439f-b58e-c6946a11edb5.cfargotunnel.com')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DnsRollback-Diagnostics.ps1')
+. (Join-Path $PSScriptRoot 'DnsRollback-PrivatePath.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $zone = (Read-Host 'Zone ID for dracoteka.com (Overview / API)').Trim()
 if ($zone -notmatch '^[a-fA-F0-9]{32}$') { throw 'Invalid Zone ID' }
@@ -30,13 +31,8 @@ try {
     if (@($diag.mappingChecks.Values | Where-Object { $_ -ne $true }).Count) { $diag.reason='OLD_MAPPING_MISMATCH';throw 'STOP' }
     $diag.phase = 'SAVE_CREATE_DIRECTORY'
     $root = Join-Path $env:LOCALAPPDATA 'DracotekaDeployNext\G4-DNS-Rollback'
-    [void][IO.Directory]::CreateDirectory($root)
-    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    $acl = New-Object Security.AccessControl.DirectorySecurity
-    $acl.SetOwner($sid); $acl.SetAccessRuleProtection($true, $false)
-    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
     $diag.phase = 'SAVE_PRIVATE_ACL'
-    Set-Acl -LiteralPath $root -AclObject $acl
+    Initialize-DnsRollbackPrivateDirectory $root
     $path = Join-Path $root (($Hostname + '-dns-') + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '.json')
     $value = @{capturedAt=[DateTime]::UtcNow.ToString('o'); zoneId=$zone; hostname=$Hostname; record=$r; source='Cloudflare GET only'; dnsChanged=$false}
     $diag.phase = 'SAVE_JSON'

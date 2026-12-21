@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "defaultPlanRuns": 5,
+  "forcedIndexRuns": 5,
+  "allOriginalAssertionsRetained": true,
+  "seriesPublicationProbe": "PASS",
+  "productModulesChanged": false,
+  "originalFailurePreserved": "forced-original.log",
+  "liveDataUsed": false,
+  "networkInternal": true,
+  "portsPublished": false
+}

@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "pythonTests": {
+    "legacyCI": 24,
+    "G4": 8,
+    "staging": 8,
+    "skipped": 0
+  },
+  "nodeStagingContracts": {
+    "passed": 4,
+    "skipped": 0
+  },
+  "eslint": "PASS",
+  "typescriptProbeOnlyChange": "ORDER_BY_primary_id",
+  "originalProbeAssertionsChanged": false,
+  "legacyContractTestsChanged": false,
+  "newRemoteCIRuns": 0,
+  "pushed": false
+}

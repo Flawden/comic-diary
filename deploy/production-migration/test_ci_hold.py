@@ -12,7 +12,7 @@ class Hold(unittest.TestCase):
         def condition(job):
             block = re.split(r'\n  [a-z][a-z0-9-]*:\n', text.split('\n  ' + job + ':\n', 1)[1], maxsplit=1)[0]
             return re.search(r'^    if: (.+)$', block, re.M).group(1)
-        self.assertEqual(condition('deploy'), '${{ false }}')
+        self.assertEqual(condition('deploy'), "github.event_name == 'push' && github.ref == 'refs/heads/master' && false && needs.classify.outputs.requires_deployment != 'false'")
         expr = condition('publish')
         self.assertEqual(expr, "github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.classify.outputs.requires_deployment != 'false'")
         # Cover missing/unknown/failed classifier values as well as a release decision.

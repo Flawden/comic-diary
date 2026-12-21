@@ -1144,7 +1144,7 @@ jobs:
   deploy:
     name: Deploy production
     # G4 RELEASE HOLD is a literal false, not a mutable repository variable.
-    if: ${{ false }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && false && needs.classify.outputs.requires_deployment != 'false'
     needs:
       - classify
       - publish

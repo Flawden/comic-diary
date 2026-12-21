@@ -1,0 +1,9 @@
+{
+  "privilegesChanged": false,
+  "actualApexUnchanged": true,
+  "actualNetworkCalls": 0,
+  "repeatedExports": 2,
+  "mockedGETs": 2,
+  "ownerOnlyProtected": true,
+  "status": "PASS"
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "status": "FAIL",
+    "exception": "PrivilegeNotHeldException",
+    "privilege": "SeSecurityPrivilege",
+    "mode": "SetAclAccessOnly"
+  },
+  {
+    "private": true,
+    "status": "PASS",
+    "mode": "DotNetOwnerAndAccess"
+  },
+  {
+    "private": true,
+    "status": "PASS",
+    "mode": "DotNetAccessOnly"
+  }
+]

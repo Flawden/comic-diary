@@ -25,7 +25,7 @@ async function main() {
       { comicId: comic.id, displayCode: "bonus", sortOrder: 200, status: "RELEASED", kind: "SPECIAL" },
       { comicId: comic.id, displayCode: "archived", sortOrder: 15, status: "ARCHIVED" },
     ]).returning();
-    const registry = async () => await db.select().from(chapters).where(eq(chapters.comicId, comic.id));
+    const registry = async () => await db.select().from(chapters).where(eq(chapters.comicId, comic.id)).orderBy(chapters.id);
     const order = async () => (await registry()).filter(c => c.status !== "ARCHIVED").sort((a,b) => a.sortOrder-b.sortOrder || a.id-b.id).map(c => c.id);
     const expected = { sortOrder: 100, neighborId: original.id, neighborSortOrder: 10 };
     await moveSharedCatalogChapter(comic.id, second.id, "up", expected, actor);
