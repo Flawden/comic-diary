@@ -95,6 +95,14 @@ encrypted runtime escrow сохраняются отдельным append-only s
 повторно. Новый production Tunnel token ещё отсутствует и потребует отдельного
 добавления в защищённый Kit и независимого подтверждения владельцем.
 
+Recovery companion core20bf8b56ec43db7991de7a8d0ada981bdd6fee93 независимо
+сохранён на ПК и в production snapshot
+14ed2bd2279aefb80e2d1964d59463bc1c815b9588fb4aacb6d56548a16b8144.
+Обратно прочитаны59 ZIP members,4 private runtime files (только внутри
+зашифрованного репозитория) и3 config files; все hashes совпали. В ZIP credentials
+нет. Receipt: g4-production-closed/companion-readback.json. Companion фиксирует
+core checkpoint; более поздние quota/closure receipts добавлены в этот отчёт.
+
 Production backup adapter и cloud worker отказывают до authority marker; реальные
 negative checks PASS. V1 producer/Restic/rclone/G3 notify/quota/retry переиспользованы.
 Active staging producer/tools не редактировались. Подготовлены production-only
@@ -114,11 +122,12 @@ Legacy ComicDiary-BackupPull и staging task не менялись.
 из production schedules не активировано. Перед активацией проверить отсутствие
 конкуренции с текущими jobs и поставить окончательные offset без изменения staging.
 
-Квота в последней validated проверке61,2% от15GiB, free6248622496 bytes;
+Квота при threshold tests61,2% от15GiB; после дополнительной adapter generation
+повторная проверка62,49%, free6040776159 bytes (final-activation-quota.json);
 порог70/85, минимум2GiB reserve + объём нового backup. Два TEST Telegram сообщения
 доставлены после controlled failure/durable retry; существующий канал Dracoteka.
 Worst case ~0,4GiB/сутки production без dedup: несколько суток до70%, примерно
-9–10суток до reserve при неизменной остальной квоте. Реальный рост обычно меньше,
+8–9суток до reserve при неизменной остальной квоте. Реальный рост обычно меньше,
 но это не обещание: учитывать весь Google account. Переезд на Nikita2TB остаётся
 в ROADMAP; старое хранилище сохранять до проверки переноса/restore/snapshots.
 
@@ -128,6 +137,13 @@ proxy2,8MiB; stage app79,32MiB/DB44,69MiB/proxy2,66MiB. Production configured
 лимит768+512+32MiB, CPU1+0,75+0,25; stage лимиты320+128+24MiB.
 20GiB disk reserve сохранён. Это измерение restore/HTTP/idle, не soak/нагрузочный SLA.
 Staging healthy, image/container сохранены; DutyLog/MudHelper не затрагивались.
+
+После фиксации DR доказательств остановлены только шесть проверенных старых
+closed rehearsal app/DB containers (G1 и G4 cloud), без удаления volumes/backups.
+Текущий production closed app/DB/proxy оставлены для приёмки; actual staging
+ID/health сохранены. MemAvailable после освобождения5248909312 bytes (~4,89GiB).
+Это исключает конкуренцию лимитов старых rehearsals с будущим рабочим budget;
+остаточный budget prod+stage около1,75GiB, плюс backup worker/ОС/запас.
 
 ## CI gate и необходимые согласования
 

@@ -1,0 +1,16 @@
+{
+  "status": "PASS_INDEPENDENT_COMPANION_AND_ENCRYPTED_RUNTIME_READBACK",
+  "snapshotId": "14ed2bd2279aefb80e2d1964d59463bc1c815b9588fb4aacb6d56548a16b8144",
+  "zipSHA256": "f8be90536ac5e276c509b445df62e933a15f22ba42507e45270606cf36c068f0",
+  "zipMembers": 59,
+  "runtimePrivateFilesReadback": 4,
+  "configFilesReadback": 3,
+  "allFilesReadbackVerified": true,
+  "oldKitUnchanged": true,
+  "credentialsInsideZip": false,
+  "productionAuthority": false,
+  "ownerTunnelTokenPending": true,
+  "source": "/opt/dracoteka-recovery/kit-delivery/G4-PRODUCTION-PREPARATION-20261221T024153Z/COMPANION.zip",
+  "coreGitSha": "20bf8b56ec43db7991de7a8d0ada981bdd6fee93",
+  "ownerPCCompanionStored": true
+}

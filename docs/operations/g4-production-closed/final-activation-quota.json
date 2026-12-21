@@ -1,0 +1,17 @@
+{
+  "quota": {
+    "total": 16106127360,
+    "used": 10065210471,
+    "trashed": 16572,
+    "other": 140730,
+    "free": 6040776159
+  },
+  "usagePercent": 62.49,
+  "level": 0,
+  "productionAuthority": false,
+  "activationFilePresent": false,
+  "timers": {
+    "dracoteka-backup-producer.timer": "disabled",
+    "dracoteka-backup-cloud.timer": "disabled"
+  }
+}

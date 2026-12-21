@@ -1,0 +1,44 @@
+{
+  "readOnly": true,
+  "scopedUnits": [
+    [
+      "comic-diary-backup.service",
+      "static"
+    ],
+    [
+      "comic-diary-disk-guard.service",
+      "static"
+    ],
+    [
+      "comic-diary-keeper.service",
+      "static"
+    ],
+    [
+      "comic-diary-stage-guard.service",
+      "static"
+    ],
+    [
+      "dracoteka-g3-operator-lock.service",
+      "transient"
+    ],
+    [
+      "comic-diary-backup.timer",
+      "enabled"
+    ],
+    [
+      "comic-diary-disk-guard.timer",
+      "enabled"
+    ],
+    [
+      "comic-diary-keeper.timer",
+      "enabled"
+    ],
+    [
+      "comic-diary-stage-guard.timer",
+      "enabled"
+    ]
+  ],
+  "crontabExecutablePresent": false,
+  "productionCronMatches": [],
+  "allArbitraryExternalWritersProvenAbsent": false
+}
