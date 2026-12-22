@@ -767,7 +767,7 @@ async function main() {
     const metrics = await guest.evaluate(() => {
       const header = document.querySelector('.tea-header');
       const navItems = document.querySelector('.tea-navigation-items');
-      const catalogIcon = document.querySelector('nav a[href="/"] svg path');
+      const catalogIcon = document.querySelector('.tea-navigation a[href="/catalog"] svg path');
       return {
         headerScrollWidth: header?.scrollWidth,
         headerClientWidth: header?.clientWidth,
@@ -839,7 +839,7 @@ async function main() {
     'navigation search must fit mobile viewport');
   if (process.env.ADMIN_CHAPTER_VISUAL_CAPTURE === '1') await guest.screenshot({ path: join(output, '13-ux051-mobile-nav-search.png'), animations: 'disabled' });
   await mobileForm.getByRole('searchbox', { name: 'Название произведения' }).press('Enter');
-  await guest.waitForURL(url => url.pathname === '/' && url.searchParams.get('q') === updatedTitle);
+  await guest.waitForURL(url => url.pathname === '/catalog' && url.searchParams.get('q') === updatedTitle);
   assert.equal(await guest.locator('.catalog-search-field input[name="q"]').inputValue(), updatedTitle);
   await guest.getByText(updatedTitle, { exact: true }).first().waitFor({ state: 'visible' });
   if (process.env.ADMIN_CHAPTER_VISUAL_CAPTURE === '1') await guest.screenshot({ path: join(output, '14-ux051-catalog-filtered.png'), animations: 'disabled' });
