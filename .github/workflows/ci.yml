@@ -1081,7 +1081,9 @@ jobs:
     env:
       STAGING_DEPLOY_HOST: ${{ vars.STAGING_DEPLOY_HOST }}
       STAGING_DEPLOY_PORT: ${{ vars.STAGING_DEPLOY_PORT }}
-      STAGE_IMAGE_ID: ${{ fromJSON(needs.publish.outputs.retention_receipt).imageConfigDigest }}
+      # Docker 29 on the staging VPS uses the OCI index as its local image ID.
+      # The config digest remains a separate field in the retention receipt.
+      STAGE_IMAGE_ID: ${{ needs.publish.outputs.digest }}
       STAGING_DEPLOY_USER: ${{ vars.STAGING_DEPLOY_USER }}
     steps:
       - name: Checkout exact staging contract

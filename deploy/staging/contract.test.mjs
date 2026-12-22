@@ -39,7 +39,7 @@ test('stage alone publishes and deploys within one workflow',()=>{
  assert.ok(!publish.includes('.RepoDigests'));
  for(const check of ['verify','database','windows-backup-client'])assert.ok(publish.includes('      - '+check));
  assert.ok(stage.includes('needs: [classify, publish]'));
- assert.ok(stage.includes('imageConfigDigest'));
+ assert.ok(stage.includes('STAGE_IMAGE_ID: ${{ needs.publish.outputs.digest }}'));
  assert.ok(stage.includes('--deployment'));
  assert.ok(stage.includes('environment: staging'));
  assert.ok(!stage.includes('secrets.DEPLOY_SSH_PRIVATE_KEY'));
