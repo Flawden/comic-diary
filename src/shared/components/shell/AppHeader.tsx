@@ -1,25 +1,30 @@
+"use client";
+
+import type { ThemeId } from "@/shared/theme/themes";
+import { DesignSwitch, useDesign } from "@/shared/theme/design-client";
+import { TeaCup } from "@/shared/components/TeaCup";
 import Link from "next/link";
+import { ThemeQuickSwitch } from "@/shared/theme/ThemeQuickSwitch";
+import { DragonMark } from "@/shared/components/DesignIcon";
 import { AppNavigation } from "./AppNavigation";
 import { ProfileEntryMenu } from "./ProfileEntryMenu";
 
-export function AppHeader() {
+export function AppHeader({ initialTheme }: { initialTheme: ThemeId }) {
+  const classic = useDesign() === "classic";
   return (
     <header className="tea-header">
       <a href="#main-content" className="skip-link">К содержимому</a>
       <div className="tea-header-inner">
-        <Link href="/library" className="tea-brand" aria-label="Белый Дракон — моя библиотека">
-          <span className="tea-brand-mark" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
-              <path d="M5 15h22v5a11 11 0 0 1-22 0v-5Z" fill="currentColor" />
-              <path d="M27 16h2a4 4 0 0 1 0 8h-3M4 31h25M13 11c-5-4 4-5 0-9M20 11c-4-3 3-4 1-7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
-          </span>
+        <Link href={classic ? "/library" : "/"} className="tea-brand" aria-label={classic ? "Белый Дракон — моя библиотека" : "Dracoteka — главная"}>
+          <span className="tea-brand-mark">{classic ? <TeaCup/> : <DragonMark />}</span>
           <span className="tea-brand-copy">
-            <strong>Белый Дракон</strong>
-            <span className="tea-brand-caption">Чайная историй</span>
+            <strong>{classic ? "Белый Дракон" : "Dracoteka"}</strong>
+            <span className="tea-brand-caption">{classic ? "Чайная историй" : "Белый Дракон · Чайная историй"}</span>
           </span>
         </Link>
         <AppNavigation />
+        <ThemeQuickSwitch initialTheme={initialTheme} />
+        <DesignSwitch compact />
         <ProfileEntryMenu />
       </div>
     </header>

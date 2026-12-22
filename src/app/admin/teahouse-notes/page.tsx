@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function NotesPage() {
   const access = await getAdminWorkspaceAccess();
   if (!access.currentUser) redirect("/login?next=%2Fadmin%2Fteahouse-notes");
-  if (access.currentUser.role !== "ADMIN") return <div className="reader-page"><h1>Доступ запрещён</h1><p>Записками управляет только администратор.</p><Link href="/">В каталог</Link></div>;
+  if (access.currentUser.role !== "ADMIN") return <div className="reader-page"><h1>Доступ запрещён</h1><p>Записками управляет только администратор.</p><Link href="/catalog">В каталог</Link></div>;
   return <div className="reader-page admin-page notes-page">
     <h1>Записки чайной</h1>
     <p>Тёплые слова для каталога и записки на столике в панели управления. Видны по очереди каждые 12 секунд; при уменьшении движения — без автоматического перелистывания.</p>

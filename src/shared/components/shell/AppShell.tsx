@@ -1,11 +1,12 @@
 "use client";
 
+import type { ThemeId } from "@/shared/theme/themes";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppHeader } from "./AppHeader";
 import { PageContainer } from "./PageContainer";
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, initialTheme }: { children: ReactNode; initialTheme: ThemeId }) {
   const pathname = usePathname();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
@@ -15,7 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <AppHeader />
+      <AppHeader initialTheme={initialTheme} />
       <PageContainer>{children}</PageContainer>
     </>
   );

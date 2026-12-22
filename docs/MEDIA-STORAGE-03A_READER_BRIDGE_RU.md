@@ -1,0 +1,7 @@
+# MEDIA-STORAGE-03A — мост читалки к общему контракту
+
+База — PR73 (949f77e25526834a830603f194b8dc0145f44d99). Этап не подключает внешний S3.
+- Локальная тестовая БД использует StorageRegistry и адаптер существующей reader_test_assets в той же авторизованной транзакции. localAdapter() сохранён в upload/image и дополнительно в фабрике. SQL по версии, ограничение размера перед получением bytea, SHA-256 и read-back до READY. Клон использует сохранённый asset_key, не новый page ID. Legacy UUID version/key — ограничение исключительно локального адаптера.
+- Сохранены RBAC, session, book, draft, quota, публикация, canonical progress, HEAD и staging-fixture. Не меняются schema, manifest, frontend, Docker, env, feature flag. Нет сетевого I/O под DB-lock. Дополнительный локальный read-back и SHA — измерить в интеграционной QA.
+- В реальном S3 нельзя переиспользовать локальный mode как fallback. Следующий этап требует явной durable привязки storageId к версии, включая clone/replace/manifest и совместимость rollback; отдельного механизма доставки оригинала и заранее созданной миниатюры без прокси VPS. S3 upload требует ограниченного upload intent, проверки содержимого и фиксации версии с повторной авторизацией вне длительной общей блокировки. Не выдавать URL до проверки доступа. Никаких live изменений на основании этого патча.
+- Автотесты bridge с fake table + MemoryStorageProvider добавлены в существующий CI. Полный PostgreSQL/Next/browser regression и провайдерские проверки отдельно.

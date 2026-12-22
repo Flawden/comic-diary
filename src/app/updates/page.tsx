@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { CoverImage } from "@/shared/components/media";
+import { DesignIcon } from "@/shared/components/DesignIcon";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/modules/auth/request-identity";
 import { getReadingUpdates, parseUpdatesOptions } from "@/modules/library/queries/get-reading-updates";
@@ -16,8 +18,10 @@ export default async function UpdatesPage({ searchParams }: {
   const result = await getReadingUpdates(user.id, options);
   const href = (page: number) => `/updates?${new URLSearchParams({ q: options.q, kind: options.kind, status: options.status, page: String(page) })}`;
   const control = "mt-2 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm";
-  return <div className="reader-page updates-page fantasy-updates">
-    <header className="reader-heading"><div><p className="reader-eyebrow">На вашей полке</p><h1>Новое для чтения</h1><p>Свежие главы и истории, которые ждут продолжения.</p></div><Link href="/library" className="tea-outline">Моя библиотека →</Link></header>
+  return <div className="reader-page updates-page fantasy-updates personal-updates">
+    <header className="reader-heading personal-hero"><div><p className="reader-eyebrow">На вашей полке</p><h1><DesignIcon name="leaf" />Обновления</h1><p>Непрочитанные главы и новые редакции отслеживаемых историй — в одном месте.</p></div><Link href="/library" className="tea-outline">Моя библиотека →</Link></header>
+    <div className="personal-layout"><div className="personal-main">
+    <nav className="personal-tabs" aria-label="Разделы обновлений">{([['ALL','Все обновления'],['MAIN','Основные главы'],['SPECIAL','Спецвыпуски'],['UPDATED','Новые редакции']] as const).map(([kind,label])=><Link key={kind} aria-current={options.kind===kind?'page':undefined} href={`/updates?${new URLSearchParams({q:options.q,status:options.status,kind})}`}>{label}</Link>)}</nav>
     <ResponsiveFilterPanel label="Поиск и фильтры" initiallyExpanded={Boolean(options.q)} className="updates-mobile-filter-panel">
     <form key={`${options.q}:${options.status}:${options.kind}`} action="/updates" className="updates-filters">
       <label className="text-sm updates-search">Поиск по названию<input name="q" type="search" maxLength={160} defaultValue={options.q} placeholder="Название истории" className={control} /></label>
@@ -41,5 +45,10 @@ export default async function UpdatesPage({ searchParams }: {
       {options.page > 1 ? <Link href={href(options.page - 1)} className="inline-flex min-h-11 items-center text-[var(--text-accent)]">← Назад</Link> : <span />}
       {options.page * 20 < result.total ? <Link href={href(options.page + 1)} className="inline-flex min-h-11 items-center text-[var(--text-accent)]">Дальше →</Link> : null}
     </nav>
+    </div><aside className="personal-aside" aria-label="Сводка обновлений">
+      <section className="personal-panel"><h2><DesignIcon name="book" />Ждут продолжения</h2><div className="personal-metrics"><div><strong>{result.total}</strong><span>Историй по фильтру</span></div><div><strong>{result.libraryCount}</strong><span>Отслеживается</span></div></div><p>Главы остаются здесь, пока вы их не прочитаете. Запланированные главы не включены.</p></section>
+      <section className="personal-panel"><h2><DesignIcon name="bookmark" />На этой странице</h2><div className="personal-update-counts"><p><span>Основные главы</span><strong>{result.titles.reduce((n,item)=>n+item.mainCount,0)}</strong></p><p><span>Спецвыпуски</span><strong>{result.titles.reduce((n,item)=>n+item.specialCount,0)}</strong></p><p><span>Обновлённые редакции</span><strong>{result.titles.reduce((n,item)=>n+item.updatedCount,0)}</strong></p></div></section>
+      <section className="personal-panel"><h2><DesignIcon name="leaf" />Ваши истории</h2><div className="personal-title-list">{result.titles.slice(0,5).map(item=><Link href={`/comics/${item.slug}`} key={item.comicId}><CoverImage src={item.coverUrl} alt="" fallback="" /><span>{item.title}<small>{item.mainCount+item.specialCount} непрочитанных глав</small></span><DesignIcon name="arrow" /></Link>)}</div>{!result.titles.length&&<p>Попробуйте другой фильтр или найдите новую историю.</p>}<Link className="design-text-link" href="/library">Настроить отслеживание →</Link></section>
+    </aside></div>
   </div>;
 }

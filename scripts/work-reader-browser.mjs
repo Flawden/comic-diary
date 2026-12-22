@@ -440,9 +440,8 @@ try {
   await page.getByRole("tab",{name:"Об истории"}).click();
   await page.getByRole("tab",{name:/Главы/}).click();
   await captureDraftState("after-tab-roundtrip");
-  await chapters.getByRole("checkbox",{name:/Скрыть запланированные/}).check();
-  assert.equal(await chapters.locator(".wd-row--scheduled").count(), 0);
-  await chapters.getByRole("checkbox",{name:/Скрыть запланированные/}).uncheck();
+  assert.equal(await chapters.getByRole("checkbox",{name:/Скрыть запланированные/}).count(),0);
+  assert.equal(await chapters.locator(".wd-row--scheduled").count(),1);
   await planned.getByText("Просыпание", { exact: true }).waitFor();
   // Public visitor also sees the announcement, but no reading link or controls.
   const guest=await browser.newContext({...tlsOptions, viewport:{width:360,height:800}});
@@ -669,15 +668,16 @@ try {
         await ux08Summary.click();
         assert.equal(await ux08Volume.evaluate(node => node.open), !originallyOpen,
           `UX08 ${theme}/${view.name}: first volume toggle`);
-        const ux08Toggle = ux08Panel.getByRole("checkbox", {name:/Скрыть запланированные/});
-        await ux08Toggle.check();
+        assert.equal(await ux08Panel.getByRole("checkbox", {name:/Скрыть запланированные/}).count(),0);
+        const ux08Search = ux08Panel.getByRole("searchbox", {name:"Поиск глав и спецвыпусков"});
+        await ux08Search.fill("NO_MATCH_CUSTOMER_QA");
         assert.equal(await ux08Panel.locator(".wd-row--scheduled").count(), 0,
-          `UX08 ${theme}/${view.name}: scheduled filter did not hide chapter`);
-        assert.equal(await ux08Volume.evaluate(node => node.open), !originallyOpen,
-          `UX08 ${theme}/${view.name}: manual volume state lost on rerender`);
-        await ux08Toggle.uncheck();
+          `UX08 ${theme}/${view.name}: search did not filter chapters`);
+        assert.equal(await ux08Volume.count(), 0,
+          `UX08 ${theme}/${view.name}: empty search result must remove the volume`);
+        await ux08Search.fill("");
         assert.equal(await ux08Panel.locator(".wd-row--scheduled").count(), 1,
-          `UX08 ${theme}/${view.name}: scheduled filter did not restore chapter`);
+          `UX08 ${theme}/${view.name}: clearing search did not restore planned chapter`);
         assert.equal(await ux08Volume.evaluate(node => node.open), !originallyOpen,
           `UX08 ${theme}/${view.name}: manual volume state lost after restore`);
         // Restore default TOC view and show the two available volume states.
@@ -720,11 +720,12 @@ try {
     await ux08ProgressPage.goto(url+"#chapters", {waitUntil:"load"});
     const progressPanel = ux08ProgressPage.getByRole("tabpanel", {name:/Главы/});
     await progressPanel.locator(".chapter-panel--ux08").waitFor({state:"visible"});
-    // Prove React hydration by exercising a stateful filter before toggling.
-    const scheduledToggle = progressPanel.getByRole("checkbox", {name:/Скрыть запланированные/});
-    await scheduledToggle.check();
+    // Prove hydration with chapter search; planned hiding was withdrawn by the owner.
+    assert.equal(await progressPanel.getByRole("checkbox", {name:/Скрыть запланированные/}).count(),0);
+    const progressSearch = progressPanel.getByRole("searchbox", {name:"Поиск глав и спецвыпусков"});
+    await progressSearch.fill("NO_MATCH_CUSTOMER_QA");
     assert.equal(await progressPanel.locator(".wd-row--scheduled").count(), 0);
-    await scheduledToggle.uncheck();
+    await progressSearch.fill("");
     assert.equal(await progressPanel.locator(".wd-row--scheduled").count(), 1);
 
     const progressVolume1 = progressPanel.locator(".wd-volume").filter({hasText:"Том 1"});

@@ -240,7 +240,7 @@ function UpdatesRow({ item, kind, previousPromptEnabled, onMarked }: {
   return <li className="updates-item">
     <div className="updates-head">
       <Link href={`/comics/${encodeURIComponent(item.slug)}`} aria-label={`Открыть ${item.title}`} className="w-16 shrink-0 sm:w-20">
-        <CoverImage src={item.coverUrl} alt="" className="aspect-[3/4] rounded-lg" imageClassName="object-contain" fallback="" />
+        <CoverImage src={item.coverUrl} mobileSrc={item.coverMobileUrl} alt="" className="aspect-[3/4] rounded-lg" imageClassName="object-contain" fallback="" />
       </Link>
       <div className="min-w-0 flex-1">
         <Link href={`/comics/${encodeURIComponent(item.slug)}`} className="block break-words text-base font-bold sm:text-lg">{item.title}</Link>

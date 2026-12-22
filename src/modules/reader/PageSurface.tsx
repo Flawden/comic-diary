@@ -41,6 +41,14 @@ export const PageSurface=forwardRef<SurfaceHandle,{
  },[]);
  useEffect(()=>{
   const abort=new AbortController();let disposed=false;const target=canvas.current!;
+  // WebKit can cancel the current fetch at provisional navigation, before
+  // pagehide/React cleanup. Stop queued decodes before they start another fetch
+  // in that departing document. This listener never prevents navigation.
+  const stop=()=>{disposed=true;abort.abort();};
+  const leaving=()=>{stop();if(!target.dataset.ready)setStatus('Не удалось загрузить страницу');};
+  const release=()=>{stop();delete target.dataset.ready;target.width=1;target.height=1;};
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted){setStatus('Загрузка страницы…');setRetry(value=>value+1);}};
+  addEventListener('beforeunload',leaving);addEventListener('pagehide',release);addEventListener('pageshow',restore);
   void serialized(async()=>{
    if(disposed)return;
    try{const blob=await readerImage(p.src,abort.signal);if(disposed)return;
@@ -48,7 +56,7 @@ export const PageSurface=forwardRef<SurfaceHandle,{
     try{if(disposed)return;target.width=bitmap.width;target.height=bitmap.height;const ctx=target.getContext('2d',{alpha:false});if(!ctx)throw Error('canvas');ctx.drawImage(bitmap,0,0);target.dataset.ready='true';setStatus('');}
     finally{bitmap.close();}
    }catch{if(!disposed)setStatus('Не удалось загрузить страницу');}
-  });return()=>{disposed=true;abort.abort();delete target.dataset.ready;target.width=1;target.height=1;};
+  });return()=>{removeEventListener('beforeunload',leaving);removeEventListener('pagehide',release);removeEventListener('pageshow',restore);release();};
  },[p.src,retry]);
  function pannable(){const h=host.current;return transform.current.scale>1.01||!!h&&p.single&&(base.current.w*transform.current.scale>h.clientWidth+1||base.current.h*transform.current.scale>h.clientHeight+1);}
  function point(e:React.PointerEvent){const r=host.current!.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}

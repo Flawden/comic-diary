@@ -1,0 +1,75 @@
+/* Original globals/tokens remain the Classic source of truth (dea5e1a).
+   Only additions made since that checkpoint need a Classic presentation here. */
+html[data-design="classic"] {
+  --design-line:var(--cd-border);
+  --scene-veil:var(--cd-surface);
+  --scene-fade:transparent;
+}
+.design-quick-switch { flex-shrink:0; font-size:12px; }
+html[data-design="classic"] .header-desktop-search { display:none; }
+html[data-design="classic"] .theme-quick-switch select { border:1px solid var(--cd-border); border-radius:8px; min-height:36px; max-width:100px; padding:6px; background:var(--cd-surface); color:var(--cd-text-primary); font-size:12px; }
+.design-quick-switch select { max-width:142px; min-height:36px; border:1px solid var(--cd-border); border-radius:8px; padding:6px; background:var(--cd-surface); color:var(--cd-text-primary); }
+.design-preference { border:1px solid var(--cd-border); border-radius:12px; padding:18px; margin-block:18px; background:var(--cd-surface); color:var(--cd-text-primary); }
+.design-preference h2 { font:600 22px/1.3 Georgia,serif; margin:0 0 8px; }
+.design-preference p { font-size:13px; line-height:1.6; margin-bottom:12px; }
+.design-preference [role="group"] { display:flex; flex-wrap:wrap; gap:8px; }
+.design-preference button { min-height:44px; padding:8px 14px; cursor:pointer; border:1px solid var(--cd-border); border-radius:8px; background:var(--cd-surface-raised); color:var(--cd-text-primary); }
+.design-preference button[aria-pressed="true"] { border-color:var(--cd-text-accent); outline:1px solid var(--cd-text-accent); }
+.design-preference [role="alert"],.design-quick-switch [role="alert"] { color:var(--cd-danger); }
+html[data-design="classic"] .discover-sidebar { display:none; }
+html[data-design="classic"] :is(.personal-panel,.personal-hero,.personal-profile-hero) { padding:20px; margin-bottom:18px; border:1px solid var(--cd-border); border-radius:12px; background:var(--cd-surface); }
+html[data-design="classic"] :is(.personal-hero,.personal-profile-hero) h1 { font:600 clamp(28px,4vw,40px)/1.2 Georgia,serif; margin:0 0 12px; display:flex; gap:12px; align-items:center; }
+html[data-design="classic"] .personal-profile-hero { display:flex; align-items:center; gap:24px; flex-wrap:wrap; }
+html[data-design="classic"] .personal-profile-hero p { color:var(--cd-text-secondary); }
+html[data-design="classic"] .personal-discover { background:var(--cd-surface) url('/images/fantasy-editorial/catalog/catalog-fireplace-dragon.webp') center/cover; color:#fff6dd; text-shadow:0 1px 5px #000; }
+html[data-design="classic"] .personal-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-block:18px; }
+html[data-design="classic"] .personal-tabs a { padding:10px 12px; border:1px solid var(--cd-border); border-radius:8px; text-decoration:none; }
+html[data-design="classic"] .personal-tabs a[aria-current="page"] { border-color:var(--cd-text-accent); }
+html[data-design="classic"] .personal-continue-card { min-width:0; display:grid; grid-template-columns:64px minmax(0,1fr); align-items:start; gap:10px; }
+html[data-design="classic"] .personal-library .personal-continue-card .diary-continue-cover { width:64px; max-width:100%; aspect-ratio:2/3; margin:0; }
+html[data-design="classic"] .personal-continue-card .diary-continue-copy { min-width:0; padding:0; }
+html[data-design="classic"] .personal-continue-card h3 { font:600 16px/1.3 Georgia,serif; margin:0 0 8px; }
+html[data-design="classic"] .personal-continue-card .diary-reading-destination { padding:6px 0; font-size:11px; }
+html[data-design="classic"] .personal-continue-grid { grid-template-columns:1fr; }
+html[data-design="classic"] .profile-dashboard { grid-template-columns:repeat(2,minmax(0,1fr)); }
+html[data-design="classic"] .profile-dashboard .reader-stats { margin:0; padding:20px; }
+html[data-design="classic"] .profile-dashboard .reader-stats>.grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+html[data-design="classic"] .profile-dashboard .reader-stats>.grid>a { padding:10px; min-width:0; overflow-wrap:anywhere; }
+html[data-design="classic"] .personal-library .is-grid .shelf-book { position:relative; }
+html[data-design="classic"] .personal-library .is-list .personal-favorite.compact { right:55px; }
+html[data-design="classic"] .personal-library .is-list .shelf-content { padding-right:96px; }
+html[data-design="classic"] .design-text-link { color:var(--cd-text-accent); text-decoration:underline; text-underline-offset:3px; }
+html[data-design="classic"] .design-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 16px; border:1px solid var(--cd-border); border-radius:9px; background:var(--cd-surface); color:var(--cd-text-primary); text-decoration:none; cursor:pointer; }
+html[data-design="classic"] .design-button.primary { background:var(--cd-primary); color:var(--cd-primary-foreground); }
+html[data-design="classic"] .design-eyebrow { color:var(--cd-text-accent); font-size:12px; display:flex; align-items:center; gap:8px; }
+/* Same reader, responsive geometry, outbox, canvases and gestures in both styles.
+   Classic changes chrome only; never filter/rewrite the source page images. */
+html[data-design="classic"][data-theme] .reader-integration {
+  --reader-bg:var(--cd-background); --reader-panel:var(--cd-surface);
+  --reader-text:var(--cd-text-primary); --reader-gold:var(--cd-text-accent);
+  --reader-progress:var(--cd-text-accent);
+  --reader-line:var(--cd-border); --reader-soft:var(--cd-text-secondary);
+}
+html[data-design="classic"] .reader-integration::before { display:none; }
+html[data-design="classic"] .reader-integration :is(.reader-bottom,.reader-floating,.reader-inspector,.reader-surface) { box-shadow:none; }
+html[data-design="classic"] .reader-integration :is(.reader-inspector,.reader-tab-settings fieldset) { border-radius:10px; }
+html[data-design="classic"] .reader-integration .reader-brand { font-size:22px; }
+html[data-design="classic"] .reader-integration .reader-themes button { background-image:none!important; padding:18px 4px; min-height:70px; text-shadow:none; }
+html[data-design="classic"] .reader-integration .reader-themes .reader-swatch-tea { background-color:#1d221a; color:#f5eddb; }
+html[data-design="classic"] .reader-integration .reader-themes .reader-swatch-paper { background-color:#fffaf0; color:#241f1a; }
+html[data-design="classic"] .reader-integration .reader-themes .reader-swatch-night { background-color:#252a2c; color:#f1e9db; }
+@media(max-width:850px) {
+  html[data-design="classic"] .profile-dashboard { grid-template-columns:1fr; }
+}
+@media(max-width:1100px) {
+  .tea-header .design-quick-switch { display:none; }
+}
+@media(max-width:767px) {
+  html[data-design="classic"] .tea-header .tea-navigation-items { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  html[data-design="next"] body.dracoteka-1 .tea-navigation-items { grid-template-columns:repeat(6,minmax(0,1fr)); }
+}
+@media(max-width:600px) {
+  .design-quick-switch select { max-width:96px; font-size:11px; }
+  html[data-design="classic"] .personal-profile-hero { gap:16px; }
+  html[data-design="classic"] .reader-integration .reader-brand { font-size:18px; }
+}

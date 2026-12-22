@@ -41,6 +41,7 @@ export function HeaderCatalogSearch() {
 
   return (
     <div className={styles.root} ref={rootRef}>
+      <form className="header-desktop-search" role="search" aria-label="Поиск в каталоге" action="/catalog" method="get"><SearchIcon /><input type="search" name="q" maxLength={120} aria-label="Поиск в каталоге" placeholder="Поиск по историям…" /><button type="submit" aria-label="Найти в каталоге">↵</button></form>
       <button ref={triggerRef} type="button" className={`tea-nav-link ${styles.trigger}`}
         aria-label="Поиск по каталогу" title="Поиск по каталогу"
         aria-expanded={open} aria-controls="header-catalog-search"
@@ -49,7 +50,7 @@ export function HeaderCatalogSearch() {
       </button>
       {open && (
         <form id="header-catalog-search" role="search" aria-label="Поиск произведений"
-          method="get" action="/#catalog" className={styles.form}>
+          method="get" action="/catalog#catalog" className={styles.form}>
           <label htmlFor="header-catalog-query">Найти произведение</label>
           <div className={styles.controls}>
             <input ref={searchRef} id="header-catalog-query" type="search" name="q"

@@ -103,7 +103,7 @@ export default async function LoginPage({
 
         <div className="fantasy-auth-links mt-3 text-center">
           <Link
-            href="/"
+            href="/catalog"
             className="text-sm font-medium text-[var(--primary)] hover:underline"
           >
             Вернуться в каталог

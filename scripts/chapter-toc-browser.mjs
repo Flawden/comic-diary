@@ -78,8 +78,8 @@ try{
   assert.equal(await panel.locator('[data-chapter-section="main"] .wd08-row').count(),1);
   assert.match(await summary.textContent(),/100 стр/);assert.match(await summary.textContent(),/0 из 3/);
   await panel.getByRole('button',{name:'Сбросить поиск',exact:true}).click();
-  const hide=panel.getByRole('checkbox',{name:/Скрыть запланированные/});await hide.check();
-  assert.equal(await panel.locator('.wd-row--scheduled').count(),0);assert.match(await summary.textContent(),/100 стр/);await hide.uncheck();
+  assert.equal(await panel.getByRole('checkbox',{name:/Скрыть запланированные/}).count(),0);
+  assert.ok(await panel.locator('.wd-row--scheduled').count()>0);assert.match(await summary.textContent(),/100 стр/);
   assert.equal(await panel.locator('.wd-row--scheduled').locator('a,button').count(),0);
   const row=panel.locator('[data-chapter-section="main"] .wd08-row').first();
   const link=row.getByRole('link',{name:/открыть главу в новой вкладке/});

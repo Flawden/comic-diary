@@ -1,0 +1,5 @@
+# MEDIA-STORAGE-03C2 — отдельные миниатюры
+
+Additive 0064: nullable key/version/SHA/bytes, same storage_id, separate reader-thumbnails/ namespace, WebP only in runtime, max 256 KiB. Existing published manifests unchanged. Missing/partial thumbnail fails closed; no full-page fallback. Existing frozen trigger protects thumbnails, clone copies all four fields, replace clears them. Older 03B clone can omit optional thumbnails, but cannot publish external objects; not a supported rollback for active S3. Legacy HEAD now rejects external locators in legacy mode, preventing a cached external page from being served on a mode switch. Legacy thumbnail ETag stays page hash + suffix; remote ETag is its own SHA. Signed grants still expire within 120s.
+
+No object writes, thumbnail generation, publication, provider setup or activation in this patch. Upload stage must generate bounded WebP, verify both versions, store both atomically and require thumbnail before publication. No migration to production, no server changes. CI PG17 and browser testing required, including real CORS/host CSP and authorization. Existing S3 publication gate remains closed.

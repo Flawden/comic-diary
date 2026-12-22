@@ -1,3 +1,4 @@
+import { readerImageEtag } from '@/modules/reader/image-etag';
 import { NextRequest, NextResponse } from 'next/server';
 import { invitationActor } from '@/modules/auth/beta-invitation-http';
 import { getCurrentSession } from '@/modules/auth/request-identity';
@@ -45,13 +46,18 @@ export async function GET(request: NextRequest, { params }: {
         try {
             reader.requireReader();
             const actor = await invitationActor();
+            if (action.length !== 2) throw new WholeError(404, 'not_found');
+            if (reader.remoteReadEnabled()) {
+                const grant = await reader.remoteImageGrant(actor, action[1], request.nextUrl.searchParams.get('preview') === '1', request.nextUrl.searchParams.get('thumbnail') === '1');
+                return NextResponse.json(grant, {headers: {'Cache-Control':'private, no-store', 'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', Vary:'Cookie'}});
+            }
             const p = await reader.image(actor, action[1], request.nextUrl.searchParams.get('preview') === '1');
             const thumb=request.nextUrl.searchParams.get('thumbnail')==='1';
             const bytes=thumb?await decode(()=>sharp(p.bytes,{limitInputPixels:12000000}).timeout({seconds:5}).resize({width:160,height:160,fit:'inside',withoutEnlargement:true}).webp({quality:65}).toBuffer()):p.bytes;
             return new NextResponse(new Uint8Array(bytes), { headers: { 'Content-Type': thumb?'image/webp':p.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
         }
         catch {
-            return new NextResponse(null, { status: 404 });
+            return new NextResponse(null, { status: 404, headers: {'Cache-Control':'private, no-store'} });
         }
     }
     return wholeResponse(async () => { reader.requireReader(); const actor = await invitationActor(), id = Number(request.nextUrl.searchParams.get('comicId')); if (!Number.isSafeInteger(id) || id < 1)
@@ -147,4 +153,4 @@ export async function POST(request: NextRequest, { params }: {
     });
 }
 
-export async function HEAD(request:NextRequest,{params}:{params:Promise<{action:string[]}>}){try{reader.requireReader();const {action}=await params;if(action[0]!=='image'||action.length!==2)return new NextResponse(null,{status:404});const sha=await reader.imageMetadata(await invitationActor(),action[1],request.nextUrl.searchParams.get('preview')==='1');return new NextResponse(null,{headers:{ETag:'"'+sha+(request.nextUrl.searchParams.get('thumbnail')==='1'?'-thumb-v1':'')+'"','Cache-Control':'private, no-store',Vary:'Cookie'}});}catch{return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store'}});}}
+export async function HEAD(request:NextRequest,{params}:{params:Promise<{action:string[]}>}){try{reader.requireReader();const {action}=await params;if(action[0]!=='image'||action.length!==2)return new NextResponse(null,{status:404});const actor=await invitationActor(),preview=request.nextUrl.searchParams.get('preview')==='1',thumb=request.nextUrl.searchParams.get('thumbnail')==='1';const sha=reader.remoteReadEnabled()?await reader.remoteImageMetadata(actor,action[1],preview,thumb):await reader.imageMetadata(actor,action[1],preview);return new NextResponse(null,{headers:{ETag:readerImageEtag(sha,thumb,reader.remoteReadEnabled()),'Cache-Control':'private, no-store',Vary:'Cookie'}});}catch{return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store'}});}}

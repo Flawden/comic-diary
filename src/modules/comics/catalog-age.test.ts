@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {parseCatalogAge} from './catalog-view';
+test('age classification is exact, with explicit unknown and safe unfiltered fallback',()=>{for(const n of [0,6,12,16,18])assert.equal(parseCatalogAge(String(n)),n);assert.equal(parseCatalogAge('unknown'),'unknown');for(const v of [undefined,'6 OR 1=1','19','-1','6.0','06','',true,6])assert.equal(parseCatalogAge(v),null);});
