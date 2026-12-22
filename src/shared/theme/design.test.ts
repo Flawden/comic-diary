@@ -13,6 +13,9 @@ test("Classic is the default and server disabling overrides a saved Next choice"
     assert.equal(nextDesignEnabled({ DRACOTEKA_NEXT_DESIGN_ENABLED: flag }), false);
   }
   assert.equal(nextDesignEnabled({ DRACOTEKA_NEXT_DESIGN_ENABLED: "true" }), true);
+  assert.equal(nextDesignEnabled({ COMIC_DIARY_DEPLOYMENT_ENV: "staging" }), true);
+  assert.equal(nextDesignEnabled({ COMIC_DIARY_DEPLOYMENT_ENV: "staging", DRACOTEKA_NEXT_DESIGN_ENABLED: "false" }), false);
+  assert.equal(nextDesignEnabled({ COMIC_DIARY_DEPLOYMENT_ENV: "production" }), false);
 });
 
 test("design choice and the two theme preferences are independent", () => {

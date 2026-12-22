@@ -65,11 +65,59 @@ html[data-design="classic"] .reader-integration .reader-themes .reader-swatch-ni
   .tea-header .design-quick-switch { display:none; }
 }
 @media(max-width:767px) {
-  html[data-design="classic"] .tea-header .tea-navigation-items { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  html[data-design="next"] body.dracoteka-1 .tea-navigation-items { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  html[data-design="classic"] .tea-header .tea-navigation-items { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  html[data-design="next"] body.dracoteka-1 .tea-navigation-items { grid-template-columns:repeat(5,minmax(0,1fr)); }
 }
 @media(max-width:600px) {
   .design-quick-switch select { max-width:96px; font-size:11px; }
   html[data-design="classic"] .personal-profile-hero { gap:16px; }
   html[data-design="classic"] .reader-integration .reader-brand { font-size:18px; }
+}
+
+html[data-design="classic"] .catalog-view-switch {
+  display:flex;
+  justify-content:flex-end;
+  gap:4px;
+  margin-bottom:12px;
+}
+html[data-design="classic"] .catalog-view-switch button {
+  display:grid;
+  place-items:center;
+  min-width:44px;
+  min-height:44px;
+  border:1px solid var(--cd-border);
+  border-radius:8px;
+  background:var(--cd-surface);
+  color:var(--cd-text-secondary);
+  cursor:pointer;
+}
+html[data-design="classic"] .catalog-view-switch button[aria-pressed="true"] {
+  border-color:var(--cd-text-accent);
+  color:var(--cd-text-accent);
+  background:var(--cd-surface-raised);
+}
+html[data-design="classic"] .catalog-view-switch button:focus-visible {
+  outline:2px solid var(--cd-text-accent);
+  outline-offset:2px;
+}
+html[data-design="classic"] .catalog-view-list .catalog-grid { grid-template-columns:minmax(0,1fr); }
+html[data-design="classic"] .catalog-view-list .catalog-book {
+  display:grid;
+  grid-template-columns:clamp(64px,18vw,108px) minmax(0,1fr);
+  align-items:start;
+}
+html[data-design="classic"] .catalog-view-list .catalog-book-body {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+html[data-design="classic"] .personal-library > .personal-discover {
+  margin-top:18px;
+  max-width:32rem;
+  background-image:linear-gradient(90deg,rgba(17,21,19,.78),rgba(17,21,19,.25)),url('/images/fantasy-editorial/catalog/catalog-fireplace-dragon.webp');
+}
+
+@media (max-width: 600px) {
+  html[data-design="classic"] .personal-library .is-list .shelf-content { padding-right:0; }
+  html[data-design="classic"] .personal-library .is-list .shelf-content h2 { padding-right:44px; }
+  html[data-design="classic"] .personal-library .is-list .shelf-book:has(.personal-favorite.compact) .shelf-content h2 { padding-right:88px; }
 }

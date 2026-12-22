@@ -9,7 +9,8 @@ export function resolveDesign(value: string | undefined, nextEnabled: boolean): 
 }
 
 export function nextDesignEnabled(env: Record<string, string | undefined>) {
-  return env.DRACOTEKA_NEXT_DESIGN_ENABLED === "true";
+  return env.DRACOTEKA_NEXT_DESIGN_ENABLED === "true" ||
+    (env.DRACOTEKA_NEXT_DESIGN_ENABLED === undefined && env.COMIC_DIARY_DEPLOYMENT_ENV === "staging");
 }
 
 export type DesignAppearance = { design: DesignId; nextEnabled: boolean; theme: ThemeId };

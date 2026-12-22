@@ -265,8 +265,8 @@ export default async function CatalogPage({
               )}
             </select>
           </label>          <Button type="submit" className="catalog-search-button">Найти</Button>
-          <fieldset className="catalog-more-filters">
-            <legend className="sr-only">Фильтры каталога</legend>
+          <details className="catalog-more-filters" open={[categorySlug, seriesStatus, workType, workFormat, age].some(value => value !== null)}>
+            <summary>Фильтры <span>Категория, тип, статус, формат и возраст</span></summary>
             <div className="catalog-filter-fields">
           <label className="block">
             <span className="mb-2 block text-sm font-medium">
@@ -317,9 +317,10 @@ export default async function CatalogPage({
               <option value="">Все форматы</option>
               {Object.entries(workFormatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
-          </label>            </div>
+          </label>
           <label className="block"><span className="mb-2 block text-sm font-medium">Возрастной рейтинг</span><select name="age" defaultValue={age??""} className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2"><option value="">Все рейтинги</option>{catalogAges.map(n=><option key={n} value={n}>{n}+</option>)}<option value="unknown">Не указан</option></select></label>
-          </fieldset>
+            </div>
+          </details>
 
         </form>
         </ResponsiveFilterPanel>

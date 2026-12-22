@@ -6,10 +6,12 @@ export function UserAvatar({
   name,
   appearance,
   size = 56,
+  loading = 'lazy',
 }: {
   name: string;
   appearance?: PublicAppearance | null;
   size?: number;
+  loading?: 'lazy' | 'eager';
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [frameFailed, setFrameFailed] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function UserAvatar({
             alt=""
             width={256}
             height={256}
-            loading="lazy"
+            loading={loading}
             decoding="async"
             onError={() => setFailed(safeUrl)}
           />

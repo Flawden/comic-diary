@@ -1,3 +1,4 @@
+import { getDesignAppearance } from "@/shared/theme/design-server";
 import { ownReaderProfile, personalEnabled } from '@/modules/personal/service';
 import { getCollectionProgress } from "@/modules/library/queries/get-collection-progress";
 import { CollectionProgress } from "@/modules/library/components/CollectionProgress";
@@ -227,22 +228,13 @@ export default async function LibraryPage({
         ),
     );
 
-  return (
-    <div className="tea-library fantasy-library personal-library">
-      <header className="library-heading library-heading-v5 fantasy-library-hero">
-        <div className="fantasy-library-hero-copy">
-          <p className="fantasy-library-eyebrow">Чайная Белого Дракона · Личная полка</p>
-          <span className="fantasy-library-emblem" aria-hidden="true" />
-          <h1><DesignIcon name="book" />Моя библиотека</h1>
-          <p className="fantasy-library-lead">Личное пространство для чтения и любимых историй. Продолжайте с того места, где остановились.</p>
-        </div>
-        <Link href="/catalog" className="tea-text-action fantasy-library-hero-action">
-          В каталог <span aria-hidden="true">↗</span>
-        </Link>
-      </header>
-
-      <div className="personal-layout"><div className="personal-main">
-      {activeFilter === "ALL" && !query ? <ContinueReading items={library} listQuery={resolvedSearchParams} /> : null}
+  const classic = (await getDesignAppearance()).design === "classic";
+  const discover = (
+    <Link className="personal-discover" href="/catalog"><span className="design-eyebrow">В вашей чайной</span><h2>Следующая любимая история</h2><span>Заглянуть в каталог <DesignIcon name="arrow" /></span></Link>
+  );
+  const shelf = (
+    <>
+      {!classic && activeFilter === "ALL" && !query ? <ContinueReading items={library} listQuery={resolvedSearchParams} /> : null}
       {library.length > 0 ? (
         <nav
           aria-label="Фильтр библиотеки"
@@ -283,6 +275,8 @@ export default async function LibraryPage({
       ) : null}
 
 
+
+      {classic && activeFilter === "ALL" && !query && !favoritesOnly ? <ContinueReading items={library} listQuery={resolvedSearchParams} classic /> : null}
 
       {library.length > 0 ? (
         <ResponsiveFilterPanel label="Поиск и сортировка" initiallyExpanded={Boolean(query) || activeSort !== "UPDATED"} className="library-mobile-filter-panel">
@@ -387,7 +381,7 @@ export default async function LibraryPage({
           </Link>
         </section>
       ) : (
-        <LibraryView>
+        <LibraryView defaultView={classic ? "list" : "grid"}>
           {filteredLibrary.map((item) => (
             <LibraryComicCard key={item.comicId} item={item} favorite={profile.favorites.includes(item.comicId)} personalEnabled={personalEnabled()} href={comicListHref(item.slug, "library", resolvedSearchParams)} />
           ))}
@@ -486,12 +480,44 @@ export default async function LibraryPage({
         </details>
       ) : null}
 
-      </div><aside className="personal-aside" aria-label="Моя полка">
+    </>
+  );
+
+  return (
+    <div className="tea-library fantasy-library personal-library">
+      <header className="library-heading library-heading-v5 fantasy-library-hero">
+        <div className="fantasy-library-hero-copy">
+          <p className="fantasy-library-eyebrow">Чайная Белого Дракона · Личная полка</p>
+          <span className="fantasy-library-emblem" aria-hidden="true" />
+          <h1>{classic ? "Мой дневник" : <><DesignIcon name="book" />Моя библиотека</>}</h1>
+          <p className="fantasy-library-lead">{classic ? "Каждая история оставляет след. Здесь хранятся твои." : "Личное пространство для чтения и любимых историй. Продолжайте с того места, где остановились."}</p>
+        </div>
+        <Link href="/catalog" className="tea-text-action fantasy-library-hero-action">
+          В каталог <span aria-hidden="true">↗</span>
+        </Link>
+      </header>
+
+
+      {classic ? (
+        <>
+          <section className="fantasy-library-stats" aria-label="Статистика моей полки">
+            <div className="fantasy-library-stat"><strong>{library.length}</strong><span>На полке</span></div>
+            <div className="fantasy-library-stat"><strong>{readingCount}</strong><span>Читаю</span></div>
+            <div className="fantasy-library-stat"><strong>{completedCount}</strong><span>Прочитано</span></div>
+            <div className="fantasy-library-stat"><strong>{wantToReadCount}</strong><span>В планах</span></div>
+          </section>
+          {shelf}
+          {discover}
+        </>
+      ) : (
+        <div className="personal-layout">
+          <div className="personal-main">{shelf}</div>
+          <aside className="personal-aside" aria-label="Моя полка">
         <section className="personal-panel"><h2><DesignIcon name="star" />Мой дневник</h2><div className="personal-metrics"><div><strong>{library.length}</strong><span>На полке</span></div><div><strong>{completedCount}</strong><span>Прочитано</span></div><div><strong>{library.filter(item => item.personalNote?.trim()).length}</strong><span>С заметкой</span></div></div><Link className="design-text-link" href="/account#account-diary">Вся статистика <DesignIcon name="arrow" /></Link></section>
-        <section className="personal-panel"><h2><DesignIcon name="grid" />Быстрые действия</h2><div className="personal-shortcuts"><Link href="/library?status=WANT_TO_READ"><DesignIcon name="bookmark" />В планах <span>{wantToReadCount}</span></Link><Link href="/library?status=ON_HOLD"><DesignIcon name="clock" />На паузе <span>{onHoldCount}</span></Link><Link href="/updates"><DesignIcon name="leaf" />Обновления</Link><Link href="/account#appearance"><DesignIcon name="tea" />Оформление</Link></div></section>
-        <section className="personal-panel"><h2><DesignIcon name="clock" />Недавно на полке</h2><div className="personal-recent">{[...library].sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime()).slice(0,4).map(item=><Link key={item.comicId} href={`/comics/${item.slug}`}><span>{item.title}</span><small>{filterLabels[item.status]}</small></Link>)}</div>{library.length===0&&<p>Здесь появятся ваши истории.</p>}</section>
-        <Link className="personal-discover" href="/catalog"><span className="design-eyebrow">В вашей чайной</span><h2>Следующая любимая история</h2><span>Заглянуть в каталог <DesignIcon name="arrow" /></span></Link>
-      </aside></div>
+            {discover}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
