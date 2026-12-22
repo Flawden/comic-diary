@@ -7,6 +7,7 @@ import unittest
 import ssh_entry
 import verify_receipt
 import promotion
+import manager
 from unittest.mock import patch
 
 
@@ -44,6 +45,23 @@ class ContractTests(unittest.TestCase):
                 **dict.fromkeys(['mailDisabled','historicalHashesMatch','privateIngress','secureLoginAndAuthenticatedPages','basicAuthIngress','releaseHold'],True),
                 **dict.fromkeys(['migrationsExecuted','seedExecuted','publicCutoverApproved','legacyCIReceiptCompatible'],False),
                 'hostConfigHashes':{n:hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest() for n,p in paths.items()}}
+
+    def test_schema_upgrade_requires_exact_old_version(self):
+        old={'sha':'a'*40, 'digest':'sha256:'+'c'*64}
+        approved={'sha':'b'*40,'schemaMigrationsAllowed':True,'schemaUpgradeFrom':old['sha']}
+        self.assertTrue(manager.schema_upgrade_authorized(approved,old))
+        with self.assertRaisesRegex(ValueError,'SOURCE_CHANGED'):
+            manager.schema_upgrade_authorized(approved,{**old,'sha':'c'*40})
+        self.assertFalse(manager.schema_upgrade_authorized({**approved,'schemaMigrationsAllowed':False},old))
+
+    def test_deploy_receipt_requires_existing_checkpoint_for_upgrade(self):
+        receipt=self.receipt()
+        schema=Path(__file__).parents[2]/'drizzle/meta/_journal.json'
+        receipt.update(migrations=len(json.loads(schema.read_text())['entries']),migrationsExecuted=True)
+        with self.assertRaisesRegex(ValueError,'MISSING_STAGE_UPGRADE_CHECKPOINT'):
+            verify_receipt.validate(receipt,receipt['sha'],receipt['digest'],deployment=True)
+        receipt.update(binaryArchiveVerified=True,snapshotPreserved='before-reconcile-20261222133000')
+        verify_receipt.validate(receipt,receipt['sha'],receipt['digest'],deployment=True)
 
     def test_exact_host_contract(self):
         verify_receipt.validate(self.receipt(),'a'*40,'sha256:'+'b'*64)

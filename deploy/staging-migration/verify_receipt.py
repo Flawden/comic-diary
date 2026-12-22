@@ -3,7 +3,7 @@ import argparse,hashlib,json,re
 from pathlib import Path
 
 
-def validate(value,sha,digest,source=None):
+def validate(value,sha,digest,source=None,*,deployment=False):
     source=source or Path(__file__).parent
     if not re.fullmatch('[a-f0-9]{40}',sha or '') or not re.fullmatch('sha256:[a-f0-9]{64}',digest or ''):
         raise ValueError('INVALID_RELEASE_IDENTITY')
@@ -12,7 +12,16 @@ def validate(value,sha,digest,source=None):
         raise ValueError('STAGE_IDENTITY_OR_CONTRACT_MISMATCH')
     for flag in ['mailDisabled','historicalHashesMatch','privateIngress','secureLoginAndAuthenticatedPages','basicAuthIngress','releaseHold']:
         if value.get(flag) is not True:raise ValueError('INCOMPLETE_STAGE_ACCEPTANCE')
-    if any(value.get(flag) is not False for flag in ['migrationsExecuted','seedExecuted','publicCutoverApproved','legacyCIReceiptCompatible']):
+    if any(value.get(flag) is not False for flag in ['seedExecuted','publicCutoverApproved','legacyCIReceiptCompatible']):
+        raise ValueError('MIGRATION_SCOPE_MISMATCH')
+    if deployment:
+        count = len(json.loads((source.parents[1]/'drizzle/meta/_journal.json').read_text(encoding='utf-8'))['entries'])
+        if type(value.get('migrationsExecuted')) is not bool or value.get('migrations') != count:
+            raise ValueError('STAGE_SCHEMA_RECEIPT_MISMATCH')
+        if value['migrationsExecuted'] and (value.get('binaryArchiveVerified') is not True or
+                not re.fullmatch(r'before-reconcile-[0-9]{14}', value.get('snapshotPreserved') or '')):
+            raise ValueError('MISSING_STAGE_UPGRADE_CHECKPOINT')
+    elif value.get('migrationsExecuted') is not False:
         raise ValueError('MIGRATION_SCOPE_MISMATCH')
     paths={'compose.yml':source/'compose.yml','nginx.conf':source/'nginx.conf',
            'bin/manager.py':source/'manager.py','bin/ssh_entry.py':source/'ssh_entry.py',
@@ -31,5 +40,5 @@ def validate_receipt(value,sha,digest=None,source=None):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--file',required=True);p.add_argument('--sha',required=True);p.add_argument('--digest',required=True);a=p.parse_args()
-    validate(json.loads(Path(a.file).read_text()),a.sha,a.digest);print('G3_STAGE_RECEIPT_PASS')
+    p=argparse.ArgumentParser();p.add_argument('--file',required=True);p.add_argument('--sha',required=True);p.add_argument('--digest',required=True);p.add_argument('--deployment',action='store_true');a=p.parse_args()
+    validate(json.loads(Path(a.file).read_text()),a.sha,a.digest,deployment=a.deployment);print('G3_STAGE_RECEIPT_PASS')

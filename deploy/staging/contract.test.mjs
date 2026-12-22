@@ -27,11 +27,22 @@ test('stage has private ingress, separate bounded data/services and no provider 
  const flags=Object.keys(env).filter(k=>/^(AUTH_|PASSWORD_RESET_|REGISTRATION_)/.test(k));assert.equal(flags.length,18);for(const flag of flags)assert.equal(env[flag],'false');
  assert.equal(env.RESEND_API_KEY,undefined);assert.equal(env.AUTH_ACTIVATION_OUTBOX_KEY_BASE64,undefined);
 });
-test('stage publication never overwrites master tag; production stays master-only',()=>{
- const ci=readFileSync('.github/workflows/ci.yml','utf8').replace(/\r\n/g,'\n');assert.ok(ci.includes('master_tag="$IMAGE_REPOSITORY:$GITHUB_REF_NAME"'));
- assert.ok(ci.includes("IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary${{ github.ref == 'refs/heads/staging' && '-stage' || '' }}"));
- const prod=ci.slice(ci.indexOf('\n  deploy:\n'));assert.ok(prod.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/master'"));assert.ok(!prod.includes('STAGING_DEPLOY_'));
- const stage=ci.slice(ci.indexOf('\n  deploy-staging:\n'),ci.indexOf('\n  deploy:\n'));assert.ok(stage.includes('environment: staging'));assert.ok(!stage.includes('secrets.DEPLOY_SSH_PRIVATE_KEY'));
+test('stage alone publishes and deploys within one workflow',()=>{
+ const ci=readFileSync('.github/workflows/ci.yml','utf8').replace(/\r\n/g,'\n');
+ const publish=ci.slice(ci.indexOf('\n  publish:\n'),ci.indexOf('\n  deploy-staging:\n'));
+ const stage=ci.slice(ci.indexOf('\n  deploy-staging:\n'),ci.indexOf('\n  deploy:\n'));
+ const prod=ci.slice(ci.indexOf('\n  deploy:\n'));
+ for(const job of [publish,stage])assert.ok(job.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/staging'"));
+ assert.ok(publish.includes('IMAGE_REPOSITORY: ghcr.io/flawden/comic-diary-stage'));
+ for(const check of ['verify','database','windows-backup-client'])assert.ok(publish.includes('      - '+check));
+ assert.ok(stage.includes('needs: [classify, publish]'));
+ assert.ok(stage.includes('imageConfigDigest'));
+ assert.ok(stage.includes('--deployment'));
+ assert.ok(stage.includes('environment: staging'));
+ assert.ok(!stage.includes('secrets.DEPLOY_SSH_PRIVATE_KEY'));
+ assert.ok(prod.includes("github.ref == 'refs/heads/master' && false"));
+ assert.ok(!prod.includes('STAGING_DEPLOY_'));
+ assert.throws(()=>readFileSync('.github/workflows/staging-migration-preflight.yml'),{code:'ENOENT'});
 });
 test('fresh stage database is SQL-ready over TCP when declared healthy', {timeout:180000},()=>{
  const project='comic-stage-cold-'+process.pid;
