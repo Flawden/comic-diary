@@ -1,10 +1,9 @@
-"""G3 staging-only, same-schema deployment gate. No migrations, seeds or pruning.
+"""Staging-only deployment gate. Schema upgrades require exact operator approval.
 
 This is a new host contract; its receipts deliberately do not impersonate V1 CI.
 Only a root-approved SHA/digest pair can run. Unknown future versions fail closed.
 """
 import argparse
-import fcntl
 import gzip
 import hashlib
 import importlib.util
@@ -22,6 +21,12 @@ PROJECT = 'dracoteka-staging'
 REPO = 'ghcr.io/flawden/comic-diary-stage'
 DB = 'sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73'
 NGINX = 'sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3'
+LIVE_DATABASE = 'comic_diary_stage'
+TUNNEL_UNIT = 'dracoteka-staging-tunnel.service'
+
+
+class WaitingForStage(RuntimeError):
+    """Safe to retry; no stage mutation has started."""
 
 
 def pair(sha, digest):
@@ -30,8 +35,8 @@ def pair(sha, digest):
     return {'sha': sha, 'digest': digest}
 
 
-def run(args, **kw):
-    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, **kw)
+def run(args, timeout=300, **kw):
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **kw)
     if p.returncode:
         raise RuntimeError('STAGING_COMMAND_FAILED')  # no raw runtime/SQL/credential output
     return p.stdout
@@ -50,25 +55,31 @@ def state():
             raise ValueError('UNTRUSTED_GATE_FILE')
     value = json.loads((ROOT/'approved.json').read_text())
     pair(value['sha'], value['digest'])
-    if value.get('schemaMigrationsAllowed') is not False:
+    from_sha = value.get('schemaUpgradeFrom')
+    if value.get('schemaMigrationsAllowed') is True:
+        if not re.fullmatch('[a-f0-9]{40}', from_sha or '') or from_sha == value['sha']:
+            raise ValueError('SCHEMA_CHANGE_REQUIRES_EXACT_SOURCE')
+    elif value.get('schemaMigrationsAllowed') is not False or from_sha is not None:
         raise ValueError('SCHEMA_CHANGE_NOT_APPROVED')
     return value
 
 
-def schema_probe(digest, prospective=False):
+def schema_probe(digest, prospective=False, database=None, prefix=False):
     source = r"""const assert=require('node:assert/strict'),{Client}=require('pg'),fs=require('fs'),crypto=require('crypto');
-    (async()=>{const c=new Client({connectionString:process.env.DATABASE_URL});await c.connect();try{
+    (async()=>{const url=new URL(process.env.DATABASE_URL);assert.equal(url.hostname,'db');assert.equal(url.pathname,'/comic_diary_stage');
+    if(process.argv[1])url.pathname='/'+process.argv[1];
+    const c=new Client({connectionString:url.href});await c.connect();try{
     assert.equal(process.env.COMIC_DIARY_DEPLOYMENT_ENV,'staging');
     for(const[k,v]of Object.entries(process.env))if(/^(AUTH_|REGISTRATION_|PASSWORD_RESET_)/.test(k)&&/(_ENABLED|_READY|_VERIFIED)$/.test(k))assert.equal(v,'false');
     assert.ok(!process.env.RESEND_API_KEY);await c.query('BEGIN READ ONLY');
     const rows=(await c.query('SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
-    const journal=JSON.parse(fs.readFileSync('drizzle/meta/_journal.json')).entries;assert.equal(rows.length,journal.length);
+    const journal=JSON.parse(fs.readFileSync('drizzle/meta/_journal.json')).entries;if(process.argv[2]==='prefix')assert.ok(rows.length>0&&rows.length<journal.length);else assert.equal(rows.length,journal.length);
     rows.forEach((r,i)=>assert.equal(r.hash,crypto.createHash('sha256').update(fs.readFileSync('drizzle/'+journal[i].tag+'.sql')).digest('hex')));
     for(const t of ['activation_mail_dispatch_control','password_reset_mail_dispatch_control'])assert.equal((await c.query('SELECT enabled FROM '+t+' WHERE id=1')).rows[0].enabled,false);
     await c.query('ROLLBACK');console.log(JSON.stringify({migrations:rows.length,historicalHashesMatch:true,mailDisabled:true}));
     }finally{await c.end()}})().catch(()=>process.exit(1));"""
     args=['run','--rm','--no-deps','-T','app','node','-e',source] if prospective else ['exec','-T','app','node','-e',source]
-    return json.loads(compose(args, digest))
+    return json.loads(compose([*args, database or '', 'prefix' if prefix else 'exact'], digest))
 
 
 def probe(approved):
@@ -152,59 +163,140 @@ def preserve_images(approved):
     return value
 
 
+def schema_upgrade_authorized(approved, current):
+    if current['sha'] == approved['sha'] or not approved['schemaMigrationsAllowed']:
+        return False
+    if current['sha'] != approved['schemaUpgradeFrom']:
+        raise ValueError('SCHEMA_UPGRADE_SOURCE_CHANGED')
+    return True
+
+
+def database_sql(digest, sql):
+    return compose(['exec', '-T', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1',
+                    '-U', 'comic_stage', '-d', 'postgres', '-c', sql], digest)
+
+
+def replace_database(digest, candidate, preserved):
+    for name in (candidate, preserved):
+        if not re.fullmatch(r'comic_diary_stage_(?:new|old|failed)_[0-9]{14}', name):
+            raise ValueError('INVALID_STAGE_DATABASE_NAME')
+    database_sql(digest, f'BEGIN; ALTER DATABASE {LIVE_DATABASE} RENAME TO {preserved}; '
+                         f'ALTER DATABASE {candidate} RENAME TO {LIVE_DATABASE}; COMMIT;')
+
+
+def migrate_clone(digest, candidate, dump):
+    database_sql(digest, f'CREATE DATABASE {candidate} OWNER comic_stage')
+    compose(['exec', '-T', 'db', 'pg_restore', '-U', 'comic_stage', '-d', candidate,
+             '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl'],
+            digest, input=dump)
+    schema_probe(digest, prospective=True, database=candidate, prefix=True)
+    migrate = """import assert from 'node:assert/strict';
+    assert.equal(process.env.COMIC_DIARY_DEPLOYMENT_ENV,'staging');
+    const u=new URL(process.env.DATABASE_URL);
+    assert.equal(u.hostname,'db');assert.equal(u.pathname,'/comic_diary_stage');
+    assert.match(process.argv[1],/^comic_diary_stage_new_[0-9]{14}$/);
+    u.pathname='/'+process.argv[1];process.env.DATABASE_URL=u.href;
+    await import('./scripts/migrate-production.mjs');"""
+    compose(['run','--rm','--no-deps','-T','app','node','--input-type=module',
+             '-e',migrate,candidate], digest, timeout=600)
+    schema_probe(digest, prospective=True, database=candidate)
+
+
+def save_release(value):
+    temporary = ROOT/'release.json.next'
+    with temporary.open('x') as out:
+        json.dump(pair(value['sha'], value['digest']), out)
+    temporary.replace(ROOT/'release.json')
+
+
 def deploy(approved, sha, digest):
     if pair(sha,digest) != pair(approved['sha'],approved['digest']):
-        raise ValueError('VERSION_NOT_ROOT_APPROVED_NO_PULL_NO_MIGRATION')
+        raise WaitingForStage('EXACT_OPERATOR_APPROVAL_PENDING')
     available=next(int(line.split()[1])*1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
     if available<650*1024**2 or shutil.disk_usage(ROOT).free<22*1024**3:
         raise ValueError('HOST_HEADROOM_REQUIRED_20G_RESERVE_PLUS_2G_WORKSPACE')
     current=json.loads((ROOT/'release.json').read_text())
+    pair(current['sha'], current['digest'])
+    if pair(sha,digest) == pair(current['sha'],current['digest']):
+        return probe(current)
+    upgrade=schema_upgrade_authorized(approved,current)
     image=json.loads(run(['docker','image','inspect',digest]))[0]
     env=dict(x.split('=',1) for x in image['Config']['Env'])
     if image['Id']!=digest or env.get('COMIC_DIARY_BUILD_SHA')!=sha:raise ValueError('APPROVED_IMAGE_PROVENANCE_MISMATCH')
     preserve_images(approved)
-    # Delivery is fail-closed: do not reconcile if off-host binary/runtime escrow fails.
-    run(['python3',str(ROOT/'bin/image_delivery.py')])
+    # Off-host escrow is verified before the public staging route is paused.
+    run(['python3',str(ROOT/'bin/image_delivery.py')], timeout=1800)
     receipt=ROOT/'image-archives'/sha/'OFFHOST-VERIFIED.json'
     if not receipt.is_file() or json.loads(receipt.read_text()).get('imageIds') != [digest, DB, NGINX]:
         raise ValueError('OFFHOST_BINARY_CONFIRMATION_REQUIRED')
-    # Existing version must remain healthy and historical schema must match.
-    # Future upgrades need a separately reviewed same-schema approval, never auto migration.
     schema_probe(current['digest'])
-    if current['digest']!=digest:schema_probe(digest,prospective=True)
-    # Single writer on this isolated target: stop only its own application/proxy
-    # before the DB/media checkpoint. Failure leaves it closed for operator review.
-    compose(['stop','proxy','app'],current['digest'])
-    backup=ROOT/'backups'/time.strftime('before-reconcile-%Y%m%dT%H%M%SZ',time.gmtime())
-    backup.mkdir(mode=0o700,exist_ok=False)
-    dump=compose(['exec','-T','db','pg_dump','-U','comic_stage','-d','comic_diary_stage','-Fc','--no-owner','--no-acl'],current['digest'])
-    (backup/'database.dump').write_bytes(dump)
-    compose(['exec','-T','db','pg_restore','--list'],current['digest'],input=dump)
-    info=json.loads(run(['docker','volume','inspect',PROJECT+'_stage_media']))[0]
-    if info['Labels'].get('com.docker.compose.project') != PROJECT:raise ValueError('WRONG_MEDIA_VOLUME')
-    media=Path(info['Mountpoint'])
-    with tarfile.open(backup/'media.tar.gz','w:gz') as archive:
-        for path in sorted(media.rglob('*')):
-            if path.is_symlink():raise ValueError('MEDIA_SYMLINK_REFUSED')
-            if path.is_file():archive.add(path,arcname=path.relative_to(media).as_posix(),recursive=False)
-    (backup/'SHA256SUMS').write_text(''.join(hashlib.sha256((backup/name).read_bytes()).hexdigest()+'  '+name+'\n' for name in ['database.dump','media.tar.gz']))
-    compose(['up','-d','--wait','--no-build','--pull','never','db','app','proxy'],digest)
-    result=probe(approved)
-    (ROOT/'release.json').write_text(json.dumps(pair(sha,digest)))
-    return {**result,'binaryArchiveVerified':True,'snapshotPreserved':backup.name}
-
+    schema_probe(digest,prospective=True,prefix=upgrade)
+    run(['systemctl','is-active','--quiet',TUNNEL_UNIT])
+    stamp=time.strftime('%Y%m%d%H%M%S',time.gmtime())
+    candidate,preserved,failed=(f'{LIVE_DATABASE}_{kind}_{stamp}' for kind in ('new','old','failed'))
+    switched=False
+    # The connector stays off until private acceptance; no public writer can
+    # reach the candidate database before the rollback decision.
+    run(['systemctl','stop',TUNNEL_UNIT])
+    try:
+        compose(['stop','proxy','app'],current['digest'])
+        backup=ROOT/'backups'/('before-reconcile-'+stamp)
+        backup.mkdir(mode=0o700,exist_ok=False)
+        dump=compose(['exec','-T','db','pg_dump','-U','comic_stage','-d',LIVE_DATABASE,'-Fc','--no-owner','--no-acl'],current['digest'])
+        (backup/'database.dump').write_bytes(dump)
+        compose(['exec','-T','db','pg_restore','--list'],current['digest'],input=dump)
+        info=json.loads(run(['docker','volume','inspect',PROJECT+'_stage_media']))[0]
+        if info['Labels'].get('com.docker.compose.project') != PROJECT:raise ValueError('WRONG_MEDIA_VOLUME')
+        media=Path(info['Mountpoint'])
+        with tarfile.open(backup/'media.tar.gz','w:gz') as archive:
+            for path in sorted(media.rglob('*')):
+                if path.is_symlink():raise ValueError('MEDIA_SYMLINK_REFUSED')
+                if path.is_file():archive.add(path,arcname=path.relative_to(media).as_posix(),recursive=False)
+        def file_hash(path):
+            with path.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+        (backup/'SHA256SUMS').write_text(''.join(f'{file_hash(backup/name)}  {name}\n' for name in ['database.dump','media.tar.gz']))
+        if upgrade:
+            migrate_clone(digest,candidate,dump)
+            replace_database(digest,candidate,preserved)
+            switched=True
+        compose(['up','-d','--wait','--no-build','--pull','never','db','app','proxy'],digest)
+        result=probe(approved)
+        save_release(approved)
+    except Exception:
+        try:
+            compose(['stop','proxy','app'],digest)
+            if switched:replace_database(current['digest'],preserved,failed)
+            compose(['up','-d','--wait','--no-build','--pull','never','db','app','proxy'],current['digest'])
+            probe(current)
+            save_release(current)
+            run(['systemctl','start',TUNNEL_UNIT])
+        except Exception as rollback_error:
+            raise RuntimeError('STAGE_ROLLBACK_REQUIRES_OPERATOR') from rollback_error
+        raise RuntimeError('STAGE_DEPLOYMENT_FAILED_ROLLBACK_VERIFIED')
+    # Once the connector is started, do not roll back automatically: there may
+    # already be persistent user writes in the new database.
+    run(['systemctl','start',TUNNEL_UNIT])
+    return {**result,'migrationsExecuted':upgrade,'binaryArchiveVerified':True,
+            'snapshotPreserved':backup.name}
 
 def main():
+    import fcntl
     os.umask(0o077)
     p=argparse.ArgumentParser();p.add_argument('action',choices=['probe','deploy']);p.add_argument('sha',nargs='?');p.add_argument('digest',nargs='?');a=p.parse_args()
     approved=state()
     if a.action=='probe' and (a.digest or (a.sha and a.sha!=approved['sha'])):raise ValueError('PROBE_IDENTITY_MISMATCH')
     with (ROOT/'operation.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as error:raise WaitingForStage('OPERATION_LOCK_BUSY') from error
         print(json.dumps(deploy(approved,a.sha,a.digest) if a.action=='deploy' else probe(approved)))
 
 
 if __name__=='__main__':
     try:main()
+    except WaitingForStage as error:
+        print('G3_STAGE_WAIT_'+str(error),file=__import__('sys').stderr);raise SystemExit(75)
     except Exception as error:
+        safe={'STAGE_ROLLBACK_REQUIRES_OPERATOR','STAGE_DEPLOYMENT_FAILED_ROLLBACK_VERIFIED'}
+        if str(error) in safe:
+            print('G3_STAGE_STOP_'+str(error),file=__import__('sys').stderr);raise SystemExit(1)
         print('G3_STAGE_STOP_'+type(error).__name__,file=__import__('sys').stderr);raise SystemExit(1)
