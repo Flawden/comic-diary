@@ -1,0 +1,186 @@
+/* Personal space: real shelf/diary/authorised settings, one semantic palette. */
+html[data-theme] body.dracoteka-1 :is(.personal-library,.personal-updates,.personal-account) { max-width:1600px; margin:auto; padding:0; background:none; border:0; box-shadow:none; color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 :is(.personal-library,.personal-updates,.personal-account)::before,
+html[data-theme] body.dracoteka-1 :is(.personal-library,.personal-updates,.personal-account)::after { display:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero,.personal-profile-hero) { position:relative; isolation:isolate; min-height:195px; padding:30px; margin:0 0 24px; display:flex; align-items:center; gap:28px; border:1px solid var(--design-line); border-radius:16px; background:linear-gradient(90deg,var(--scene-veil) 15%,var(--scene-fade)),url('/images/dracoteka-1/white-dragon-1600.webp') center/cover; color:var(--cd-text-primary); box-shadow:none; text-shadow:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero)::before,
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero)::after { display:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero,.personal-profile-hero) h1 { display:flex; align-items:center; gap:15px; margin:8px 0 12px; font:600 clamp(32px,3.5vw,52px)/1.05 var(--cd-font-display),Georgia,serif; color:var(--cd-text-primary); text-shadow:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero) h1 svg { width:35px; height:35px; color:var(--cd-text-accent); }
+html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero,.personal-profile-hero) p { max-width:600px; font-size:13px; line-height:1.7; color:var(--cd-text-secondary); text-shadow:none; }
+html[data-theme] body.dracoteka-1 .personal-library .fantasy-library-emblem { display:none; }
+html[data-theme] body.dracoteka-1 .personal-library .fantasy-library-hero-action { position:static; margin-left:auto; flex-shrink:0; }
+.personal-layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:22px; align-items:start; }
+.personal-main,.personal-aside { min-width:0; }
+.personal-aside { display:flex; flex-direction:column; gap:18px; position:sticky; top:24px; }
+html[data-theme] body.dracoteka-1 .personal-panel { border:1px solid var(--design-line); background:var(--cd-surface); color:var(--cd-text-primary); border-radius:14px; padding:20px; min-width:0; }
+.personal-panel h2 { display:flex; align-items:center; gap:9px; font:600 25px/1.15 var(--cd-font-display),Georgia,serif; margin:0 0 18px; }
+.personal-panel h2 svg { color:var(--cd-text-accent); flex-shrink:0; }
+.personal-panel>p { font-size:12px; line-height:1.7; color:var(--cd-text-secondary); }
+.personal-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(65px,1fr)); gap:8px; text-align:center; margin-bottom:10px; }
+.personal-metrics>div { padding:10px 4px; border-right:1px solid var(--design-line); }
+.personal-metrics>div:last-child { border:0; }
+.personal-metrics strong { display:block; font:600 31px var(--cd-font-display),Georgia,serif; color:var(--cd-text-accent); }
+.personal-metrics span { display:block; margin-top:5px; font-size:10px; color:var(--cd-text-secondary); }
+.personal-shortcuts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.personal-shortcuts a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:90px; border:1px solid var(--design-line); border-radius:10px; background:var(--cd-surface-raised); text-decoration:none; font-size:11px; }
+.personal-shortcuts svg { color:var(--cd-text-accent); }
+.personal-shortcuts a:hover { border-color:var(--cd-text-accent); }
+.personal-recent a { display:flex; flex-direction:column; gap:5px; text-decoration:none; padding:12px 0; border-bottom:1px solid var(--design-line); font-size:12px; }
+.personal-recent a:last-child { border:0; }
+.personal-recent small { color:var(--cd-text-secondary); font-size:10px; }
+.personal-discover { display:block; min-height:200px; padding:24px; border:1px solid var(--design-line); border-radius:14px; text-decoration:none; background:linear-gradient(0deg,var(--scene-veil),var(--scene-fade)),url('/images/dracoteka-1/white-dragon-800.webp') center/cover; }
+.personal-discover h2 { font:600 30px/1.1 var(--cd-font-display),Georgia,serif; margin:20px 0; }
+.personal-discover>span:last-child { display:flex; align-items:center; justify-content:space-between; font-size:12px; }
+html[data-theme] body.dracoteka-1 :is(.personal-tabs,.personal-library .library-tabs) { display:flex; flex-wrap:wrap; gap:5px; padding:5px; margin:0 0 18px; border:1px solid var(--design-line); border-radius:24px; background:var(--cd-surface); box-shadow:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-tabs,.personal-library .library-tabs) a { display:flex; align-items:center; gap:9px; min-height:40px; padding:9px 16px; border:1px solid transparent; border-radius:22px; color:var(--cd-text-secondary); text-decoration:none; font-size:12px; box-shadow:none; }
+html[data-theme] body.dracoteka-1 :is(.personal-tabs,.personal-library .library-tabs) a[aria-current=page] { background:var(--cd-primary); color:var(--cd-primary-foreground); border-color:var(--cd-primary); }
+html[data-theme] body.dracoteka-1 .personal-library .library-tabs a::before { display:none; }
+html[data-theme] body.dracoteka-1 .personal-library .diary-continue { margin:0 0 22px; padding:18px; border:1px solid var(--design-line); border-radius:14px; background:var(--cd-surface); box-shadow:none; }
+html[data-theme] body.dracoteka-1 .personal-library .diary-continue-heading { display:flex; justify-content:space-between; align-items:center; padding:0 0 16px; border:0; }
+html[data-theme] body.dracoteka-1 .personal-library .diary-continue-heading h2 { display:flex; align-items:center; gap:8px; font:600 26px var(--cd-font-display),Georgia,serif; color:var(--cd-text-primary); }
+.personal-continue-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+html[data-theme] body.dracoteka-1 .personal-continue-card { display:grid; grid-template-columns:70px minmax(0,1fr); gap:12px; min-width:0; border:1px solid var(--design-line); border-radius:11px; background:var(--cd-surface-raised); overflow:hidden; padding:10px; }
+html[data-theme] body.dracoteka-1 .personal-continue-card .diary-continue-cover { width:70px; margin:0; aspect-ratio:2/3; border:0; border-radius:7px; }
+html[data-theme] body.dracoteka-1 .personal-continue-card .diary-continue-copy { min-width:0; padding:0; }
+html[data-theme] body.dracoteka-1 .personal-continue-card h3 { font:600 18px/1.1 var(--cd-font-display),Georgia,serif; margin:0 0 8px; color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .personal-continue-card p { font-size:10px; color:var(--cd-text-secondary); }
+html[data-theme] body.dracoteka-1 .personal-continue-card .diary-reading-destination { position:static; padding:7px 0 0; margin:0; min-height:32px; font-size:10px; border:0; background:none; color:var(--cd-text-accent); }
+html[data-theme] body.dracoteka-1 .personal-library .library-search { background:var(--cd-surface); border:1px solid var(--design-line); padding:12px; box-shadow:none; border-radius:12px; margin:0 0 18px; }
+html[data-theme] body.dracoteka-1 .personal-library .library-collection.is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; background:none; border:0; padding:0; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-book { display:flex; flex-direction:column; position:relative; padding:0; gap:0; border:1px solid var(--design-line); border-radius:12px; background:var(--cd-surface); box-shadow:none; min-width:0; overflow:visible; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-cover { width:100%; max-width:none; aspect-ratio:3/4; height:auto; margin:0; border:0; border-radius:11px 11px 0 0; overflow:hidden; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-cover-image { width:100%; height:100%; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-content { padding:12px; gap:8px; }
+html[data-theme] body.dracoteka-1 .personal-library .shelf-content h2 { font:600 22px/1.1 var(--cd-font-display),Georgia,serif; color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .personal-library .shelf-metadata { font-size:10px; }
+html[data-theme] body.dracoteka-1 .personal-library .shelf-count { font-size:11px; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-reading { flex-wrap:wrap; }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-details { padding:0 12px 8px; margin-top:auto; border-top:1px solid var(--design-line); }
+html[data-theme] body.dracoteka-1 .personal-library .is-grid .shelf-book>.library-remove-control.is-icon { position:absolute; top:8px; left:8px; right:auto; z-index:2; }
+.personal-favorite button { display:inline-flex; align-items:center; gap:9px; min-height:42px; border:1px solid var(--design-line); border-radius:10px; background:var(--cd-surface); color:var(--cd-text-accent); padding:9px 12px; cursor:pointer; font-size:12px; }
+.personal-favorite.compact { position:absolute; right:8px; top:8px; z-index:3; }
+.personal-favorite.compact button { padding:8px; min-width:38px; min-height:38px; background:color-mix(in srgb,var(--cd-surface) 92%,transparent); }
+.personal-favorite [role=alert] { display:block; font-size:11px; max-width:220px; background:var(--cd-surface); color:var(--cd-text-primary); padding:8px; border:1px solid var(--cd-border); }
+.personal-update-counts p { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid var(--design-line); padding:12px 0; font-size:12px; }
+.personal-update-counts strong { color:var(--cd-text-accent); }
+.personal-title-list>a { display:flex; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid var(--design-line); text-decoration:none; font-size:12px; }
+.personal-title-list>a>div:first-child { width:45px; flex-shrink:0; aspect-ratio:3/4; border-radius:6px; overflow:hidden; }
+.personal-title-list>a>span { min-width:0; flex:1; }
+.personal-title-list small { display:block; margin-top:5px; color:var(--cd-text-secondary); font-size:10px; }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-filters { background:var(--cd-surface); border:1px solid var(--design-line); border-radius:12px; box-shadow:none; padding:15px; }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-item { border:1px solid var(--design-line); border-radius:13px; background:var(--cd-surface); box-shadow:none; overflow:hidden; }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-head { padding:20px; }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-head>a:first-child { width:105px; }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-head>div>a { font:600 28px/1.15 var(--cd-font-display),Georgia,serif; color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-reveal { background:var(--cd-surface-raised); border-color:var(--design-line); color:var(--cd-text-accent); }
+html[data-theme] body.dracoteka-1 .personal-updates .updates-panel { background:var(--cd-surface); color:var(--cd-text-primary); }
+html[data-theme] body.dracoteka-1 .personal-account .account-layout { grid-template-columns:210px minmax(0,1fr); gap:22px; }
+html[data-theme] body.dracoteka-1 .personal-account .account-identity { background:var(--cd-surface); border:1px solid var(--design-line); border-radius:14px; box-shadow:none; padding:18px; }
+.personal-profile-hero>div:last-child { max-width:650px; }
+.personal-profile-hero .avatar-settings { flex-shrink:0; }
+.personal-genre-tags { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.personal-genre-tags span { display:flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--design-line); border-radius:20px; font-size:11px; background:var(--cd-surface); }
+.profile-side-nav { display:flex; flex-direction:column; gap:6px; margin:15px 0; }
+.profile-side-nav a { display:flex; gap:9px; align-items:center; min-height:42px; text-decoration:none; font-size:12px; border-bottom:1px solid var(--design-line); }
+.profile-side-nav svg { color:var(--cd-text-accent); }
+.profile-dashboard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats { margin:0; padding:20px; border:1px solid var(--design-line); border-radius:14px; background:var(--cd-surface); box-shadow:none; }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats h2 { font:600 25px var(--cd-font-display),Georgia,serif; }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats .chapter-stat-totals { gap:6px; }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats .chapter-stat-totals>div { padding:10px; }
+.profile-streak-number { display:flex; align-items:baseline; justify-content:center; gap:10px; padding:16px 0; font:600 62px var(--cd-font-display),Georgia,serif; color:var(--cd-text-accent); }
+.profile-streak-number span { font:13px var(--cd-font-ui),sans-serif; }
+.profile-week { display:flex; justify-content:space-between; gap:6px; padding:18px 0; }
+.profile-week span { display:flex; flex-direction:column; gap:10px; align-items:center; color:var(--cd-text-muted); font-size:11px; }
+.profile-week b { display:grid; place-items:center; width:30px; height:30px; border:1px solid var(--design-line); border-radius:50%; font-size:20px; }
+.profile-week .is-read { color:var(--cd-text-accent); }
+.profile-week .is-read b { background:var(--cd-primary); color:var(--cd-primary-foreground); }
+.profile-awards { display:grid; gap:12px; }
+.profile-awards article { display:flex; gap:13px; border:1px solid var(--design-line); border-radius:11px; padding:12px; }
+.profile-awards article>svg { width:35px; height:35px; margin-top:4px; color:var(--cd-text-muted); flex-shrink:0; }
+.profile-awards .is-earned>svg { color:var(--cd-text-accent); }
+.profile-awards h3 { font:600 20px var(--cd-font-display),Georgia,serif; }
+.profile-awards p,.profile-awards small { font-size:11px; color:var(--cd-text-secondary); line-height:1.6; }
+.profile-awards progress { width:100%; height:5px; accent-color:var(--cd-text-accent); }
+.profile-favorite-books { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.profile-favorite-books article { position:relative; min-width:0; }
+.profile-favorite-books article>a { text-decoration:none; }
+.profile-favorite-books article>a>div { aspect-ratio:2/3; border-radius:8px; overflow:hidden; }
+.profile-favorite-books h3 { font:600 19px/1.15 var(--cd-font-display),Georgia,serif; margin-top:9px; }
+.profile-history { padding:0; margin:14px 0 0; list-style:none; }
+.profile-history li { display:flex; align-items:flex-start; gap:12px; padding:13px 0; border-bottom:1px solid var(--design-line); }
+.profile-history svg { flex-shrink:0; color:var(--cd-text-accent); }
+.profile-history a { text-decoration:none; font-size:13px; }
+.profile-history span,.profile-history time { display:block; font-size:11px; color:var(--cd-text-secondary); margin-top:5px; }
+.profile-security>a { display:block; padding:13px 0; border-bottom:1px solid var(--design-line); font-size:12px; text-decoration:none; }
+.profile-security strong { display:block; color:var(--cd-text-accent); }
+html[data-theme] body.dracoteka-1 .personal-account .account-content>div#appearance,
+html[data-theme] body.dracoteka-1 .personal-account .account-content>#profile-edit,
+html[data-theme] body.dracoteka-1 .personal-account .account-content>#account-settings { margin-top:20px; }
+.reader-profile-form>label { display:block; font-size:13px; }
+.reader-profile-form textarea { display:block; width:100%; min-height:100px; margin:10px 0; padding:12px; background:var(--cd-surface-raised); color:var(--cd-text-primary); border:1px solid var(--cd-border); border-radius:10px; resize:vertical; }
+.reader-profile-form small { color:var(--cd-text-secondary); font-size:11px; }
+.reader-profile-form fieldset { margin:20px 0; }
+.reader-profile-form legend { margin-bottom:12px; font-size:13px; }
+.profile-genre-picker { display:flex; gap:8px; flex-wrap:wrap; }
+.profile-genre-picker label { display:flex; align-items:center; gap:7px; padding:8px 12px; background:var(--cd-surface-raised); border:1px solid var(--design-line); border-radius:20px; font-size:12px; cursor:pointer; }
+.profile-genre-picker label:has(input:checked) { border-color:var(--cd-text-accent); }
+:is(#reading-history,#profile-edit,#profile-favorites,#profile-achievements,#account-settings,#appearance,#account-diary) { scroll-margin-top:24px; }
+@media(min-width:1550px) { html[data-theme] body.dracoteka-1 .personal-library .library-collection.is-grid { grid-template-columns:repeat(5,minmax(0,1fr)); } .profile-dashboard { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:1150px) { .personal-layout { grid-template-columns:minmax(0,1fr) 260px; gap:16px; } .personal-continue-grid { grid-template-columns:1fr; } html[data-theme] body.dracoteka-1 .personal-library .library-collection.is-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .profile-dashboard { grid-template-columns:1fr; } }
+@media(max-width:850px) { .personal-layout { grid-template-columns:1fr; } .personal-aside { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } html[data-theme] body.dracoteka-1 .personal-account .account-layout { grid-template-columns:1fr; } html[data-theme] body.dracoteka-1 .personal-account .account-identity { position:static; } .profile-side-nav { flex-direction:row; flex-wrap:wrap; } .profile-side-nav a { padding:8px; } .personal-continue-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } html[data-theme] body.dracoteka-1 .personal-continue-card { display:flex; flex-direction:column; } }
+@media(max-width:550px) {
+ html[data-theme] body.dracoteka-1 :is(.personal-hero,.personal-library .fantasy-library-hero,.personal-profile-hero) { min-height:200px; padding:22px; flex-direction:column; align-items:flex-start; gap:14px; }
+ html[data-theme] body.dracoteka-1 .personal-library .fantasy-library-hero-action { margin-left:0; }
+ .personal-aside { grid-template-columns:1fr; }
+ html[data-theme] body.dracoteka-1 .personal-library .library-collection.is-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+ html[data-theme] body.dracoteka-1 .personal-library .shelf-content h2 { font-size:21px; }
+ html[data-theme] body.dracoteka-1 .personal-library .shelf-content { padding:10px; }
+ .personal-continue-grid { grid-template-columns:1fr; }
+ html[data-theme] body.dracoteka-1 .personal-continue-card { display:grid; grid-template-columns:80px minmax(0,1fr); }
+ html[data-theme] body.dracoteka-1 :is(.personal-tabs,.personal-library .library-tabs) { border-radius:13px; gap:3px; }
+ html[data-theme] body.dracoteka-1 :is(.personal-tabs,.personal-library .library-tabs) a { font-size:11px; padding:8px 11px; }
+ html[data-theme] body.dracoteka-1 .personal-updates .updates-head { padding:14px; }
+ html[data-theme] body.dracoteka-1 .personal-updates .updates-head>a:first-child { width:75px; }
+ html[data-theme] body.dracoteka-1 .personal-updates .updates-head>div>a { font-size:24px; }
+ .profile-favorite-books { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .personal-panel { padding:16px; }
+}
+html[data-theme] body.dracoteka-1 .personal-library .fantasy-library-lead { font:13px/1.7 var(--cd-font-ui),sans-serif; }
+html[data-theme] body.dracoteka-1 .personal-library .library-search :is(input,select) { background:var(--cd-surface-raised); color:var(--cd-text-primary); box-shadow:none; }
+html[data-theme] body.dracoteka-1 .personal-library .diary-continue-progress progress::-webkit-progress-bar,
+html[data-theme] body.dracoteka-1 .personal-library .shelf-progress { background:var(--cd-border); }
+html[data-theme] body.dracoteka-1 .personal-library .diary-continue-progress progress::-webkit-progress-value,
+html[data-theme] body.dracoteka-1 .personal-library .shelf-progress>span { background:var(--cd-text-accent); }
+.profile-dashboard { align-items:start; }
+@media(min-width:1300px) { .profile-dashboard { grid-template-columns:repeat(3,minmax(0,1fr)); } .profile-awards article { padding:10px; } .profile-awards article>svg { width:25px; height:25px; } }
+html[data-theme] body.dracoteka-1 .personal-account .profile-avatar-edit { box-shadow:none; background:var(--cd-surface); color:var(--cd-text-primary); border-color:var(--cd-border); }
+html[data-theme] body.dracoteka-1 .personal-account .theme-preview { background-size:cover; background-position:center; }
+html[data-theme] body.dracoteka-1 .personal-account .theme-preview i { display:none; }
+html[data-theme] body.dracoteka-1 .personal-account .theme-preview-tea { background-image:linear-gradient(0deg,#101b1c80,transparent),url('/images/dracoteka-1/white-dragon-800.webp'); }
+html[data-theme] body.dracoteka-1 .personal-account .theme-preview-paper { background-image:linear-gradient(0deg,#f7efdf90,#f7efdf90),url('/images/dracoteka-1/white-dragon-800.webp'); }
+html[data-theme] body.dracoteka-1 .personal-account .theme-preview-night { background-image:linear-gradient(0deg,#0d1422b0,#0d142280),url('/images/dracoteka-1/white-dragon-800.webp'); }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats>.grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats>.grid>a { min-width:0; padding:12px; }
+html[data-theme] body.dracoteka-1 .personal-account .reader-stats>.grid>a>span:last-child { font-size:12px; }
+.profile-favorite-books { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.profile-favorite-books h3 { overflow-wrap:anywhere; }
+.profile-awards progress { appearance:none; border:0; border-radius:8px; overflow:hidden; background:var(--cd-border); }
+.profile-awards progress::-webkit-progress-bar { background:var(--cd-border); }
+.profile-awards progress::-webkit-progress-value { background:var(--cd-text-accent); }
+.profile-awards progress::-moz-progress-bar { background:var(--cd-text-accent); }
+.profile-awards .is-earned>svg { border:1px solid var(--design-line); border-radius:50%; padding:4px; width:34px; height:34px; background:color-mix(in srgb,var(--cd-text-accent) 8%,var(--cd-surface)); }
+.personal-favorite-pagination { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:14px; font-size:12px; }
+.personal-favorite-pagination a { min-height:40px; display:flex; align-items:center; color:var(--cd-text-accent); }
+@media(max-width:850px) {
+ html[data-theme] body.dracoteka-1 .personal-account .account-layout { display:flex; flex-direction:column; }
+ html[data-theme] body.dracoteka-1 .personal-account .account-content { order:0; width:100%; min-width:0; }
+ html[data-theme] body.dracoteka-1 .personal-account .account-identity { order:1; width:100%; }
+}
+@media(max-width:550px) {
+ .personal-profile-hero .user-avatar { width:96px; height:96px; font-size:38px; }
+ html[data-theme] body.dracoteka-1 .personal-account .theme-preview { display:block; width:100%; height:75px; }
+}
+html[data-theme] body.dracoteka-1 .personal-library .is-list .personal-favorite.compact { right:55px; top:12px; }
+html[data-theme] body.dracoteka-1 .personal-library .is-list .shelf-book>.shelf-content { padding-right:100px; }

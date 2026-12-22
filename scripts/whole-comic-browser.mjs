@@ -119,7 +119,7 @@ try{
  for(const theme of ['tea','paper','night'])for(const width of [320,390,1440]){
   const c=await context(users[0].token,theme,width),p=await c.newPage();await p.goto(origin+'/admin/comics');
   await p.locator('.admin-studio-item').filter({hasText:prefix+'-whole'}).click();
-  const workspace=p.locator('.admin-studio-comic-panel:not([hidden])'),form=workspace.locator('.whole-editor');
+  const workspace=p.locator('.admin-studio-comic-panel:not([hidden])'),form=workspace.locator('.whole-editor').filter({has:p.locator('summary').filter({hasText:/^Формат истории и обложки прогресса(?: · Есть правки)?$/})});
   await form.locator(':scope > summary').click();await form.getByLabel('Формат комикса').waitFor();
   assert.equal(await form.getByLabel('Формат комикса').inputValue(),'WHOLE');
   const newMinutes=(await form.getByLabel('Время чтения, минут').inputValue())==='66'?67:66;await form.getByLabel('Время чтения, минут').fill(String(newMinutes));await form.getByRole('button',{name:'Сохранить формат и обложки',exact:true}).click();

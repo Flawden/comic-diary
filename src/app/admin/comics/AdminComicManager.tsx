@@ -1,4 +1,6 @@
 "use client";
+import { ComicMobileEditor } from "@/modules/site-appearance/AppearanceManager";
+import { ContentChecklist } from "./ContentChecklist";
 import {ReaderCatalogPanel} from "@/modules/reader/ReaderCatalogPanel";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeComicEditor } from "@/modules/whole-comic/WholeComicEditor";
@@ -1801,6 +1803,8 @@ export function AdminComicManager({
                     </div>
                   </header>
 
+                  {selectedId===comic.id&&<ContentChecklist comicId={comic.id} mode={readingModes[comic.id]??comic.readingMode??"SINGLE"} chapters={comic.chapters} onMetadata={()=>selectStudioTab("metadata")} onChapters={()=>selectStudioTab("chapters")}/>}
+                  {selectedId===comic.id&&<ComicMobileEditor comicId={comic.id}/>}
                   <nav className="admin-studio-tabs" aria-label="Разделы произведения">
                     {([ ["metadata", "Метаданные"], ["chapters", "Главы"], ["publication", "Публикация"] ] as const).map(([tab, label]) => (
                       <button key={tab} type="button" disabled={busyKey !== null || editingChapterId !== null || archiveConfirmChapterId !== null}
@@ -1812,9 +1816,9 @@ export function AdminComicManager({
 
                   <div hidden={studioTab !== "metadata" && studioTab !== "chapters"}>
                       <WholeComicEditor onModeChange={mode => setReadingModes(previous => ({...previous,[comic.id]:mode}))} comicId={comic.id} disabled={busyKey !== null || editingChapterId !== null} onDirtyChange={dirty => setWholeDirty(previous => ({...previous,[comic.id]:dirty}))}/>
-                      {readerEnabled&&readingModes[comic.id]==="WHOLE"&&<ReaderCatalogPanel comicId={comic.id}/>}
+                      {readerEnabled&&(readingModes[comic.id]??comic.readingMode)==="WHOLE"&&<ReaderCatalogPanel comicId={comic.id}/>}
                   </div>
-                  <form
+                  <form data-comic-metadata
                     ref={form => {
                       if (!form) {
                         comicFormsRef.current.delete(comic.id);

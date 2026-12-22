@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DragonMark } from "@/shared/components/DesignIcon";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -82,6 +83,8 @@ export function AdminShell({ children, role, permissions }: AdminShellProps) {
       key: "management",
       label: "Администрирование",
       items: [
+        ...(role === "ADMIN" ? [{href:"/admin/appearance",label:"Оформление",icon:"settings" as const,active:pathname.startsWith("/admin/appearance")}] : []),
+        ...(role === "ADMIN" ? [{href:"/admin/achievements",label:"Достижения",icon:"settings" as const,active:pathname.startsWith("/admin/achievements")}] : []),
         ...(role === "ADMIN" ? [{href:"/admin/teahouse-notes",label:"Записки чайной",icon:"audit" as const,active:pathname.startsWith("/admin/teahouse-notes")}] : []),
         ...(permissions.manageUsers ? [
           { href: "/admin/users", label: "Пользователи", icon: "users" as const, active: pathname.startsWith("/admin/users") },
@@ -109,12 +112,9 @@ export function AdminShell({ children, role, permissions }: AdminShellProps) {
         onClick={() => setOpen(false)} aria-label="Закрыть меню" />}
       <aside id="admin-shell-navigation" className={`admin-shell-sidebar${open ? " is-open" : ""}`}>
         <Link href="/admin" className="admin-shell-brand" onClick={() => setOpen(false)}>
-          <svg aria-hidden="true" width="35" height="35" viewBox="0 0 36 36" fill="none">
-            <path d="M5 15h22v5a11 11 0 0 1-22 0v-5Z" fill="currentColor" />
-            <path d="M27 16h2a4 4 0 0 1 0 8h-3M4 31h25M13 11c-5-4 4-5 0-9M20 11c-4-3 3-4 1-7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-          </svg>
-          <span>Белый Дракон</span>
-          <small>Админ-панель Comic Diary</small>
+          <DragonMark />
+          <span>Dracoteka</span>
+          <small>Студия Белого Дракона</small>
         </Link>
         <nav aria-label="Разделы админ-панели" className="admin-shell-nav">
           {sections.filter(section => section.items.length > 0).map(section => (

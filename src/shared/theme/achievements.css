@@ -1,0 +1,37 @@
+/* Constructor and restored tea notes share all three palettes. */
+.achievement-page { max-width:1400px; margin:auto; }
+.achievement-manager { display:grid; gap:20px; }
+.achievement-admin-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.achievement-admin-heading>p { max-width:750px; font-size:13px; line-height:1.7; color:var(--cd-text-secondary); }
+.achievement-constructor { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr); gap:20px; align-items:start; }
+.achievement-manager label { display:block; font-size:13px; margin-bottom:15px; }
+.achievement-manager :is(input,textarea,select) { display:block; width:100%; min-height:44px; padding:10px 12px; margin-top:8px; border:1px solid var(--cd-border); border-radius:10px; background:var(--cd-surface-raised); color:var(--cd-text-primary); }
+.achievement-manager textarea { resize:vertical; }
+.achievement-form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.achievement-help,.achievement-manager small { display:block; font-size:11px; line-height:1.7; color:var(--cd-text-secondary); margin:8px 0; }
+.achievement-actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:14px; }
+.achievement-actions button:not(.design-button) { min-height:40px; padding:7px 12px; border:1px solid var(--design-line); border-radius:9px; background:var(--cd-surface-raised); color:var(--cd-text-accent); font-size:12px; cursor:pointer; }
+.achievement-definition-list { display:grid; gap:12px; }
+.achievement-definition-list>article { display:flex; align-items:flex-start; gap:15px; border:1px solid var(--design-line); border-radius:12px; padding:17px; min-width:0; }
+.achievement-definition-list>article>svg { flex-shrink:0; margin-top:5px; color:var(--cd-text-accent); }
+.achievement-definition-list h3 { font:600 24px var(--cd-font-display),Georgia,serif; }
+.achievement-definition-list p { font-size:12px; line-height:1.7; }
+.achievement-preview { text-align:center; position:sticky; top:24px; }
+.achievement-preview-icon { width:86px; height:86px; border-radius:50%; border:1px solid var(--design-line); display:grid; place-items:center; margin:25px auto; background:radial-gradient(color-mix(in srgb,var(--cd-primary) 16%,var(--cd-surface)),var(--cd-surface)); color:var(--cd-text-accent); }
+.achievement-preview-icon svg { width:46px; height:46px; }
+.achievement-preview h2 { justify-content:center; }
+.achievement-preview>span { display:inline-block; margin:18px 0; padding:9px 13px; border:1px solid var(--design-line); border-radius:20px; font-size:12px; }
+.achievement-audit { max-height:450px; overflow:auto; padding:0; list-style:none; }
+.achievement-audit li { padding:12px 0; border-bottom:1px solid var(--design-line); font-size:12px; }
+.achievement-notice { padding:15px; border:1px solid var(--cd-border); border-radius:12px; background:var(--cd-surface); font-size:13px; }
+.tea-notes-card h3 { font:600 24px/1.2 var(--cd-font-display),Georgia,serif; margin:14px 0 10px; }
+.tea-notes-card>small { font-size:10px; color:var(--cd-text-accent); }
+.tea-notes-card .teahouse-note-body { font:13px/1.8 var(--cd-font-ui),sans-serif; }
+.discover-sidebar .tea-notes-card { padding:15px; margin-bottom:20px; }
+.discover-sidebar .tea-notes-card h2 { font-size:23px; }
+.dracoteka-1 .discover-sidebar .tea-notes-card a { padding:0; font-size:11px; }
+.teahouse-page { max-width:1000px; margin:auto; }
+.teahouse-page>.personal-hero { padding:30px; border:1px solid var(--design-line); border-radius:16px; background:linear-gradient(90deg,var(--scene-veil),var(--scene-fade)),url('/images/dracoteka-1/white-dragon-1600.webp') center/cover; margin-bottom:24px; }
+.teahouse-page h1 { font:600 46px var(--cd-font-display),Georgia,serif; margin:15px 0; }
+@media(max-width:800px) { .achievement-constructor { grid-template-columns:1fr; } .achievement-preview { position:static; } .achievement-admin-heading { align-items:stretch; flex-direction:column; } }
+@media(max-width:700px) { .dracoteka-1 .tea-navigation-items { grid-template-columns:repeat(6,minmax(0,1fr)); } .dracoteka-1 .tea-nav-label { font-size:9px; } .achievement-form-row { grid-template-columns:1fr; } .achievement-manager .personal-panel { padding:16px; } }

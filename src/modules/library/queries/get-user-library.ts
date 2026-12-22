@@ -1,3 +1,4 @@
+import {comicMobileArt} from "@/db/schema";
 import {enabled as readerEnabled} from "@/modules/reader/config";
 import { pagePercent } from "@/modules/whole-comic/policy";
 import { comicReadingSettings, wholeComicProgress } from "@/db/schema";
@@ -31,6 +32,7 @@ export async function getUserLibrary(
       slug: comics.slug,
       title: comics.title,
       coverUrl: comics.coverUrl,
+      coverMobileUrl: comicMobileArt.coverMobile,
       sourceUrl: comics.sourceUrl,
       seriesStatus: comics.seriesStatus,
       workType: comics.workType,
@@ -38,6 +40,7 @@ export async function getUserLibrary(
       totalChapters: comics.totalChapters,
       categoryName: categories.name,
       visibility: comics.visibility,
+      publicationStatus: comics.publicationStatus,
       ownerUserId: comics.ownerUserId,
       status: userComics.status,
       currentChapter: userComics.currentChapter,
@@ -71,6 +74,7 @@ export async function getUserLibrary(
         categories.id,
       ),
     )
+    .leftJoin(comicMobileArt,eq(comicMobileArt.comicId,comics.id))
     .leftJoin(comicReadingSettings, eq(comicReadingSettings.comicId, comics.id))
     .leftJoin(wholeComicProgress, and(eq(wholeComicProgress.comicId, comics.id), eq(wholeComicProgress.userId, userId)))
     .where(

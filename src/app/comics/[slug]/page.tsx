@@ -1,3 +1,5 @@
+import { personalEnabled, ownReaderProfile } from "@/modules/personal/service";
+import { FavoriteButton } from "@/modules/personal/FavoriteButton";
 import {readerTargets} from "@/modules/reader/subjects";
 import "@/modules/whole-comic/whole-comic.css";
 import { WholeStory } from "@/modules/whole-comic/WholeStory";
@@ -78,6 +80,7 @@ export default async function ComicPage({
     notFound();
   }
 
+  const personalProfile = currentUser && personalEnabled() ? await ownReaderProfile(currentUser.id) : null;
   const whole = await wholeReaderView(comic.id, currentUser?.id ?? null);
   const isWhole = whole?.mode === "WHOLE";
   const commentsRefreshToken = randomUUID();
@@ -132,15 +135,18 @@ export default async function ComicPage({
     (chapter) => chapter.status === "RELEASED" || chapter.status === "SCHEDULED" ||
       (chapter.status === "ARCHIVED" && readIds.includes(chapter.id)),
   );
+  const firstInternal = visibleChapters.find(chapter => chapter.status === "RELEASED" && chapter.kind === "MAIN" && internalReading.chapters[chapter.id]);
+  const readingLink = internalReading.resume ?? internalReading.whole ?? (firstInternal ? internalReading.chapters[firstInternal.id] : null);
   return <WorkPreferences key={comic.id} comicId={comic.id} initial={readingState?.promptChapterRating ?? true}>
     <WorkChapterProgressProvider key={comic.id} readIds={readIds}>
     <article className="wd-work">
       <Link href={back.href} className="reader-back">← {back.label}</Link>
-      <header className={`wd-hero${comic.bannerUrl ? " wd-hero--banner" : ""}`}
-        style={comic.bannerUrl ? {
+      <header className={`wd-hero${comic.bannerUrl||comic.bannerMobileUrl ? " wd-hero--banner" : ""}`}
+        style={comic.bannerUrl&&!comic.bannerMobileUrl ? {
           backgroundImage: `url("${comic.bannerUrl}"), url("/art/reader-hills.svg")`,
         } : undefined}>
-        <CoverImage src={comic.coverUrl} alt={`Обложка: ${comic.title}`} className="wd-cover" imageClassName="object-contain" fallback={comic.title}/>
+        {comic.bannerMobileUrl&&<CoverImage src={comic.bannerUrl??comic.bannerMobileUrl} mobileSrc={comic.bannerMobileUrl} alt="" decorative className="wd-responsive-banner"/>}
+        <CoverImage src={comic.coverUrl} mobileSrc={comic.coverMobileUrl} alt={`Обложка: ${comic.title}`} className="wd-cover" imageClassName="object-contain" fallback={comic.title}/>
         <div className="wd-identity">
           <p className="wd-hero-eyebrow">{comic.categoryName}</p>
           <h1 className={Array.from(comic.title).length > 20 ? "wd-title--long" : undefined}>{comic.title}</h1>
@@ -154,17 +160,20 @@ export default async function ComicPage({
               <small>{comic.publicationStatus === "HIDDEN" ? "Скрыт из публичного каталога" : "Архивный комикс"}</small>
             ) : null}
           </div>
-          {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
-            <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
-          <div className="wd-hero-actions">
-            <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
-          </div>
-        </div>
         <aside className="wd-hero-summary" aria-label="Описание произведения">
           {comic.description?.trim() ? <WorkDescriptionModal text={comic.description} previewChars={245} /> :
             <div className="wd-hero-summary-empty"><h2>Об истории</h2><p>Описание пока не добавлено.</p></div>}
           {genreNames.length>0&&<ul className="wd-genre-tags" aria-label="Жанры произведения">{genreNames.map(name=><li key={name}>{name}</li>)}</ul>}
         </aside>
+          {!isWhole && readingState?.inLibrary && readingState.chapterReading.registered ?
+            <WorkHeroProgress mainChapterIds={mainChapterIds} chapters={chapters.map(c=>({id:c.id,status:c.status,kind:c.kind,pageCount:c.pageCount,readingMinutes:c.readingMinutes}))} /> : null}
+          <div className="wd-hero-actions">
+            {personalProfile&&<FavoriteButton key={String(personalProfile.favorites.includes(comic.id))} comicId={comic.id} selected={personalProfile.favorites.includes(comic.id)}/>}
+            {readingLink && <Link className="design-button primary" href={readingLink.href}><WorkIcon name="book" />{readingLink.hasCursor ? "Продолжить чтение" : "Читать"}</Link>}
+            <div className="wd-shelf"><ShelfAction comicId={comic.id} member={!!readingState?.inLibrary} hasDiary={readingState !== null} login={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/></div>
+          </div>
+        </div>
+
       </header>
       <WorkTabs firstLabel={isWhole ? "Страницы" : "Главы"} count={isWhole ? whole.totalPages! : total} reviews={<>
         {comic.visibility === "SHARED" && comic.publicationStatus === "PUBLISHED" ? <Reviews ratings={communityRatings??undefined} comicId={comic.id} canWrite={currentUser !== null} canModerate={currentUser?hasPermission(currentUser.role,'ADMIN_SECURITY'):false} refreshToken={commentsRefreshToken} loginHref={`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`} /> : <>{communityRatings&&<CommunityRatings ratings={communityRatings} showPersonal={false}/>}<p>Публичные отзывы недоступны для личного произведения.</p></>}</>} chapters={isWhole ? <WholeStory internalReader={internalReading.whole} key={`${comic.id}:${currentUser?.id??"guest"}:${whole.revision}:${!!readingState?.inLibrary}`} comicId={comic.id} initial={whole} canSave={readingState?.inLibrary===true} rating={communityRatings?.overall.average??null} loginHref={currentUser?null:`/login?next=${encodeURIComponent("/comics/"+comic.slug)}`}/> :
@@ -191,7 +200,7 @@ export default async function ComicPage({
             volumeDisplay={whole?.mode === "SINGLE" || whole?.mode === "MULTI" ? whole.mode : undefined}
             comicId={comic.id}
             readerId={currentUser?.id ?? null}
-            chapters={visibleChapters.map((chapter) => ({ id: chapter.id, displayCode: chapter.displayCode, title: chapter.title, coverUrl: chapterCoverUrls.get(chapter.id) ?? null, pageCount:chapterMeasures.get(chapter.id)?.pageCount??null,readingMinutes:chapterMeasures.get(chapter.id)?.readingMinutes??null,sourceUrl: chapter.status === "RELEASED" ? chapter.sourceUrl : null, sortOrder: chapter.sortOrder, volumeNumber: chapter.volumeNumber, status: chapter.status, kind: chapter.kind, supersedesChapterId: chapter.supersedesChapterId, expectedRelease: chapter.expectedRelease }))}
+            chapters={visibleChapters.map((chapter) => ({ id: chapter.id, displayCode: chapter.displayCode, title: chapter.title, coverUrl: chapterCoverUrls.get(chapter.id) ?? null, pageCount:chapterMeasures.get(chapter.id)?.pageCount??null,readingMinutes:chapterMeasures.get(chapter.id)?.readingMinutes??null,sourceUrl: chapter.status === "RELEASED" ? chapter.sourceUrl : null, sortOrder: chapter.sortOrder, volumeNumber: chapter.volumeNumber, status: chapter.status, releasedAt: chapter.releasedAt?.toISOString() ?? null, kind: chapter.kind, supersedesChapterId: chapter.supersedesChapterId, expectedRelease: chapter.expectedRelease }))}
             ratings={readingState?.chapterReading.ratings ?? {}}
             canMark={readingState?.inLibrary === true}
             workSourceUrl={comic.sourceUrl}

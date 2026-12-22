@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeReaderProfile,readingStreak,readerAchievements} from './policy';
+test('profile accepts bounded unicode biography and up to five unique IDs',()=>{assert.deepEqual(normalizeReaderProfile({bio:'  Истории 🍵  ',genres:[2,1]}),{bio:'Истории 🍵',genres:[2,1]});assert.equal(normalizeReaderProfile({bio:'🐉'.repeat(280),genres:[]}).bio.length,560);});
+test('invalid biography, controls, duplicate/foreign-shaped/too many genres fail closed',()=>{for(const input of [{bio:'x'.repeat(281),genres:[]},{bio:'\0',genres:[]},{bio:1,genres:[]},{bio:'',genres:[1,1]},{bio:'',genres:[0]},{bio:'',genres:['1']},{bio:'',genres:[1,2,3,4,5,6]}])assert.throws(()=>normalizeReaderProfile(input));});
+test('streak deduplicates same-day marks and ignores future and malformed dates',()=>{assert.deepEqual(readingStreak(['2026-12-13','2026-12-13','2026-12-12','2026-12-11','2026-12-15','0000-00-00'],'2026-12-13'),{current:3,best:3});});
+test('yesterday keeps a series alive; missing yesterday ends it, best survives',()=>{assert.deepEqual(readingStreak(['2026-12-12','2026-12-11'],'2026-12-13'),{current:2,best:2});assert.deepEqual(readingStreak(['2026-12-10','2026-12-09'],'2026-12-13'),{current:0,best:2});});
+test('month/year and leap boundaries are calendar days, not host timezone',()=>{assert.deepEqual(readingStreak(['2024-03-01','2024-02-29','2024-02-28'],'2024-03-01'),{current:3,best:3});assert.deepEqual(readingStreak(['2027-01-01','2026-12-31'],'2027-01-01'),{current:2,best:2});assert.throws(()=>readingStreak([],'bad'));});
+test('empty history does not invent streak or achievement; thresholds only',()=>{assert.deepEqual(readingStreak([],'2026-12-13'),{current:0,best:0});assert.ok(readerAchievements(0,0,0).every(a=>a.value<a.goal));assert.ok(readerAchievements(100,5,7).every(a=>a.value>=a.goal));});

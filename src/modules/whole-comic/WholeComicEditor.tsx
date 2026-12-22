@@ -44,7 +44,7 @@ export function WholeComicEditor({comicId,disabled,onDirtyChange,onModeChange}:{
     {!data?<button type="button" disabled={busy||disabled} onClick={load}>Загрузить настройки</button>:<fieldset disabled={busy||disabled}>
       <label>Формат комикса<select value={data.mode} onChange={e=>change({...data,mode:e.target.value as WholeSettings['mode']})}>{layouts.map(mode=><option key={mode} value={mode}>{layoutLabels[mode]}</option>)}</select></label>
       {data.mode==='WHOLE'&&<>
-        <div className="whole-editor-grid"><label>Всего страниц<input type="number" min={1} max={100000} step={1} value={data.totalPages??''} onChange={e=>change({...data,totalPages:e.target.value===''?null:Number(e.target.value)})}/></label>
+        <div className="whole-editor-grid"><label>Всего страниц<input data-whole-total type="number" min={1} max={100000} step={1} value={data.totalPages??''} onChange={e=>change({...data,totalPages:e.target.value===''?null:Number(e.target.value)})}/></label>
         <label>Время чтения, минут<input type="number" min={1} max={100000} step={1} value={data.readingMinutes??''} placeholder="Автоматически: 3 стр./мин" onChange={e=>change({...data,readingMinutes:e.target.value===''?null:Number(e.target.value)})}/></label></div>
         <label>Ссылка на страницу внешнего источника (необязательно)<input type="text" maxLength={700} value={data.pageUrlTemplate??''} placeholder="https://example.com/story?page={page}" onChange={e=>change({...data,pageUrlTemplate:e.target.value||null})}/></label>
         <p>Один маркер {'{page}'} заменяется номером следующей непрочитанной страницы. Используйте только если источник поддерживает такие ссылки. Иначе кнопка откроет обычную ссылку произведения.</p>

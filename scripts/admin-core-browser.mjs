@@ -164,7 +164,7 @@ async function main() {
   stage = 'admin page authorization';
   await adminPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
   assert.equal(new URL(adminPage.url()).pathname, '/admin/comics', 'admin unexpectedly redirected');
-  await adminPage.getByRole('heading', { name: 'Управление комиксами' }).waitFor();
+  await adminPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
   const foreignOrigin = await context.request.post(`${origin}/api/admin/catalog/comics`, {
     headers: { Origin: 'https://untrusted.example.invalid' }, data: {},
   });
@@ -221,7 +221,7 @@ async function main() {
   assert.equal(await adminPage.getByRole('link', { name: /Панель управления/ }).count(), 1,
     'staff access to admin must remain available from Profile');
   await adminPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
-  await adminPage.getByRole('heading', { name: 'Управление комиксами' }).waitFor();
+  await adminPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
   console.log('ADMIN_CORE_UX05_CATEGORIES_AND_NAV=PASS');
 
   stage = 'create wizard opens';
@@ -549,7 +549,7 @@ async function main() {
         qaPage.on('pageerror', e => browserErrors.push(e.message.slice(0,200)));
         const nav = await qaPage.goto(`${origin}/admin/comics`,{waitUntil:'load'});
         assert.equal(nav?.status(),200,`UX09 ${theme}/${view.name} admin response`);
-        await qaPage.getByRole('heading',{name:'Управление комиксами'}).waitFor();
+        await qaPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
         await qaPage.locator('.admin-studio-filters input[type="search"]').fill(stamp);
         await qaPage.locator('.admin-studio-item').filter({hasText:stamp}).click();
         const qaEditor = qaPage.locator('article.admin-studio-comic-panel:not([hidden])');
@@ -767,7 +767,7 @@ async function main() {
     const metrics = await guest.evaluate(() => {
       const header = document.querySelector('.tea-header');
       const navItems = document.querySelector('.tea-navigation-items');
-      const catalogIcon = document.querySelector('nav a[href="/"] svg path');
+      const catalogIcon = document.querySelector('.tea-navigation a[href="/catalog"] svg path');
       return {
         headerScrollWidth: header?.scrollWidth,
         headerClientWidth: header?.clientWidth,
@@ -839,7 +839,7 @@ async function main() {
     'navigation search must fit mobile viewport');
   if (process.env.ADMIN_CHAPTER_VISUAL_CAPTURE === '1') await guest.screenshot({ path: join(output, '13-ux051-mobile-nav-search.png'), animations: 'disabled' });
   await mobileForm.getByRole('searchbox', { name: 'Название произведения' }).press('Enter');
-  await guest.waitForURL(url => url.pathname === '/' && url.searchParams.get('q') === updatedTitle);
+  await guest.waitForURL(url => url.pathname === '/catalog' && url.searchParams.get('q') === updatedTitle);
   assert.equal(await guest.locator('.catalog-search-field input[name="q"]').inputValue(), updatedTitle);
   await guest.getByText(updatedTitle, { exact: true }).first().waitFor({ state: 'visible' });
   if (process.env.ADMIN_CHAPTER_VISUAL_CAPTURE === '1') await guest.screenshot({ path: join(output, '14-ux051-catalog-filtered.png'), animations: 'disabled' });

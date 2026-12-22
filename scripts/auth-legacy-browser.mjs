@@ -29,7 +29,8 @@ try {
   const ipPrefix = `2001:db8:${randomBytes(2).toString("hex")}:${randomBytes(2).toString("hex")}`;
   for (const theme of ['tea', 'paper', 'night']) for (const width of [320, 390, 1440]) {
     const fixtureIp = `${ipPrefix}::${address++}`;
-    const [user] = (await pool.query('INSERT INTO users(email,password_hash,verification_required_at) VALUES($1,$2,NULL) RETURNING id', [`browser-${randomUUID()}@example.invalid`, hash])).rows;
+    const displayName = "Legacy verification reader";
+    const [user] = (await pool.query('INSERT INTO users(email,password_hash,verification_required_at,display_name) VALUES($1,$2,NULL,$3) RETURNING id', [`browser-${randomUUID()}@example.invalid`, hash, displayName])).rows;
     const session = randomBytes(32).toString('base64url');
     const context = await browser.newContext({ viewport: { width, height: 1000 }, locale: 'ru-RU', reducedMotion: 'reduce' });
     let releaseResponse = () => {};
@@ -57,7 +58,7 @@ try {
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/account', { waitUntil: 'networkidle' });
       if (!enabled) {
-        await page.getByRole('heading', { name: 'Профиль', exact: true }).waitFor();
+        await page.getByRole('heading', { name: displayName, level: 1, exact: true }).waitFor();
         assert.equal(await page.locator('#email-verification').count(), 0);
         const response = await context.request.post(origin + '/api/account/email-verification/request', { data: { currentPassword: password } });
         assert.equal(response.status(), 503);

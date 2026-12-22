@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   bigint,
+  bigserial,
   check,
   foreignKey,
   index,
@@ -177,6 +178,7 @@ export const administrativeAuditAction = pgEnum(
     "CATEGORY_UPDATE",
     "COMIC_CREATE",
     "COMIC_UPDATE",
+    "SITE_APPEARANCE_UPDATE",
     "CHAPTER_CREATE",
     "CHAPTER_UPDATE",
     "CHAPTER_REORDER",
@@ -194,6 +196,7 @@ export const administrativeAuditTarget = pgEnum(
   [
     "CATEGORY",
     "COMIC",
+    "SITE_APPEARANCE",
     "CHAPTER",
     "IMPORT_BATCH",
     "USER",
@@ -1408,9 +1411,46 @@ export const readerPages = pgTable('reader_pages', {
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  logicalPageId:uuid('logical_page_id').notNull().defaultRandom(),
  position:integer('position').notNull(),filename:text('filename').notNull(),status:text('status').notNull().default('PENDING'),
+ storageId:text('storage_id'),
+ thumbnailKey:text('thumbnail_key'),thumbnailVersionId:text('thumbnail_version_id'),
+ thumbnailSha256:text('thumbnail_sha256'),thumbnailBytes:integer('thumbnail_bytes'),
  assetKey:text('asset_key'),versionId:text('version_id'),sha256:text('sha256'),bytes:integer('bytes'),
  width:integer('width'),height:integer('height'),mime:text('mime'),
 },t=>[unique().on(t.editionId,t.id),unique().on(t.editionId,t.position)]);
+// MEDIA-STORAGE-05A1: additive foundation; SQL 0065 also owns immutable
+// triggers and the active-pointer transition guard. No runtime use yet.
+export const mediaContents = pgTable('media_contents', {
+ id:uuid('id').primaryKey(),sha256:text('sha256').notNull(),bytes:integer('bytes').notNull(),
+ mime:text('mime').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[unique().on(t.id,t.sha256,t.bytes,t.mime),
+ check('media_contents_sha256_check',sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+ check('media_contents_bytes_check',sql`${t.bytes} BETWEEN 1 AND 12582912`),
+ check('media_contents_mime_check',sql`${t.mime} IN ('image/jpeg','image/png','image/webp')`)]);
+export const mediaPlacements = pgTable('media_placements', {
+ id:uuid('id').primaryKey(),contentId:uuid('content_id').notNull(),storageId:text('storage_id').notNull(),
+ objectKey:text('object_key').notNull(),versionId:text('version_id').notNull(),sha256:text('sha256').notNull(),
+ bytes:integer('bytes').notNull(),mime:text('mime').notNull(),
+ verifiedAt:timestamp('verified_at',{withTimezone:true}).notNull(),verificationId:uuid('verification_id').notNull().unique(),
+},t=>[unique().on(t.contentId,t.id),unique().on(t.storageId,t.objectKey,t.versionId),
+ foreignKey({columns:[t.contentId,t.sha256,t.bytes,t.mime],foreignColumns:[mediaContents.id,mediaContents.sha256,mediaContents.bytes,mediaContents.mime]}),
+ check('media_placements_storage_id_check',sql`${t.storageId} ~ '^[a-z][a-z0-9-]{0,62}$' AND ${t.storageId} <> 'reader-local-test-db'`),
+ check('media_placements_object_key_check',sql`octet_length(${t.objectKey}) BETWEEN 1 AND 512 AND ${t.objectKey} ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127})*$'`),
+ check('media_placements_version_id_check',sql`octet_length(${t.versionId}) BETWEEN 1 AND 2048 AND ${t.versionId} <> 'null' AND ${t.versionId} !~ '[[:cntrl:]]'`)]);
+export const mediaActivePlacements = pgTable('media_active_placements', {
+ contentId:uuid('content_id').primaryKey().references(()=>mediaContents.id),placementId:uuid('placement_id').notNull(),
+ revision:integer('revision').notNull().default(1),
+},t=>[foreignKey({columns:[t.contentId,t.placementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
+ check('media_active_placements_revision_check',sql`${t.revision}>0`)]);
+// 05A2A: frozen provider-backed variants, source is historical evidence only.
+export const readerPageMediaBindings=pgTable('reader_page_media_bindings',{
+ pageId:uuid('page_id').notNull(),editionId:uuid('edition_id').notNull(),variant:text('variant').notNull(),
+ contentId:uuid('content_id').notNull().references(()=>mediaActivePlacements.contentId),
+ originPlacementId:uuid('origin_placement_id').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.pageId,t.variant]}),
+ foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]}),
+ foreignKey({columns:[t.contentId,t.originPlacementId],foreignColumns:[mediaPlacements.contentId,mediaPlacements.id]}),
+ index('reader_page_media_bindings_content_idx').on(t.contentId),
+ check('reader_page_media_bindings_variant_check',sql`${t.variant} IN ('FULL','THUMB')`)]);
 export const readerUploadSessions=pgTable('reader_upload_sessions',{
  id:uuid('id').primaryKey(),editionId:uuid('edition_id').notNull().references(()=>readerEditions.id),
  userId:integer('user_id').notNull().references(()=>users.id),requestId:uuid('request_id').notNull(),requestSha:text('request_sha').notNull(),
@@ -1433,3 +1473,39 @@ export const readerEventReceipts=pgTable('reader_event_receipts',{
 },t=>[primaryKey({columns:[t.userId,t.editionId,t.eventId]}),foreignKey({columns:[t.userId,t.editionId],foreignColumns:[readerProgress.userId,readerProgress.editionId]})]);
 
 export const readerCanonicalRevisions=pgTable('reader_canonical_revisions',{userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),comicId:integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),revision:bigint('revision',{mode:'bigint'}).notNull().default(sql`0`)},t=>[primaryKey({columns:[t.userId,t.comicId]})]);
+
+// PERSONAL-SPACE: optional self-managed data, independent of canonical reading registers.
+export const readerProfiles = pgTable('reader_profiles', {
+ userId: integer('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),
+ bio: varchar('bio',{length:280}).notNull().default(''),
+ revision: integer('revision').notNull().default(0),
+ updatedAt: timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[check('reader_profiles_revision_check',sql`${t.revision}>=0`)]);
+export const readerProfileGenres = pgTable('reader_profile_genres', {
+ userId: integer('user_id').notNull().references(()=>readerProfiles.userId,{onDelete:'cascade'}),
+ genreId: integer('genre_id').notNull().references(()=>genres.id,{onDelete:'cascade'}),
+},t=>[primaryKey({columns:[t.userId,t.genreId]})]);
+export const readerFavorites = pgTable('reader_favorites', {
+ userId: integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),
+ comicId: integer('comic_id').notNull().references(()=>comics.id,{onDelete:'cascade'}),
+ createdAt: timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.userId,t.comicId]})]);
+
+export const achievementDefinitions=pgTable('achievement_definitions',{
+ id:serial('id').primaryKey(),requestId:uuid('request_id').notNull().unique(),title:varchar('title',{length:80}).notNull(),description:varchar('description',{length:320}).notNull(),icon:text('icon').notNull(),rule:text('rule').notNull(),threshold:integer('threshold').notNull(),comicId:integer('comic_id').references(()=>comics.id),state:text('state').notNull().default('DRAFT'),revision:integer('revision').notNull().default(1),createdBy:integer('created_by').references(()=>users.id),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[check('achievement_definitions_title_check',sql`length(btrim(${t.title}))>0`),check('achievement_definitions_icon_check',sql`${t.icon} IN ('book','star','leaf','tea')`),check('achievement_definitions_rule_check',sql`${t.rule} IN ('CHAPTERS','WORKS','STREAK','BOOK','MANUAL')`),check('achievement_definitions_threshold_check',sql`${t.threshold} BETWEEN 1 AND 100000`),check('achievement_definitions_state_check',sql`${t.state} IN ('DRAFT','PUBLISHED','ARCHIVED')`),check('achievement_definitions_revision_check',sql`${t.revision}>0`),check('achievement_definitions_check',sql`(${t.rule}='BOOK' AND ${t.comicId} IS NOT NULL AND ${t.threshold}=1) OR (${t.rule}<>'BOOK' AND ${t.comicId} IS NULL)`),check('achievement_definitions_check1',sql`${t.rule}<>'MANUAL' OR ${t.threshold}=1`)]);
+export const achievementGrants=pgTable('achievement_grants',{
+ userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),achievementId:integer('achievement_id').notNull().references(()=>achievementDefinitions.id),earnedAt:timestamp('earned_at',{withTimezone:true}).notNull().defaultNow(),origin:text('origin').notNull(),revokedAt:timestamp('revoked_at',{withTimezone:true}),reason:varchar('reason',{length:240}).notNull().default(''),
+},t=>[primaryKey({columns:[t.userId,t.achievementId]}),check('achievement_grants_origin_check',sql`${t.origin} IN ('AUTO','MANUAL')`)]);
+export const achievementEvents=pgTable('achievement_events',{
+ id:bigserial('id',{mode:'number'}).primaryKey(),achievementId:integer('achievement_id').notNull().references(()=>achievementDefinitions.id),actorUserId:integer('actor_user_id').references(()=>users.id),targetUserId:integer('target_user_id').references(()=>users.id),action:text('action').notNull(),reason:varchar('reason',{length:240}).notNull().default(''),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[index('achievement_events_definition_idx').on(t.achievementId,t.id.desc()),check('achievement_events_action_check',sql`${t.action} IN ('CREATED','UPDATED','PUBLISHED','ARCHIVED','AUTO_GRANTED','MANUAL_GRANTED','REVOKED','RESTORED')`)]);
+
+export const readerAnnotations=pgTable('reader_annotations',{userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),editionId:uuid('edition_id').notNull(),pageId:uuid('page_id').notNull(),body:varchar('body',{length:1000}).notNull().default(''),bookmarked:boolean('bookmarked').notNull().default(false),revision:integer('revision').notNull(),requestId:uuid('request_id').notNull(),requestSha:varchar('request_sha',{length:64}).notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()},t=>[primaryKey({columns:[t.userId,t.editionId,t.pageId]}),foreignKey({columns:[t.editionId,t.pageId],foreignColumns:[readerPages.editionId,readerPages.id]}).onDelete('cascade'),check('reader_annotations_revision_check',sql`${t.revision}>0`)]);
+
+export const siteVisuals=pgTable('site_visuals',{
+ key:text('key').primaryKey(),desktop:text('desktop'),mobile:text('mobile'),revision:integer('revision').notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});
+export const comicMobileArt=pgTable('comic_mobile_art',{
+ comicId:integer('comic_id').primaryKey().references(()=>comics.id,{onDelete:'cascade'}),coverMobile:text('cover_mobile'),bannerMobile:text('banner_mobile'),revision:integer('revision').notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});

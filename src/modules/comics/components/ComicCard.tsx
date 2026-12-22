@@ -42,7 +42,7 @@ export function ComicCard({ href, comic, progressCeiling, personalState = null }
 
       <article id={`book-${comic.id}`} className="catalog-book">
         <Link href={href} className="catalog-book-cover">
-          <CoverImage src={comic.coverUrl} alt={`Обложка ${comic.title}`} className="aspect-[3/4] rounded-[var(--cd-radius-card)]" imageClassName="object-contain" fallback={comic.title} />
+          <CoverImage src={comic.coverUrl} mobileSrc={comic.coverMobileUrl} alt={`Обложка ${comic.title}`} className="aspect-[3/4] rounded-[var(--cd-radius-card)]" imageClassName="object-contain" fallback={comic.title} />
         </Link>
         <div className="catalog-book-body">
           <p className="text-xs font-medium text-[var(--text-accent)]">{comic.categoryName}</p>

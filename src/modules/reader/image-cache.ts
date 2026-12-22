@@ -1,3 +1,4 @@
+import { fetchSignedImage } from './signed-image';
 /** Bounded private encoded LRU. Every hit requires current server authorization. */
 const MAX_BYTES=24*1024*1024,MAX_ENTRIES=24,TTL=120000;
 let scope='';let bytes=0;let epoch=0;
@@ -26,7 +27,7 @@ export async function readerImage(src:string,signal:AbortSignal){
  if(old&&old.etag===etag&&old.expires>Date.now()){if(entries.has(key)){entries.delete(key);entries.set(key,old);}return old.blob;}
  if(entries.has(key)){bytes-=entries.get(key)!.blob.size;entries.delete(key);}
  const response=await fetch(src,{signal,cache:'no-store'});if(!response.ok)throw Error('image');
- const blob=await response.blob();if(signal.aborted||scope!==generation||version!==epoch)throw Error('image_aborted');
+ const blob=response.headers.get('content-type')?.split(';')[0]==='application/json'?await fetchSignedImage(await response.json(),etag,signal):await response.blob();if(signal.aborted||scope!==generation||version!==epoch)throw Error('image_aborted');
  if(etag&&blob.size<=MAX_BYTES){entries.set(key,{blob,etag,expires:Date.now()+TTL});bytes+=blob.size;
   while(bytes>MAX_BYTES||entries.size>MAX_ENTRIES){const first=entries.keys().next().value!;bytes-=entries.get(first)!.blob.size;entries.delete(first);}
   await bounded(diskPut({key,data:await blob.arrayBuffer(),mime:blob.type,etag,expires:Date.now()+TTL,used:Date.now()})).catch(()=>{});

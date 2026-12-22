@@ -1,3 +1,5 @@
+import {comicMobileArt} from "@/db/schema";
+import { parseCatalogAge, type CatalogAge } from "@/modules/comics/catalog-view";
 import { isWorkType, isWorkFormat, type WorkType, type WorkFormat } from "@/modules/comics/work-metadata";
 import { isSeriesStatus, type SeriesStatus } from "@/modules/comics/series-status";
 import {
@@ -6,6 +8,7 @@ import {
   desc,
   eq,
   ilike,
+  isNull,
 } from "drizzle-orm";
 
 import {
@@ -25,6 +28,7 @@ import {
 
 export type GetComicsOptions = {
   search?: string;
+  age?: CatalogAge | null;
   categorySlug?: string | null;
   sort?: CatalogSort;
   seriesStatus?: SeriesStatus | null;
@@ -77,6 +81,9 @@ export async function getComics(
   if (options.workType && isWorkType(options.workType)) predicates.push(eq(comics.workType, options.workType));
   if (options.workFormat && isWorkFormat(options.workFormat)) predicates.push(eq(comics.workFormat, options.workFormat));
 
+  const age=parseCatalogAge(options.age===null||options.age===undefined?undefined:String(options.age));
+  if(age!==null)predicates.push(age==="unknown"?isNull(comics.ageRating):eq(comics.ageRating,age));
+
   const sort =
     options.sort ??
     "TITLE_ASC";
@@ -94,6 +101,7 @@ export async function getComics(
       id: comics.id,
       slug: comics.slug,
       title: comics.title,
+      ageRating: comics.ageRating,
       description:
         comics.description,
       authorName:
@@ -104,6 +112,7 @@ export async function getComics(
         comics.translatorNote,
       coverUrl:
         comics.coverUrl,
+      coverMobileUrl: comicMobileArt.coverMobile,
       sourceUrl:
         comics.sourceUrl,
       seriesStatus: comics.seriesStatus,
@@ -119,6 +128,7 @@ export async function getComics(
         categories.name,
     })
     .from(comics)
+    .leftJoin(comicMobileArt,eq(comicMobileArt.comicId,comics.id))
     .leftJoin(comicReadingSettings, eq(comicReadingSettings.comicId, comics.id))
     .leftJoin(
       categories,

@@ -6,7 +6,7 @@ import {SHARED_CATALOG_ADVISORY_LOCK} from './canonical-catalog-write';
 import {parsePresentation,PresentationError} from './work-presentation-policy';
 export type PresentationActor={userId:number;sessionId:number};
 type Tx=Parameters<Parameters<typeof db.transaction>[0]>[0];
-async function authorize(tx:Tx,actor:PresentationActor){
+export async function authorizeCatalogPresentationActor(tx:Tx,actor:PresentationActor){
   const [user]=await tx.select({id:users.id,role:users.role,active:users.isActive}).from(users).where(eq(users.id,actor.userId)).for('share');
   if(!user?.active||!hasPermission(user.role,'EDIT_SHARED_CATALOG'))throw new PresentationError(403,'forbidden');
   const live=await tx.select({id:sessions.id}).from(sessions).where(and(eq(sessions.id,actor.sessionId),eq(sessions.userId,actor.userId),sql`${sessions.expiresAt}>clock_timestamp()`)).for('share');
@@ -18,7 +18,7 @@ export async function getComicGenreNames(comicId:number){
 }
 export async function readPresentation(actor:PresentationActor,comicId:number){
   return db.transaction(async tx=>{
-    await authorize(tx,actor);
+    await authorizeCatalogPresentationActor(tx,actor);
     const [comic]=await tx.select({revision:comics.presentationRevision,ageRating:comics.ageRating}).from(comics).where(and(eq(comics.id,comicId),eq(comics.visibility,'SHARED')));
     if(!comic)throw new PresentationError(404,'not_found');
     const names=await tx.select({name:genres.name}).from(comicGenres).innerJoin(genres,eq(genres.id,comicGenres.genreId)).where(eq(comicGenres.comicId,comicId)).orderBy(genres.name);
@@ -32,7 +32,7 @@ export async function savePresentation(actor:PresentationActor,comicId:number,in
     // Shared catalog lock -> USER SHARE -> SESSION SHARE -> COMIC UPDATE -> CHAPTER UPDATE.
     // No lock upgrade; normal catalog/import paths retain the same advisory lock.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${SHARED_CATALOG_ADVISORY_LOCK})`);
-    const user=await authorize(tx,actor);
+    const user=await authorizeCatalogPresentationActor(tx,actor);
     const [comic]=await tx.select({revision:comics.presentationRevision,slug:comics.slug}).from(comics).where(and(eq(comics.id,comicId),eq(comics.visibility,'SHARED'))).for('update');
     if(!comic)throw new PresentationError(404,'not_found');
     if(comic.revision!==value.revision)throw new PresentationError(409,'metadata_changed');
