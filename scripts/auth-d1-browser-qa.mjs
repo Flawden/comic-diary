@@ -64,7 +64,7 @@ try {
             await page.getByRole('link', { name: 'У меня уже есть код' }).waitFor();
           }
           if (entry.href === '/reset-password' || entry.href === '/activate') {
-            const form = page.locator('form');
+            const form = page.locator('form').filter({ has: page.locator('input[name="token"]') });
             assert.equal(await form.count(), 1, 'One redemption form');
             // Playwright isDisabled() describes actionable controls; inspect the fieldset native state.
             assert.equal(
