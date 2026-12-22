@@ -164,7 +164,7 @@ async function main() {
   stage = 'admin page authorization';
   await adminPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
   assert.equal(new URL(adminPage.url()).pathname, '/admin/comics', 'admin unexpectedly redirected');
-  await adminPage.getByRole('heading', { name: 'Управление комиксами' }).waitFor();
+  await adminPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
   const foreignOrigin = await context.request.post(`${origin}/api/admin/catalog/comics`, {
     headers: { Origin: 'https://untrusted.example.invalid' }, data: {},
   });
@@ -221,7 +221,7 @@ async function main() {
   assert.equal(await adminPage.getByRole('link', { name: /Панель управления/ }).count(), 1,
     'staff access to admin must remain available from Profile');
   await adminPage.goto(`${origin}/admin/comics`, { waitUntil: 'load' });
-  await adminPage.getByRole('heading', { name: 'Управление комиксами' }).waitFor();
+  await adminPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
   console.log('ADMIN_CORE_UX05_CATEGORIES_AND_NAV=PASS');
 
   stage = 'create wizard opens';
@@ -549,7 +549,7 @@ async function main() {
         qaPage.on('pageerror', e => browserErrors.push(e.message.slice(0,200)));
         const nav = await qaPage.goto(`${origin}/admin/comics`,{waitUntil:'load'});
         assert.equal(nav?.status(),200,`UX09 ${theme}/${view.name} admin response`);
-        await qaPage.getByRole('heading',{name:'Управление комиксами'}).waitFor();
+        await qaPage.getByRole('heading', { level: 1, name: 'Студия Dracoteka', exact: true }).waitFor();
         await qaPage.locator('.admin-studio-filters input[type="search"]').fill(stamp);
         await qaPage.locator('.admin-studio-item').filter({hasText:stamp}).click();
         const qaEditor = qaPage.locator('article.admin-studio-comic-panel:not([hidden])');
