@@ -2550,6 +2550,9 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
   .fantasy-page-container { padding-bottom: calc(6.25rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 355px) {
+  /* Keep the theme control and profile button inside narrow headers. */
+  html[data-design] body .tea-header .tea-brand { flex-shrink: 1; min-width: 0; }
+  .tea-brand-copy { white-space: normal; overflow-wrap: anywhere; }
   .tea-brand { font-size: 1rem; }
   .tea-brand-caption { font-size: .48rem; }
   .tea-header .tea-nav-link { font-size: .65rem; }
