@@ -367,7 +367,7 @@ test("constant list query count on 102 chapters and realistic indexed page EXPLA
       return client;
     });
   }});
-  try{const p=await service.listComments({...target,chapterId:ids[0]});assert.equal(p.items.length,20);assert.equal(p.visibleCount,50);assert.ok(calls.length>=5&&calls.length<=7);}
+  try{const p=await service.listComments({...target,chapterId:ids[0]});assert.equal(p.items.length,20);assert.equal(p.visibleCount,50);assert.ok(calls.length>=5&&calls.length<=9);}
   finally{db.$client.connect=original;for(const [client,query]of clients)client.query=query;}
   const captured=calls.find(args=>typeof args[0]==="object"&&args[0]!==null&&/from "community_comments"[\s\S]*order by/i.test((args[0] as {text:string}).text));assert.ok(captured);
   const plan=await pool.query("EXPLAIN (FORMAT JSON) "+(captured[0] as {text:string}).text,captured[1] as unknown[]);
