@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { DragonMark } from "@/shared/components/DesignIcon";
+import { TeaCup } from "@/shared/components/TeaCup";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -112,9 +112,9 @@ export function AdminShell({ children, role, permissions }: AdminShellProps) {
         onClick={() => setOpen(false)} aria-label="Закрыть меню" />}
       <aside id="admin-shell-navigation" className={`admin-shell-sidebar${open ? " is-open" : ""}`}>
         <Link href="/admin" className="admin-shell-brand" onClick={() => setOpen(false)}>
-          <DragonMark />
-          <span>Dracoteka</span>
-          <small>Студия Белого Дракона</small>
+          <TeaCup />
+          <span>Белый Дракон</span>
+          <small>Админ-панель Comic Diary</small>
         </Link>
         <nav aria-label="Разделы админ-панели" className="admin-shell-nav">
           {sections.filter(section => section.items.length > 0).map(section => (

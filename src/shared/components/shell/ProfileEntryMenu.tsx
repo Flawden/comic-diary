@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { UserAvatar } from "@/shared/components/UserAvatar";
+import type { PublicAppearance } from "@/modules/appearance/policy";
 import styles from "./ProfileEntryMenu.module.css";
 
 function ProfileIcon() {
@@ -18,31 +20,43 @@ function ProfileIcon() {
  */
 export function ProfileEntryMenu() {
   const pathname = usePathname();
-  const [canAccessWorkspace, setCanAccessWorkspace] = useState(false);
+  const [profile, setProfile] = useState<{
+    canAccessWorkspace: boolean;
+    avatar: { name: string; appearance: PublicAppearance | null } | null;
+  }>({ canAccessWorkspace: false, avatar: null });
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Recheck on public navigation so login/role changes do not leave a stale link.
+  // Reload after navigation and uploads, without replacing an in-flight response
+  // with an earlier session's profile.
   useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch("/api/account/workspace-access", {
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-        const data: unknown = await response.json();
-        if (!controller.signal.aborted && data !== null && typeof data === "object" && "canAccessWorkspace" in data) {
-          setCanAccessWorkspace((data as { canAccessWorkspace?: unknown }).canAccessWorkspace === true);
+    let controller: AbortController | undefined;
+    function refresh() {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      void (async () => {
+        try {
+          const response = await fetch("/api/account/workspace-access", {
+            credentials: "same-origin", cache: "no-store", signal: request.signal,
+          });
+          if (!response.ok) return;
+          const data = await response.json() as typeof profile;
+          if (!request.signal.aborted) {
+            setProfile({ canAccessWorkspace: data.canAccessWorkspace === true, avatar: data.avatar ?? null });
+          }
+        } catch {
+          // Keep the ordinary profile link usable if the check is unavailable.
         }
-      } catch {
-        // The ordinary profile link remains usable if the check is unavailable.
-      }
-    })();
-    return () => controller.abort();
+      })();
+    }
+    refresh();
+    window.addEventListener("account-appearance-updated", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("account-appearance-updated", refresh);
+    };
   }, [pathname]);
 
   useEffect(() => {
@@ -66,9 +80,13 @@ export function ProfileEntryMenu() {
     };
   }, [open]);
 
+  const icon = profile.avatar
+    ? <UserAvatar name={profile.avatar.name} appearance={profile.avatar.appearance} size={40} loading="eager" />
+    : <ProfileIcon />;
+
   return (
     <div className={styles.root} ref={rootRef}>
-      {canAccessWorkspace ? (
+      {profile.canAccessWorkspace ? (
         <>
           <button
             ref={triggerRef}
@@ -80,7 +98,7 @@ export function ProfileEntryMenu() {
             aria-controls="public-profile-workspace-menu"
             onClick={() => setOpen(value => !value)}
           >
-            <ProfileIcon />
+            {icon}
           </button>
           {open && (
             <nav id="public-profile-workspace-menu" aria-label="Действия профиля" className={styles.menu}>
@@ -91,7 +109,7 @@ export function ProfileEntryMenu() {
         </>
       ) : (
         <Link href="/account" className={`tea-account ${styles.trigger}`} aria-label="Профиль и оформление" title="Профиль и оформление">
-          <ProfileIcon />
+          {icon}
         </Link>
       )}
     </div>

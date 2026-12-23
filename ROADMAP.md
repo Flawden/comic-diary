@@ -1,5 +1,11 @@
 # Comic Diary Roadmap
 
+## Открытые задачи приёмки Dracoteka 1.0 на Stage
+
+- [ ] **Возрастной рейтинг (CR-UX-06).** Фильтр каталога и поле в админке уже есть; показывать установленный рейтинг и на карточке в каталоге, не подставлять рейтинг при пустом значении. Проверить на Stage: выставить рейтинг тестовому произведению, увидеть его в каталоге и на странице произведения, отфильтровать выдачу и сбросить фильтр в Classic и Next. Проверить точные значения 0+/6+/12+/16+/18+ и «Не указан». Возрастную блокировку доступа в этот пункт не включать.
+- [ ] **Фоны Зацепки в каталоге Classic.** Оригиналы утра, дня, вечера и ночи сохранены, автоматическая смена реализована. Проверить на Stage все переходы (06:00, 10:00, 17:00, 21:00 по времени браузера) и кадрирование на телефоне. Визуальную доводку рисунков обсуждать отдельно; оригиналы сохранить.
+
+
 ## Current release checkpoint — 2026-11-15 (closed beta / AUTH-01)
 
 **Latest planning decision (15 November 2026):** [Closed beta, self-service password recovery, ratings, community and safe content removal](docs/roadmaps/BETA-AUTH-2026-11-15.md). It records the next agreed delivery order **AUTH-01 → RATE-01 → COMMUNITY-01 → CONTENT-01 → PROFILE-01 → GALLERY-01**, the **28 November 2026 closed-beta start**, and the **early-2027 public-release target**. This checkpoint supersedes *dated next-step ordering* in older sections below; it does **not** erase historical commitments or silently mark earlier WD/CD/R milestones complete. Existing specialized design and operations roadmaps remain authoritative for their detailed contracts until explicitly reconciled during feature audits.

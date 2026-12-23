@@ -12,14 +12,16 @@ function subscribe(callback: () => void) {
   };
 }
 function snapshot() {
-  try { return localStorage.getItem(key) === "list" ? "list" : "grid"; }
-  catch { return "grid"; }
+  try {
+    const value = localStorage.getItem(key);
+    return value === "list" || value === "grid" ? value : null;
+  } catch { return null; }
 }
 
-export function LibraryView({ children }: { children: ReactNode }) {
-  const stored = useSyncExternalStore(subscribe, snapshot, () => "grid");
+export function LibraryView({ children, defaultView = "grid" }: { children: ReactNode; defaultView?: "grid" | "list" }) {
+  const stored = useSyncExternalStore(subscribe, snapshot, () => null);
   const [fallback, setFallback] = useState<"grid" | "list" | null>(null);
-  const view = fallback ?? stored;
+  const view = fallback ?? stored ?? defaultView;
   function choose(next: "grid" | "list") {
     try {
       localStorage.setItem(key, next);
