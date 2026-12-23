@@ -4792,3 +4792,28 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
 .notes-status { min-height: 1.5em; margin-top: 1rem; }
 .notes-list article h3 { font-size: 1.3rem; }
 .notes-list article p { margin-block: .7rem; }
+
+/* Shared cosmetic catalogue: uses the current Classic/Next theme tokens. */
+.user-avatar--custom .user-avatar-face{inset:18%;width:64%;height:64%}
+.cosmetic-page{max-width:1200px;margin:0 auto;padding:clamp(12px,3vw,32px);display:grid;gap:24px;min-width:0}
+.cosmetic-page .reader-panel{padding:20px;min-width:0}
+.cosmetic-page h1{font-size:clamp(28px,4vw,44px)}
+.cosmetic-page h2{font-size:22px}
+.cosmetic-page fieldset{border:0;min-width:0;padding:0;display:grid;gap:14px}
+.cosmetic-page label{display:grid;gap:6px;min-width:0}
+.cosmetic-page input:not([type=checkbox]):not([type=radio]),.cosmetic-page textarea,.cosmetic-page select{width:100%;max-width:100%;min-width:0;padding:10px;border:1px solid currentColor;border-radius:8px;background:var(--surface,#252b2d);color:inherit}
+.cosmetic-page button{padding:9px 14px;border:1px solid currentColor;border-radius:8px;cursor:pointer;background:transparent;color:inherit}
+.cosmetic-page button:disabled{opacity:.5;cursor:default}
+.reward-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}
+.reward-grid>article{display:flex;flex-direction:column;align-items:flex-start;gap:10px;overflow-wrap:anywhere}
+.reward-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.reward-preview{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.reward-source{display:block}
+.reward-user-picker>div{max-height:240px;overflow:auto;display:grid;gap:8px}
+.cosmetic-page .reward-user-picker label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.reward-achievement-image{width:64px;height:64px;object-fit:contain}
+.cosmetic-page details{max-width:100%;overflow-wrap:anywhere}
+.cosmetic-page [role=alert]{padding:12px;border:1px solid #d87c6b}
+
+.cosmetic-page{overflow-wrap:anywhere}
+.reward-preview>div{min-width:0;flex:1 1 200px}

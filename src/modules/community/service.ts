@@ -1,4 +1,4 @@
-import {getPublicAppearances,publicAppearance} from '@/modules/appearance/service';
+import {getPublicAppearances} from '@/modules/appearance/service';
 import {EMPTY_APPEARANCE,type PublicAppearance} from '@/modules/appearance/policy';
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, lt, isNull, or, sql, inArray, lte, getTableColumns } from "drizzle-orm";
@@ -106,7 +106,8 @@ export async function listComments(target: Target, cursor: string | null = null,
       .from(comments).where(targetWhere(target));
     const more = rows.length > limits.pageSize, page = rows.slice(0, limits.pageSize), last = page.at(-1)?.row;
     const nextCursor = more && last ? encodeCursor(last.createdAt, last.id) : null;
-    const items = page.map(r => dto(r.row, r.name, r.active ?? false, viewer,publicAppearance(r.appearance,r.active??false)));
+    const authorAppearance=await getPublicAppearances(page.map(r=>r.row.authorUserId),tx);
+    const items = page.map(r => dto(r.row, r.name, r.active ?? false, viewer,authorAppearance.get(r.row.authorUserId!)));
     const replyPages: NonNullable<CommentPage["replyPages"]> = {};
     if (parentId !== null) replyPages[parentId] = { total: count.replies, nextCursor };
     else if (page.length) {
@@ -118,8 +119,9 @@ export async function listComments(target: Target, cursor: string | null = null,
         .from(comments).leftJoin(users, eq(users.id, comments.authorUserId)).leftJoin(userAppearance,eq(userAppearance.userId,users.id))
         .where(and(targetWhere(target), inArray(comments.parentId, page.map(r => r.row.id)))).as("ranked_replies");
       const previews = await tx.select().from(ranked).where(lte(ranked.rank, 3)).orderBy(asc(ranked.createdAt), asc(ranked.id));
+      const replyAppearance=await getPublicAppearances(previews.map(r=>r.authorUserId),tx);
       for (const row of previews) {
-        items.push(dto(row, row.authorName, row.authorActive ?? false, viewer,publicAppearance({...row,betaFrameGranted:row.betaFrameGranted??false},row.authorActive??false)));
+        items.push(dto(row, row.authorName, row.authorActive ?? false, viewer,replyAppearance.get(row.authorUserId!)));
         replyPages[row.parentId!] = { total: row.total, nextCursor: row.total > 3 ? encodeCursor(row.createdAt, row.id) : null };
       }
     }

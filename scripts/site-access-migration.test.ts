@@ -160,7 +160,10 @@ test("0052 -> 0053: access policy defaults OFF, historical rows and hashes prese
             [config.name],
           )
         ).rows.map((r) => r.column_name),
-        config.columns.map((c) => c.name).sort(),
+        // This historical snapshot stops before additive 0071; assert its exact original columns.
+        config.name === 'user_appearance'
+          ? ['avatar_filename','beta_frame_granted','beta_participant','revision','selected_frame','updated_at','user_id']
+          : config.columns.map((c) => c.name).sort(),
       );
     }
   } finally {

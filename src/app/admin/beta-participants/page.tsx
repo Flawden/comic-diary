@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { users, userAppearance, appearanceEvents } from '@/db/schema';
 import { getCurrentUser } from '@/modules/auth/request-identity';
-import { publicAppearance } from '@/modules/appearance/service';
+import { getPublicAppearances } from '@/modules/appearance/service';
 import { BetaParticipants } from './BetaParticipants';
 export const dynamic = 'force-dynamic';
 export default async function Page({
@@ -38,6 +38,7 @@ export default async function Page({
     .orderBy(asc(users.id))
     .limit(51);
   const page = rows.slice(0, 50);
+  const avatars=await getPublicAppearances(page.map(r=>r.id));
   const events = await db
     .select()
     .from(appearanceEvents)
@@ -70,7 +71,7 @@ export default async function Page({
           revision: r.appearance?.revision ?? 0,
           betaParticipant: r.appearance?.betaParticipant ?? false,
           betaFrameGranted: r.appearance?.betaFrameGranted ?? false,
-          appearance: publicAppearance(r.appearance),
+          appearance: avatars.get(r.id)??{avatarUrl:null,frameUrl:null},
         }))}
       />
       <nav className="my-5 flex gap-5" aria-label="Страницы участников">

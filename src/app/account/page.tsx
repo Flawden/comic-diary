@@ -91,7 +91,7 @@ export default async function AccountPage({searchParams}: {searchParams:Promise<
         <AvatarSettings name={user.displayName || "Читатель"} initial={appearance} mode="avatar"/>
         <div><p className="design-eyebrow">{roleLabel(user.role)} · Ваша чайная</p><h1>{user.displayName || "Читатель"}</h1><p>{profile.bio || "Между строк ждут новые миры."}</p><div className="personal-genre-tags">{genres.filter(g=>profile.genres.includes(g.id)).map(g=><span key={g.id}><DesignIcon name="leaf" />{g.name}</span>)}</div><a className="design-text-link" href={personalEnabled()?"#profile-edit":"#account-name"}>Редактировать профиль →</a></div>
       </header>
-      <nav className="personal-tabs" aria-label="Разделы профиля"><a href="#account-diary">Статистика</a><a href="#reading-history">История чтения</a><a href="#profile-favorites">Избранное</a><a href="#profile-achievements">Достижения</a><a href="#appearance">Оформление</a><a href="#account-settings">Настройки</a></nav>
+      <nav className="personal-tabs" aria-label="Разделы профиля"><a href="#account-diary">Статистика</a><a href="#reading-history">История чтения</a><a href="#profile-favorites">Избранное</a><a href="#profile-achievements">Достижения</a><Link href="/account/frames">Коллекция рамок</Link><a href="#appearance">Оформление</a><a href="#account-settings">Настройки</a></nav>
       <div className="account-layout">
         <aside className="account-identity reader-panel">
           <h2>Личное пространство</h2><nav className="profile-side-nav" aria-label="Мои разделы"><Link href="/library"><DesignIcon name="book" />Моя библиотека</Link><a href="#reading-history"><DesignIcon name="clock" />История чтения</a><a href="#profile-favorites"><DesignIcon name="bookmark" />Избранное</a><a href="#profile-achievements"><DesignIcon name="star" />Достижения</a><a href="#account-settings"><DesignIcon name="grid" />Настройки</a></nav>
@@ -112,7 +112,7 @@ export default async function AccountPage({searchParams}: {searchParams:Promise<
             <section className="personal-panel profile-security"><h2><DesignIcon name="grid" />Безопасность аккаунта</h2><p>Электронная почта <strong>{verificationState==='verified'?'Подтверждена':'Не подтверждена'}</strong></p><a href="#account-password">Изменить пароль →</a><a href="#account-settings">Экспорт и управление данными →</a></section>
           </div>
           {personalEnabled()&&<section id="profile-edit" className="personal-panel"><h2>О себе и любимых историях</h2><ReaderProfileForm initial={profile} genres={genres}/></section>}
-          <div id="appearance"><AvatarSettings name={user.displayName || "Читатель"} initial={appearance}/><DesignSwitch/><ThemeSelector initialTheme={theme} /></div>
+          <div id="appearance"><section className="reader-panel"><h2>Рамки аватара</h2><p>Все полученные награды и условия новых рамок.</p><Link className="design-button" href="/account/frames">Коллекция рамок</Link></section><DesignSwitch/><ThemeSelector initialTheme={theme} /></div>
           <section id="account-settings" className="reader-panel account-settings">
             <h2>Настройки и данные</h2>
             {legacyVerificationEnabled(process.env) && verificationState === "legacy_unverified" && <AccountEmailVerificationForm requestEnabled={legacyVerificationRequestEnabled(process.env)} />}

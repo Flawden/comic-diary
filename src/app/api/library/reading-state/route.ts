@@ -1,3 +1,4 @@
+import {processProgressRewards} from '@/modules/achievements/service';
 import { completeComicReading } from "@/modules/library/mutations/complete-comic-reading";
 import { isCompletionScope } from "@/modules/library/completion-model";
 import { updateChapterReading, readChapterWithPreviousPreview, markPreviousChaptersRead, undoPreviousChapterMarks, rateChaptersBatch } from "@/modules/library/mutations/update-chapter-reading";
@@ -331,6 +332,7 @@ export async function POST(
       );
     }
 
+    await processProgressRewards(currentUser.id);
     if ((intent === "bulk-read-previous" || intent === "bulk-undo" || intent === "bulk-chapter-ratings" || intent === "chapter-rating" || intent === "chapter-reading" || intent === "set-status" || intent === "complete-reading" || intent === "rating-prompt" || intent === "add-to-library" || intent === "remove-from-library" || intent === "update-diary" || intent === "set-tracking") && request.headers.get("accept")?.includes("application/json")) {
       return NextResponse.json({ ok: true, ...(addedIds ? { addedIds } : {}), ...(missingEarlier ? { missingEarlier } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
     }

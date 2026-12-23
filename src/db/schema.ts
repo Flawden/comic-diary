@@ -44,6 +44,7 @@ export const userAppearance = pgTable('user_appearance', {
   userId: integer('user_id').primaryKey().references(() => users.id, {onDelete:'cascade'}),
   avatarFilename: varchar('avatar_filename', {length:64}),
   selectedFrame: varchar('selected_frame', {length:40}),
+  cosmeticFrameId: integer('cosmetic_frame_id').references(():AnyPgColumn=>cosmeticFrames.id),
   betaParticipant: boolean('beta_participant').notNull().default(false),
   betaFrameGranted: boolean('beta_frame_granted').notNull().default(false),
   revision: integer('revision').notNull().default(1),
@@ -1508,4 +1509,27 @@ export const siteVisuals=pgTable('site_visuals',{
 });
 export const comicMobileArt=pgTable('comic_mobile_art',{
  comicId:integer('comic_id').primaryKey().references(()=>comics.id,{onDelete:'cascade'}),coverMobile:text('cover_mobile'),bannerMobile:text('banner_mobile'),revision:integer('revision').notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});
+
+// Cosmetic grants are independent of beta participation and application access policy.
+export const cosmeticMedia=pgTable('cosmetic_media',{
+ id:uuid('id').primaryKey(),kind:text('kind').notNull(),filename:text('filename').notNull().unique(),sha256:text('sha256').notNull(),bytes:integer('bytes').notNull(),width:integer('width').notNull(),height:integer('height').notNull(),createdBy:integer('created_by').references(()=>users.id,{onDelete:'set null'}),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+});
+export const cosmeticFrames=pgTable('cosmetic_frames',{
+ id:serial('id').primaryKey(),legacyKey:text('legacy_key').unique(),requestId:uuid('request_id').notNull().unique(),title:varchar('title',{length:80}).notNull(),description:varchar('description',{length:500}).notNull().default(''),mediaId:uuid('media_id').references(()=>cosmeticMedia.id),state:text('state').notNull().default('DRAFT'),publicEnabled:boolean('public_enabled').notNull().default(false),revision:integer('revision').notNull().default(1),createdBy:integer('created_by').references(()=>users.id,{onDelete:'set null'}),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+});
+export const cosmeticFrameSources=pgTable('cosmetic_frame_sources',{
+ id:bigserial('id',{mode:'number'}).primaryKey(),userId:integer('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),frameId:integer('frame_id').notNull().references(()=>cosmeticFrames.id),kind:text('kind').notNull(),sourceKey:text('source_key').notNull(),grantedAt:timestamp('granted_at',{withTimezone:true}).notNull().defaultNow(),revokedAt:timestamp('revoked_at',{withTimezone:true}),
+},t=>[unique().on(t.userId,t.frameId,t.kind,t.sourceKey)]);
+export const cosmeticFrameEvents=pgTable('cosmetic_frame_events',{
+ id:bigserial('id',{mode:'number'}).primaryKey(),frameId:integer('frame_id').notNull().references(()=>cosmeticFrames.id),sourceId:bigint('source_id',{mode:'number'}).references(()=>cosmeticFrameSources.id,{onDelete:'set null'}),actorUserId:integer('actor_user_id').references(()=>users.id,{onDelete:'set null'}),targetUserId:integer('target_user_id').references(()=>users.id,{onDelete:'set null'}),action:text('action').notNull(),reason:varchar('reason',{length:240}).notNull().default(''),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+});
+export const achievementCosmetics=pgTable('achievement_cosmetics',{
+ achievementId:integer('achievement_id').primaryKey().references(()=>achievementDefinitions.id),imageId:uuid('image_id').references(()=>cosmeticMedia.id),category:varchar('category',{length:80}).notNull().default(''),rarity:varchar('rarity',{length:40}).notNull().default('Обычная'),revision:integer('revision').notNull().default(1),
+});
+export const achievementFrameRewards=pgTable('achievement_frame_rewards',{
+ achievementId:integer('achievement_id').notNull().references(()=>achievementDefinitions.id),frameId:integer('frame_id').notNull().references(()=>cosmeticFrames.id),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.achievementId,t.frameId]})]);
+export const cosmeticProgressQueue=pgTable('cosmetic_progress_queue',{
+ userId:integer('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),version:bigint('version',{mode:'number'}).notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
 });

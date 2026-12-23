@@ -1,0 +1,424 @@
+/** Synthetic local PostgreSQL only. No provider, production DB, VPS or deployment. */
+import assert from 'node:assert/strict';
+import { test, before, after } from 'node:test';
+import { randomUUID, createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import sharp from 'sharp';
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+const url = process.env.COSMETICS_TEST_DATABASE_URL;
+if (!url)
+    throw Error('Explicit disposable database required');
+const u = new URL(url);
+const local = u.hostname === '127.0.0.1' && ['55871', '55872'].includes(u.port) && u.username === 'cosmetics_qa' && /^\/cosmetic_rewards_review(?:_[a-f0-9]{8})?$/.test(u.pathname);
+const ci = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === 'Flawden/comic-diary' && u.hostname === '127.0.0.1' && u.port === '5432' && u.username === 'comic_diary_ci' && u.pathname === '/comic_diary_release';
+if (u.protocol !== 'postgresql:' || (!local && !ci) || u.search || u.hash)
+    throw Error('Refused target');
+Object.assign(process.env, { DATABASE_URL: url, NODE_ENV: 'test', PERSONAL_SPACE_ENABLED: 'true', ACHIEVEMENTS_ENABLED: 'true' });
+const root = mkdtempSync(join(tmpdir(), 'cosmetic-rewards-test-'));
+process.env.MEDIA_ROOT = join(root, 'media');
+let p = new Pool({ connectionString: url });
+const q = (s: string, v: unknown[] = []) => p.query(s, v);
+let api: typeof import('../src/modules/cosmetics/service');
+let awards: typeof import('../src/modules/achievements/service');
+let appearance: typeof import('../src/modules/appearance/service');
+let images: typeof import('../src/modules/cosmetics/media');
+type Actor = {
+    userId: number;
+    sessionId: number;
+};
+let admin: Actor, user: Actor, editor: Actor, beta: number, frame: number, media: string, achievement: number, book: number, chapter: number;
+const initialDate = '2026-01-02T03:04:05.000Z';
+async function account(role = 'USER'): Promise<Actor> { const uid = (await q("INSERT INTO users(email,display_name,password_hash,role,email_verified_at) VALUES($1,'Синтетический читатель','unused',$2,now()) RETURNING id", ['cosmetic-' + randomUUID() + '@example.invalid', role])).rows[0].id; const sid = (await q("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 day') RETURNING id", [uid, randomUUID().replaceAll('-', '').padEnd(64, '0')])).rows[0].id; return { userId: uid, sessionId: sid }; }
+async function draft(title = 'Лист чайного дракона') { return api.mutateFrame(admin, { action: 'create', requestId: randomUUID(), title, description: 'Проверяемая награда', mediaId: media }); }
+async function publish(id: number) { const f = (await q('SELECT revision FROM cosmetic_frames WHERE id=$1', [id])).rows[0]; return api.mutateFrame(admin, { action: 'publish', id, revision: f.revision }); }
+async function grant(fid = frame, target = user.userId, key = randomUUID()) { return api.mutateFrame(admin, { action: 'grant', id: fid, userIds: [target], requestId: key, reason: 'Синтетическая проверка' }); }
+async function source(fid = frame, kind = 'MANUAL', target = user.userId) { return (await q('SELECT * FROM cosmetic_frame_sources WHERE frame_id=$1 AND kind=$2 AND user_id=$3 ORDER BY id DESC LIMIT 1', [fid, kind, target])).rows[0]; }
+async function revoke(s: {
+    id: string;
+    frame_id: number;
+}) { return api.mutateFrame(admin, { action: 'revoke', id: s.frame_id, sourceId: Number(s.id), reason: 'Явный отзыв' }); }
+async function frameSelected(uid = user.userId) { return (await q('SELECT cosmetic_frame_id FROM user_appearance WHERE user_id=$1', [uid])).rows[0]?.cosmetic_frame_id ?? null; }
+let historicalEvents: string, historicalDefinition: string, betaHistory: string;
+let achievementImage:string;
+before(async () => {
+    if (ci) {
+        const name = 'cosmetic_rewards_review_' + randomUUID().replaceAll('-', '');
+        await p.query('CREATE DATABASE "' + name + '"');
+        await p.end();
+        u.pathname = '/' + name;
+        process.env.DATABASE_URL = u.href;
+        p = new Pool({ connectionString: u.href });
+    }
+    const count = await q("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'");
+    if (count.rows[0].n !== 0)
+        throw Error('Use a NEW disposable database');
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')), folder = join(root, 'upgrade');
+    mkdirSync(join(folder, 'meta'), { recursive: true });
+    const old = { ...journal, entries: journal.entries.filter((e: {
+            idx: number;
+        }) => e.idx < 71) };
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(old));
+    for (const e of old.entries)
+        copyFileSync('drizzle/' + e.tag + '.sql', join(folder, e.tag + '.sql'));
+    await migrate(drizzle(p), { migrationsFolder: folder });
+    admin = await account('ADMIN');
+    user = await account();
+    editor = await account('EDITOR');
+    beta = (await account()).userId;
+    await q("INSERT INTO user_appearance(user_id,beta_participant,beta_frame_granted,selected_frame,revision) VALUES($1,true,true,'beta_dragon_2026',7)", [beta]);
+    await q('INSERT INTO user_appearance_events(actor_user_id,target_user_id,beta_participant,beta_frame_granted,created_at) VALUES($1,$2,true,true,$3)', [admin.userId, beta, initialDate]);
+    betaHistory = JSON.stringify((await q('SELECT * FROM user_appearance_events ORDER BY id')).rows);
+    achievement = (await q("INSERT INTO achievement_definitions(request_id,title,description,icon,rule,threshold,state) VALUES($1,'Историческое достижение','Проверка сохранности','star','MANUAL',1,'PUBLISHED') RETURNING id", [randomUUID()])).rows[0].id;
+    await q("INSERT INTO achievement_grants(user_id,achievement_id,origin,earned_at,reason) VALUES($1,$2,'MANUAL',$3,'Историческая причина')", [user.userId, achievement, initialDate]);
+    await q("INSERT INTO achievement_events(achievement_id,actor_user_id,target_user_id,action,reason) VALUES($1,$2,$3,'MANUAL_GRANTED','Историческая причина')", [achievement, admin.userId, user.userId]);
+    historicalEvents = JSON.stringify((await q('SELECT * FROM achievement_events ORDER BY id')).rows);
+    historicalDefinition = JSON.stringify((await q('SELECT * FROM achievement_definitions WHERE id=$1', [achievement])).rows);
+    await migrate(drizzle(p), { migrationsFolder: 'drizzle' });
+    api = await import('../src/modules/cosmetics/service');
+    awards = await import('../src/modules/achievements/service');
+    appearance = await import('../src/modules/appearance/service');
+    images = await import('../src/modules/cosmetics/media');
+    const svg = Buffer.from('<svg width="256" height="256"><circle cx="128" cy="128" r="116" fill="none" stroke="#b58e50" stroke-width="18"/></svg>');
+    const png = await sharp(svg).png().toBuffer();
+    media = (await images.uploadReward(admin, 'FRAME', png, 'image/png')).id;
+    frame = (await draft()).id;
+    await publish(frame);
+    book = (await q("INSERT INTO comics(slug,title) VALUES($1,'Синтетическая история') RETURNING id", ['cosmetics-' + randomUUID()])).rows[0].id;
+    chapter = (await q("INSERT INTO chapters(comic_id,display_code,sort_order,status) VALUES($1,'1',1,'RELEASED') RETURNING id", [book])).rows[0].id;
+    console.log('TEST_DATABASE_MAJOR', (await q("SELECT current_setting('server_version_num')::int/10000 AS n")).rows[0].n);
+});
+after(async () => { await p.end(); const { pool } = await import('../src/db'); await pool.end(); });
+test('additive beta migration preserves holders, selection, participation and all historical achievement data', async () => {
+    const r = (await q('SELECT * FROM user_appearance WHERE user_id=$1', [beta])).rows[0];
+    assert.ok(Object.hasOwn(r, 'cosmetic_frame_id'));
+    assert.equal(r.beta_participant, true);
+    assert.equal(r.beta_frame_granted, true);
+    assert.equal(r.selected_frame, 'beta_dragon_2026');
+    assert.ok(r.cosmetic_frame_id);
+    assert.equal((await source(r.cosmetic_frame_id, 'LEGACY', beta)).revoked_at, null);
+    assert.equal((await source(r.cosmetic_frame_id, 'LEGACY', beta)).granted_at.toISOString(), initialDate);
+    assert.equal(r.revision, 7);
+    assert.equal(JSON.stringify((await q('SELECT * FROM user_appearance_events ORDER BY id')).rows), betaHistory);
+    assert.equal(JSON.stringify((await q('SELECT * FROM achievement_events ORDER BY id')).rows), historicalEvents);
+    assert.equal(JSON.stringify((await q('SELECT * FROM achievement_definitions WHERE id=$1', [achievement])).rows), historicalDefinition);
+    assert.equal((await q('SELECT earned_at FROM achievement_grants WHERE achievement_id=$1', [achievement])).rows[0].earned_at.toISOString(), initialDate);
+    const n = (await q('SELECT count(*) FROM cosmetic_frame_sources')).rows[0].count;
+    await migrate(drizzle(p), { migrationsFolder: 'drizzle' });
+    assert.equal((await q('SELECT count(*) FROM cosmetic_frame_sources')).rows[0].count, n);
+});
+test('admin-only writes, self-grant forgery, invalid/stale sessions and draft asset authorization', async () => {
+    for (const actor of [user, editor, { ...admin, sessionId: 0 }])
+        await assert.rejects(() => api.mutateFrame(actor, { action: 'grant', id: frame, userIds: [actor.userId], requestId: randomUUID(), reason: 'forbidden' }));
+    await assert.rejects(() => api.selectFrame(user, frame, 0), /frame_unavailable/);
+    const d = await draft('Черновая рамка');
+    assert.equal(await images.readReward(media + '.webp', false) !== null, true); // same media is also published
+    const isolated = await images.uploadReward(admin, 'ACHIEVEMENT', await sharp({ create: { width: 64, height: 64, channels: 3, background: 'red' } }).png().toBuffer(), 'image/png');
+    achievementImage=isolated.id;
+    assert.equal(await images.readReward(isolated.id + '.webp'), null);
+    assert.ok(await images.readReward(isolated.id + '.webp', true));
+    assert.ok(d.id);
+});
+test('image content, dimensions, transparency, animation, MIME, size and path checks', async () => {
+    const solid = await sharp({ create: { width: 128, height: 128, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 1 } } }).png().toBuffer();
+    await assert.rejects(() => images.normalizeReward(solid, 'FRAME', 'image/png'), /invalid_image/);
+    await assert.rejects(() => images.normalizeReward(Buffer.from('<svg/>'), 'FRAME', 'image/png'), /invalid_image/);
+    await assert.rejects(() => images.normalizeReward(solid, 'ACHIEVEMENT', 'image/webp'), /invalid_image/);
+    await assert.rejects(() => images.normalizeReward(Buffer.alloc(5242881), 'FRAME', 'image/png'), /image_too_large/);
+    const tiny = await sharp({ create: { width: 32, height: 32, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 0.5 } } }).png().toBuffer();
+    await assert.rejects(() => images.normalizeReward(tiny, 'FRAME', 'image/png'));
+    assert.equal(await images.readReward('../secret.webp', true), null);
+});
+test('create replay, stale revision, frame format errors and malformed metadata fail closed', async () => {
+    const key = randomUUID(), input = { action: 'create', requestId: key, title: 'Идемпотентный черновик', description: 'Одна операция', mediaId: media };
+    const created = await api.mutateFrame(admin, input);
+    assert.equal((await api.mutateFrame(admin, input)).id, created.id);
+    await assert.rejects(() => api.mutateFrame(admin, { ...input, title: 'Другие данные' }), /idempotency_conflict/);
+    await assert.rejects(() => api.mutateFrame(admin, { action: 'publish', id: created.id, revision: 0 }), /frame_changed/);
+    await assert.rejects(() => api.saveAchievementCosmetics(admin, { id: achievement, revision: 0, imageId: null, category: 'x', rarity: 'x', frameIds: [frame], sql: 'SELECT 1' }), /invalid_request/);
+    const pixels = Buffer.alloc(64 * 128 * 4, 128);
+    pixels.fill(240, 64 * 64 * 4);
+    const animated = await sharp(pixels, { raw: { width: 64, height: 128, channels: 4, pageHeight: 64 } }).webp({ loop: 0 }).toBuffer();
+    assert.equal((await sharp(animated).metadata()).pages, 2);
+    await assert.rejects(() => images.normalizeReward(animated, 'FRAME', 'image/webp'), /invalid_image/);
+});
+test('personal/multiuser issuance is concurrent-idempotent, audited and never auto-equips', async () => {
+    const key = randomUUID(), input = { action: 'grant', id: frame, userIds: [user.userId, editor.userId], requestId: key, reason: 'Массовая выдача' };
+    await Promise.all(Array.from({ length: 6 }, () => api.mutateFrame(admin, input)));
+    assert.equal((await q("SELECT count(*)::int AS n FROM cosmetic_frame_sources WHERE frame_id=$1 AND kind='MANUAL' AND source_key=$2", [frame, key])).rows[0].n, 2);
+    assert.equal(await frameSelected(), null);
+    assert.equal((await api.listFrames(admin, true)).frames.find(f => f.id === frame)?.owners, 2);
+});
+test('multiple independent sources, selected-source revoke, last-source reset and explicit restore', async () => {
+    const fid = (await draft('Независимые источники')).id;
+    await publish(fid);
+    await grant(fid);
+    const manual = await source(fid);
+    await api.mutateFrame(admin, { action: 'public', id: fid, revision: 2, enabled: true });
+    await api.selectFrame(user, fid, 0);
+    await revoke(manual);
+    assert.equal(await frameSelected(), fid);
+    const pub = await source(fid, 'PUBLIC');
+    await revoke(pub);
+    assert.equal(await frameSelected(), null);
+    const rev = (await appearance.ownAppearance(user.userId)).revision;
+    await assert.rejects(() => api.selectFrame(user, fid, rev));
+    await assert.rejects(() => api.claimPublic(user, fid), /explicitly_revoked/);
+    await api.mutateFrame(admin, { action: 'restore', id: fid, sourceId: Number(manual.id), reason: 'Явное восстановление' });
+    assert.equal(await frameSelected(), null);
+    await api.selectFrame(user, fid, rev);
+    assert.equal(await frameSelected(), fid);
+});
+test('public grant reaches existing/future users; stop/archive retain owners and explicit recall is separate', async () => {
+    const fid = (await draft('Общая награда')).id;
+    await publish(fid);
+    await api.mutateFrame(admin, { action: 'public', id: fid, revision: 2, enabled: true });
+    const newcomer = await account();
+    assert.ok(await source(fid, 'PUBLIC', newcomer.userId));
+    await api.mutateFrame(admin, { action: 'public', id: fid, revision: 3, enabled: false });
+    const later = await account();
+    assert.equal(await source(fid, 'PUBLIC', later.userId), undefined);
+    assert.equal((await source(fid, 'PUBLIC', newcomer.userId)).revoked_at, null);
+    await api.mutateFrame(admin, { action: 'archive', id: fid, revision: 4 });
+    assert.equal((await source(fid, 'PUBLIC', newcomer.userId)).revoked_at, null);
+    await grant(frame, newcomer.userId);
+    await api.mutateFrame(admin, { action: 'recall-public', id: fid, reason: 'Отзыв кампании' });
+    assert.ok((await source(fid, 'PUBLIC', newcomer.userId)).revoked_at);
+    assert.equal((await source(frame, 'MANUAL', newcomer.userId)).revoked_at, null);
+});
+test('historical achievement holders receive new rewards without date/history changes or revoked-right resurrection', async () => {
+    const fid = (await draft('За историческое достижение')).id;
+    await publish(fid);
+    await api.saveAchievementCosmetics(admin, { id: achievement, revision: 0, imageId: null, category: 'Чтение', rarity: 'Редкая', frameIds: [fid, frame] });
+    let s = await source(fid, 'ACHIEVEMENT');
+    assert.ok(s);
+    assert.equal(s.revoked_at, null);
+    assert.equal((await q('SELECT earned_at FROM achievement_grants WHERE achievement_id=$1', [achievement])).rows[0].earned_at.toISOString(), initialDate);
+    assert.equal(JSON.stringify((await q("SELECT * FROM achievement_events WHERE action='MANUAL_GRANTED' ORDER BY id")).rows), historicalEvents);
+    await revoke(s);
+    await api.saveAchievementCosmetics(admin, { id: achievement, revision: 1, imageId: achievementImage, category: 'Чтение', rarity: 'Редкая', frameIds: [fid, frame] });
+    s = await source(fid, 'ACHIEVEMENT');
+    assert.ok(s.revoked_at);
+    await awards.mutateAchievement(admin, { action: 'revoke', id: achievement, userId: user.userId, reason: 'Явный отзыв достижения' });
+    assert.ok((await source(frame, 'ACHIEVEMENT')).revoked_at);
+    assert.equal((await source(frame, 'MANUAL')).revoked_at, null);
+    await awards.mutateAchievement(admin, { action: 'grant', id: achievement, userId: user.userId, reason: 'Явное восстановление достижения' });
+    assert.ok((await source(fid, 'ACHIEVEMENT')).revoked_at);
+});
+test('confirmed progress queues automatic rewards; rollback and repeat never grant or duplicate', async () => {
+    const a = await awards.mutateAchievement(admin, { action: 'create', requestId: randomUUID(), definition: { title: 'Первая глава', description: 'Автоматически', icon: 'book', rule: 'CHAPTERS', threshold: 1, comic_id: null } });
+    await awards.mutateAchievement(admin, { action: 'publish', id: a.id, revision: a.revision });
+    const fid = (await draft('Первая глава: рамка')).id;
+    await publish(fid);
+    await api.saveAchievementCosmetics(admin, { id: a.id, revision: 0, imageId: null, category: 'Чтение', rarity: 'Обычная', frameIds: [fid] });
+    const c = await p.connect();
+    try {
+        await c.query('BEGIN');
+        await c.query('INSERT INTO user_chapter_reads(user_id,chapter_id) VALUES($1,$2)', [editor.userId, chapter]);
+        await c.query('ROLLBACK');
+    }
+    finally {
+        c.release();
+    }
+    await awards.processProgressRewards(editor.userId);
+    assert.equal(await source(fid, 'ACHIEVEMENT', editor.userId), undefined);
+    await q('INSERT INTO user_chapter_reads(user_id,chapter_id) VALUES($1,$2)', [editor.userId, chapter]);
+    await awards.processProgressRewards(editor.userId);
+    assert.equal((await source(fid, 'ACHIEVEMENT', editor.userId)).revoked_at, null);
+    await Promise.all([awards.processProgressRewards(editor.userId), awards.syncAchievements(editor)]);
+    assert.equal((await q('SELECT count(*)::int n FROM cosmetic_frame_sources WHERE user_id=$1 AND frame_id=$2', [editor.userId, fid])).rows[0].n, 1);
+    await q('DELETE FROM user_chapter_reads WHERE user_id=$1 AND chapter_id=$2', [editor.userId, chapter]);
+    await awards.processProgressRewards(editor.userId);
+    assert.equal((await source(fid, 'ACHIEVEMENT', editor.userId)).revoked_at, null);
+});
+test('reward failures retain durable retry after committed progress; retry later succeeds', async () => {
+    const a = await account();
+    await q('INSERT INTO user_chapter_reads(user_id,chapter_id) VALUES($1,$2)', [a.userId, chapter]);
+    await q(`CREATE FUNCTION cosmetic_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.user_id=` + a.userId + ` THEN RAISE EXCEPTION 'synthetic reward failure';END IF;RETURN NEW;END $$`);
+    await q('CREATE TRIGGER cosmetic_test_fail BEFORE INSERT ON achievement_grants FOR EACH ROW EXECUTE FUNCTION cosmetic_test_failure()');
+    try {
+        await awards.processProgressRewards(a.userId);
+        assert.equal((await q('SELECT count(*)::int n FROM cosmetic_progress_queue WHERE user_id=$1', [a.userId])).rows[0].n, 1);
+        assert.equal((await q('SELECT count(*)::int n FROM user_chapter_reads WHERE user_id=$1', [a.userId])).rows[0].n, 1);
+    }
+    finally {
+        await q('DROP TRIGGER cosmetic_test_fail ON achievement_grants');
+        await q('DROP FUNCTION cosmetic_test_failure()');
+    }
+    await awards.processProgressRewards(a.userId);
+    assert.equal((await q('SELECT count(*)::int n FROM cosmetic_progress_queue WHERE user_id=$1', [a.userId])).rows[0].n, 0);
+    assert.ok((await q('SELECT * FROM achievement_grants WHERE user_id=$1', [a.userId])).rowCount);
+});
+test('a concurrent progress commit between facts and definition evaluation cannot lose its queued reward', async () => {
+    const a = await account(), blocker = await p.connect();
+    let sync: ReturnType<typeof awards.syncAchievements> | undefined;
+    try {
+        await blocker.query('BEGIN');
+        await blocker.query('SELECT id FROM achievement_definitions WHERE id=$1 FOR UPDATE', [achievement]);
+        sync = awards.syncAchievements(a);
+        let waiting = false;
+        for (let i = 0; i < 100; i++) {
+            const n = (await q("SELECT count(*)::int n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE 'SELECT * FROM achievement_definitions WHERE state=%'")).rows[0].n;
+            if (n) {
+                waiting = true;
+                break;
+            }
+            await new Promise(r => setTimeout(r, 10));
+        }
+        assert.equal(waiting, true);
+        await q('INSERT INTO user_chapter_reads(user_id,chapter_id) VALUES($1,$2)', [a.userId, chapter]);
+        await blocker.query('COMMIT');
+        await sync;
+        const automatic = (await q("SELECT id FROM achievement_definitions WHERE title='Первая глава'")).rows[0].id;
+        assert.equal((await q('SELECT count(*)::int n FROM achievement_grants WHERE user_id=$1 AND achievement_id=$2 AND revoked_at IS NULL', [a.userId, automatic])).rows[0].n, 1);
+    }
+    finally {
+        await blocker.query('ROLLBACK');
+        blocker.release();
+        if (sync)
+            await sync;
+    }
+});
+test('reader cursor no-op reward processing never waits for the account authority lock',async()=>{
+ const a=await account(),blocker=await p.connect(),{ACCOUNT_AUTHORITY_ADVISORY_LOCK}=await import('../src/modules/auth/account-administration');let pending:Promise<void>|undefined;let timer:ReturnType<typeof setTimeout>|undefined;
+ try{await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock($1)',[ACCOUNT_AUTHORITY_ADVISORY_LOCK]);pending=awards.processProgressRewards(a.userId);await Promise.race([pending,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('Empty queue acquired authority lock')),500);})]);}finally{clearTimeout(timer);await blocker.query('ROLLBACK');blocker.release();if(pending)await pending;}
+});
+test('selection races with last-source revocation leave no unauthorized frame', async () => {
+    const actor = await account(), fid = (await draft('Гонка')).id;
+    await publish(fid);
+    await grant(fid, actor.userId);
+    const s = await source(fid, 'MANUAL', actor.userId);
+    const result = await Promise.allSettled([api.selectFrame(actor, fid, 0), revoke(s)]);
+    assert.ok(result.some(r => r.status === 'fulfilled'));
+    assert.equal(await frameSelected(actor.userId), null);
+});
+test('beta compatibility and generic public projections include active frame without linking access rights', async () => {
+    const betaFrame = (await q("SELECT id FROM cosmetic_frames WHERE legacy_key='beta_dragon_2026'")).rows[0].id;
+    const independent=await account();await grant(betaFrame,independent.userId);await api.selectFrame(independent,betaFrame,0);const independentAppearance=await appearance.ownAppearance(independent.userId);assert.equal(independentAppearance.betaParticipant,false);assert.equal(independentAppearance.betaFrameGranted,false);assert.match(independentAppearance.frameUrl!,/beta-dragon/);
+    await grant(betaFrame, beta);
+    const legacy = await source(betaFrame, 'LEGACY', beta);
+    await revoke(legacy);
+    assert.equal(await frameSelected(beta), betaFrame);
+    const legacyUser=await account();await appearance.setBetaAccess(admin,legacyUser.userId,true,true,0);await q("UPDATE user_appearance SET selected_frame='beta_dragon_2026' WHERE user_id=$1",[legacyUser.userId]);await revoke(await source(betaFrame,'LEGACY',legacyUser.userId));assert.equal((await q('SELECT selected_frame FROM user_appearance WHERE user_id=$1',[legacyUser.userId])).rows[0].selected_frame,null);await assert.rejects(()=>q("UPDATE user_appearance SET selected_frame='beta_dragon_2026' WHERE user_id=$1",[legacyUser.userId]));
+    const projection = await appearance.getPublicAppearances([beta]);
+    assert.match(projection.get(beta)!.frameUrl!, /beta-dragon/);
+    assert.equal((await q('SELECT beta_participant FROM user_appearance WHERE user_id=$1', [beta])).rows[0].beta_participant, true);
+    const selected = (await q('SELECT cosmetic_frame_id FROM user_appearance WHERE user_id=$1', [user.userId])).rows[0].cosmetic_frame_id;
+    assert.ok(selected);
+    assert.match((await appearance.getPublicAppearances([user.userId])).get(user.userId)!.frameUrl!, /^\/media\/rewards\//);
+});
+test('soft and hard account deletion removes entitlements and selection, keeps anonymizable audit', async () => {
+    const a = await account();
+    await grant(frame, a.userId);
+    await api.selectFrame(a, frame, 0);
+    await q("UPDATE users SET deleted_at=now(),is_active=false,password_hash=NULL,role='USER',display_name='Удалённый пользователь',email_verified_at=NULL,email='deleted-'||id||'@account.invalid' WHERE id=$1", [a.userId]);
+    assert.equal(await source(frame, 'MANUAL', a.userId), undefined);
+    assert.equal(await frameSelected(a.userId), null);
+    assert.equal((await appearance.getPublicAppearances([a.userId])).get(a.userId)!.frameUrl, null);
+    const b = await account();
+    await grant(frame, b.userId);
+    await q('DELETE FROM users WHERE id=$1', [b.userId]);
+    assert.equal(await source(frame, 'MANUAL', b.userId), undefined);
+});
+test('public stop serializes with a registering user and archived beta rejects new legacy grants', async () => {
+    const fid = (await draft('Остановка при регистрации')).id;
+    await publish(fid);
+    await api.mutateFrame(admin, { action: 'public', id: fid, revision: 2, enabled: true });
+    const c = await p.connect();
+    let uid: number;
+    let stopped = false;
+    let stop: Promise<unknown> | undefined;
+    try {
+        await c.query('BEGIN');
+        uid = (await c.query("INSERT INTO users(email,password_hash) VALUES($1,'unused') RETURNING id", ['racing-' + randomUUID() + '@example.invalid'])).rows[0].id;
+        stop = api.mutateFrame(admin, { action: 'public', id: fid, revision: 3, enabled: false }).then(r => { stopped = true; return r; });
+        await new Promise(r => setTimeout(r, 30));
+        assert.equal(stopped, false);
+        await c.query('COMMIT');
+        await stop;
+        assert.ok(await source(fid, 'PUBLIC', uid));
+    }
+    catch (e) {
+        await c.query('ROLLBACK');
+        throw e;
+    }
+    finally {
+        c.release();
+    }
+    const later = await account();
+    assert.equal(await source(fid, 'PUBLIC', later.userId), undefined);
+    const betaFrame = (await q("SELECT id,revision FROM cosmetic_frames WHERE legacy_key='beta_dragon_2026'")).rows[0];
+    await api.mutateFrame(admin, { action: 'archive', id: betaFrame.id, revision: betaFrame.revision });
+    const a = await account();
+    await assert.rejects(() => appearance.setBetaAccess(admin, a.userId, true, true, 0), /published_required/);
+    assert.equal(await source(betaFrame.id, 'LEGACY', a.userId), undefined);
+    assert.equal(await frameSelected(beta), betaFrame.id);
+    await assert.rejects(() => q("INSERT INTO cosmetic_frame_sources(user_id,frame_id,kind,source_key) VALUES($1,$2,'MANUAL','forbidden')", [a.userId, betaFrame.id]));
+});
+test('catalogue and complete history paginate without losing older awards or audit entries', async () => {
+    for (let i = 0; i < 25; i++) {
+        const f = await draft('Страничная награда ' + String(i).padStart(2, '0'));
+        await publish(f.id);
+    }
+    const first = await api.listFrames(admin, true), second = await api.listFrames(admin, true, '', '', 2);
+    assert.equal(first.frames.length, 24);
+    assert.equal(second.total, first.total);
+    assert.ok(second.frames.length);
+    assert.equal(new Set([...first.frames, ...second.frames].map(f => f.id)).size, first.total);
+    const found = await api.listFrames(admin, true, 'Страничная награда 00');
+    assert.equal(found.frames.length, 1);
+    const owned = await api.listFrames(user, false, '', '', 1, 'owned');
+    assert.ok(owned.frames.every(f => f.owned));
+    assert.ok(owned.frames.some(f => f.id === frame));
+    assert.equal((await api.listFrames(admin, true, '', '', 100)).total, first.total);
+    for (let i = 0; i < 55; i++)
+        await grant(frame, user.userId);
+    const history = await api.frameHistory(admin, frame);
+    assert.equal(history.sources.length, 50);
+    assert.ok(history.nextSource);
+    assert.ok(history.nextEvent);
+    const older = await api.frameHistory(admin, frame, Number(history.nextSource), Number(history.nextEvent));
+    assert.ok(older.sources.length);
+    assert.ok(older.events.length);
+    assert.ok(older.sources.every(s => Number(s.id) < Number(history.nextSource)));
+    await assert.rejects(() => api.frameHistory(user, frame), /forbidden/);
+});
+test('actual pg_dump/pg_restore plus append-only MEDIA_ROOT copy restores grants, selections, audit and images', async () => {
+    const backup = join(root, 'full.dump'), restored = 'cosmetic_rewards_restore_' + randomUUID().replaceAll('-', '');
+    const bin = process.env.COSMETICS_PG_BIN ?? (process.platform === 'win32' ? 'C:/Program Files/PostgreSQL/18/bin/' : ''), ext = process.platform === 'win32' ? '.exe' : '';
+    const container = process.env.COSMETICS_PG_CONTAINER;
+    if (container)
+        writeFileSync(backup, execFileSync('docker', ['exec', container, 'pg_dump', '-U', u.username, '-Fc', u.pathname.slice(1)]));
+    else
+        execFileSync(bin + 'pg_dump' + ext, ['-h', '127.0.0.1', '-p', u.port, '-U', u.username, '-Fc', '-f', backup, u.pathname.slice(1)]);
+    await q('CREATE DATABASE "' + restored + '"');
+    if (container)
+        execFileSync('docker', ['exec', '-i', container, 'pg_restore', '-U', u.username, '-d', restored, '--exit-on-error'], { input: readFileSync(backup) });
+    else
+        execFileSync(bin + 'pg_restore' + ext, ['-h', '127.0.0.1', '-p', u.port, '-U', u.username, '-d', restored, '--exit-on-error', backup]);
+    const restoreUrl = new URL(u.href);
+    restoreUrl.pathname = '/' + restored;
+    const r = new Pool({ connectionString: restoreUrl.href });
+    try {
+        const tables=['cosmetic_media','cosmetic_frames','cosmetic_frame_sources','cosmetic_frame_events','achievement_cosmetics','achievement_frame_rewards','cosmetic_progress_queue','achievement_definitions','achievement_grants','achievement_events','user_appearance','user_appearance_events'];
+        for (const table of tables)
+            assert.deepEqual((await r.query('SELECT * FROM ' + table + ' AS snapshot ORDER BY to_jsonb(snapshot)::text')).rows, (await q('SELECT * FROM ' + table + ' AS snapshot ORDER BY to_jsonb(snapshot)::text')).rows);
+        for (const m of (await r.query('SELECT * FROM cosmetic_media')).rows) {
+            const dst = join(root, 'restored-media', 'rewards', m.filename);
+            mkdirSync(join(root, 'restored-media', 'rewards'), { recursive: true });
+            copyFileSync(join(process.env.MEDIA_ROOT!, 'rewards', m.filename), dst);
+            assert.equal(createHash('sha256').update(readFileSync(dst)).digest('hex'), m.sha256);
+            assert.ok((await sharp(readFileSync(dst)).metadata()).width);
+        }
+    }
+    finally {
+        await r.end();
+    }
+    const proof={status:'PASS',source:u.pathname.slice(1),restoredDatabase:restored,dumpSha256:createHash('sha256').update(readFileSync(backup)).digest('hex'),media:(await q('SELECT filename,sha256,bytes,width,height FROM cosmetic_media ORDER BY id')).rows,verifiedTables:['cosmetic_media','cosmetic_frames','cosmetic_frame_sources','cosmetic_frame_events','achievement_cosmetics','achievement_frame_rewards','cosmetic_progress_queue','achievement_definitions','achievement_grants','achievement_events','user_appearance','user_appearance_events']};
+    writeFileSync(join(root,'restore-proof.json'),JSON.stringify(proof,null,2));
+    console.log('RESTORE_EVIDENCE: fresh isolated database and all registered reward image hashes verified');
+});

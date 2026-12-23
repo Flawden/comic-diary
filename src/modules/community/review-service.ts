@@ -1,4 +1,4 @@
-import {publicAppearance,getPublicAppearances} from '@/modules/appearance/service';
+import {getPublicAppearances} from '@/modules/appearance/service';
 import {EMPTY_APPEARANCE} from '@/modules/appearance/policy';
 import {and,eq,isNull,sql} from "drizzle-orm";
 import {db} from "@/db";
@@ -94,7 +94,8 @@ export async function listReviews(target:Target,viewer:number|null,cursor:string
    ,r.hidden_at AS "hiddenAt" FROM community_reviews r JOIN users u ON u.id=r.user_id LEFT JOIN user_appearance a ON a.user_id=u.id`;
   const found=await tx.execute<Entry>(sql`${selection} WHERE ${condition} ${filtered} ${boundary} ORDER BY r.created_at ${sort},r.id ${sort} LIMIT 21`);
   const own=viewer===null?null:(await tx.execute<Entry>(sql`${selection} WHERE ${targetCondition} AND r.user_id=${viewer}`)).rows[0]??null;
-  const dto=(r:Entry):Review=>({id:r.id,mine:r.userId===viewer,author:publicAlias(r.name,r.active),appearance:publicAppearance(r,r.active),scores:scores(r),body:r.body,spoiler:r.spoiler,version:r.version,createdAt:new Date(r.createdAt).toISOString(),updatedAt:new Date(r.updatedAt).toISOString(),up:r.up,down:r.down,reaction:r.reaction,hidden:r.hiddenAt!==null});
+  const authorAppearance=await getPublicAppearances([...found.rows.map(r=>r.userId),own?.userId??null],tx);
+  const dto=(r:Entry):Review=>({id:r.id,mine:r.userId===viewer,author:publicAlias(r.name,r.active),appearance:authorAppearance.get(r.userId),scores:scores(r),body:r.body,spoiler:r.spoiler,version:r.version,createdAt:new Date(r.createdAt).toISOString(),updatedAt:new Date(r.updatedAt).toISOString(),up:r.up,down:r.down,reaction:r.reaction,hidden:r.hiddenAt!==null});
   const rows=found.rows.slice(0,20),last=rows.at(-1);const count=await tx.execute<{n:number}>(sql`SELECT count(*)::int n FROM community_reviews r WHERE ${condition} ${filtered}`);
   return {items:rows.map(dto),mine:own?dto(own):null,total:count.rows[0].n,nextCursor:found.rows.length>20&&last?encodeCursor(new Date(last.createdAt),last.id):null};
  };return filter==='hidden'?mutate(moderator!,async c=>{const result=await read(c.tx);await live(c);return result;},true):db.transaction(read,{isolationLevel:'repeatable read'});

@@ -1,3 +1,5 @@
+import { frameUrl } from '@/modules/cosmetics/policy';
+import { cosmeticFrames, cosmeticFrameSources } from '@/db/schema';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
@@ -26,6 +28,7 @@ export const appearanceDefaults = {
   betaParticipant: false,
   betaFrameGranted: false,
   revision: 0,
+  cosmeticFrameId: null,
 };
 export function publicAppearance(
   row:
@@ -66,9 +69,12 @@ export async function getPublicAppearances(
     .from(users)
     .leftJoin(appearance, eq(appearance.userId, users.id))
     .where(inArray(users.id, unique));
-  return new Map(
-    rows.map((r) => [r.id, publicAppearance(r.appearance, r.active)]),
-  );
+  const selected = await tx.select({userId: appearance.userId, mediaId:cosmeticFrames.mediaId,legacyKey:cosmeticFrames.legacyKey})
+    .from(appearance).innerJoin(cosmeticFrames,eq(cosmeticFrames.id,appearance.cosmeticFrameId))
+    .where(and(inArray(appearance.userId,unique),sql`${cosmeticFrames.state}<>'DRAFT'`,
+      sql`EXISTS(SELECT 1 FROM ${cosmeticFrameSources} WHERE user_id=${appearance.userId} AND frame_id=${appearance.cosmeticFrameId} AND revoked_at IS NULL)`));
+  const frames = new Map(selected.map(r=>[r.userId,frameUrl(r.mediaId,r.legacyKey)]));
+  return new Map(rows.map(r=>[r.id,{...publicAppearance(r.appearance,r.active),...(r.active && r.appearance?.cosmeticFrameId ? {frameUrl:frames.get(r.id)??null}: {})}]));
 }
 export async function ownAppearance(userId: number) {
   const [row] = await db
@@ -77,7 +83,7 @@ export async function ownAppearance(userId: number) {
     .where(eq(appearance.userId, userId));
   return {
     ...(row ?? appearanceDefaults),
-    ...publicAppearance(row),
+    ...((await getPublicAppearances([userId])).get(userId)??EMPTY_APPEARANCE),
     frameReady: betaFrameReady(),
   };
 }
@@ -86,7 +92,7 @@ async function change(
   target: number,
   revision: number,
   admin: boolean,
-  edit: (r: Row | typeof appearanceDefaults) => Partial<Row>,
+  edit: (r: Row | typeof appearanceDefaults, tx:Tx) => Partial<Row> | Promise<Partial<Row>>,
 ) {
   revisionValue(revision);
   if (!Number.isSafeInteger(target) || target < 1)
@@ -142,9 +148,10 @@ async function change(
     const current = old ?? appearanceDefaults;
     if (current.revision !== revision)
       throw new AppearanceError(409, 'appearance_changed');
-    const fields = edit(current);
+    await tx.execute(sql`SELECT set_config('dracoteka.cosmetic_actor',${String(actor.userId)},true)`);
+    const fields = await edit(current,tx);
     const data = { ...fields, revision: revision + 1, updatedAt: new Date() };
-    const [saved] = await tx
+    let [saved] = await tx
       .insert(appearance)
       .values({ ...current, userId: target, ...data })
       .onConflictDoUpdate({ target: appearance.userId, set: data })
@@ -160,9 +167,13 @@ async function change(
         betaParticipant: saved.betaParticipant,
         betaFrameGranted: saved.betaFrameGranted,
       });
+    // A legacy beta revoke may reset the generic selection in a deferred trigger.
+    // Flush it before returning the optimistic revision to the caller.
+    await tx.execute(sql`SET CONSTRAINTS cosmetic_selection_lost IMMEDIATE`);
+    [saved] = await tx.select().from(appearance).where(eq(appearance.userId,target));
     return {
       ...saved,
-      ...publicAppearance(saved),
+      ...((await getPublicAppearances([target],tx)).get(target)??EMPTY_APPEARANCE),
       frameReady: betaFrameReady(),
     };
   });
@@ -189,12 +200,16 @@ export async function selectOwnFrame(
 ) {
   if (frame !== null && frame !== BETA_FRAME)
     throw new AppearanceError(400, 'invalid_frame');
-  return change(actor, actor.userId, revision, false, (current) => {
+  return change(actor, actor.userId, revision, false, async (current,tx) => {
     if (frame === BETA_FRAME && !current.betaFrameGranted)
       throw new AppearanceError(403, 'frame_unavailable');
     if (frame === BETA_FRAME && !betaFrameReady())
       throw new AppearanceError(503, 'frame_asset_unavailable');
-    return { selectedFrame: frame };
+    const [beta]=frame===BETA_FRAME?await tx.select({id:cosmeticFrames.id}).from(cosmeticFrames)
+      .innerJoin(cosmeticFrameSources,eq(cosmeticFrameSources.frameId,cosmeticFrames.id))
+      .where(and(eq(cosmeticFrames.legacyKey,BETA_FRAME),eq(cosmeticFrameSources.userId,actor.userId),sql`${cosmeticFrameSources.revokedAt} IS NULL`)):[];
+    if(frame===BETA_FRAME&&!beta)throw new AppearanceError(403,'frame_unavailable');
+    return { selectedFrame: frame, cosmeticFrameId:frame===BETA_FRAME?beta.id:null };
   });
 }
 export async function setBetaAccess(
@@ -210,9 +225,8 @@ export async function setBetaAccess(
     (granted && !participant)
   )
     throw new AppearanceError(400, 'invalid_beta_access');
-  return change(actor, target, revision, true, () => ({
-    betaParticipant: participant,
-    betaFrameGranted: granted,
-    ...(!granted ? { selectedFrame: null } : {}),
-  }));
+  return change(actor, target, revision, true, async (current,tx) => {
+    if(granted&&!current.betaFrameGranted){const [beta]=await tx.select({state:cosmeticFrames.state}).from(cosmeticFrames).where(eq(cosmeticFrames.legacyKey,BETA_FRAME));if(beta?.state!=='PUBLISHED')throw new AppearanceError(409,'published_required');}
+    return {betaParticipant:participant,betaFrameGranted:granted,...(!granted?{selectedFrame:null}:{})};
+  });
 }
