@@ -5,7 +5,6 @@ import { DesignSwitch, useDesign } from "@/shared/theme/design-client";
 import { TeaCup } from "@/shared/components/TeaCup";
 import Link from "next/link";
 import { ThemeQuickSwitch } from "@/shared/theme/ThemeQuickSwitch";
-import { DragonMark } from "@/shared/components/DesignIcon";
 import { AppNavigation } from "./AppNavigation";
 import { ProfileEntryMenu } from "./ProfileEntryMenu";
 
@@ -16,7 +15,7 @@ export function AppHeader({ initialTheme }: { initialTheme: ThemeId }) {
       <a href="#main-content" className="skip-link">К содержимому</a>
       <div className="tea-header-inner">
         <Link href={classic ? "/library" : "/"} className="tea-brand" aria-label={classic ? "Белый Дракон — моя библиотека" : "Dracoteka — главная"}>
-          <span className="tea-brand-mark">{classic ? <TeaCup/> : <DragonMark />}</span>
+          <span className="tea-brand-mark"><TeaCup /></span>
           <span className="tea-brand-copy">
             <strong>{classic ? "Белый Дракон" : "Dracoteka"}</strong>
             <span className="tea-brand-caption">{classic ? "Чайная историй" : "Белый Дракон · Чайная историй"}</span>
