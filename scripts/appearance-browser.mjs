@@ -110,6 +110,14 @@ async function state(c) {
   assert.equal(r.status(), 200);
   return r.json();
 }
+async function openFrames(page) {
+  await page.goto(origin + "/account/frames", { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Коллекция рамок" }).waitFor();
+}
+const betaCard = (page) =>
+  page.locator(".reward-grid article").filter({
+    has: page.getByRole("heading", { name: "Дракон бета-теста" }),
+  });
 async function settled(page) {
   await page.getByRole("status").filter({ hasText: "Сохранено." }).waitFor();
 }
@@ -161,18 +169,19 @@ try {
     const p = await reader.c.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(origin + "/account#appearance", { waitUntil: "networkidle" });
-    const settings = p.locator(".avatar-settings, .avatar-editor-dialog");
+    const settings = p.locator(".avatar-editor-dialog");
     async function openAvatar() {
       if (!(await p.locator("dialog[open]").count()))
         await p
           .getByRole("button", { name: "Изменить аватар", exact: true })
           .click();
     }
-    await settings.getByRole("heading", { name: "Рамки" }).waitFor();
-    assert.equal(await settings.getByRole("radio").count(), 1);
-    await settings
-      .getByRole("radio", { name: "Без рамки", exact: true })
-      .check();
+    await openFrames(p);
+    await betaCard(p).waitFor();
+    assert.equal(
+      await betaCard(p).getByRole("button", { name: "Установить" }).count(),
+      0,
+    );
     assert.equal(
       (
         await post(reader.c, "/api/account/appearance", {
@@ -325,7 +334,7 @@ try {
       "HTTP_BETA_GATE_ADMIN_ESCAPE_MEMBER_ACCESS_OUTSIDER_CONTENT_AND_API_DENIAL_CSRF",
     );
     await a.goto(origin+'/admin/beta-participants',{waitUntil:'networkidle'});
-    await p.reload({ waitUntil: "networkidle" });
+    await p.goto(origin + "/account", { waitUntil: "networkidle" });
     await openAvatar();
     await settings.locator("input[type=file]").setInputFiles({
       name: "portrait.png",
@@ -390,16 +399,17 @@ try {
     await settings
       .getByRole("button", { name: "Обновить данные", exact: true })
       .click();
-    await settings
+    await p
       .locator('img[src="' + current.avatarUrl + '"]')
       .first()
       .waitFor();
     if (await p.locator("dialog[open]").count())
       await p.getByRole("button", { name: "Закрыть", exact: true }).click();
-    await settings.getByRole("radio", { name: /Бета-дракон/ }).check();
-    await settled(settings);
+    await openFrames(p);
+    await betaCard(p).getByRole("button", { name: "Установить" }).click();
+    await betaCard(p).getByText("Установлена", { exact: true }).waitFor();
     current = await state(reader.c);
-    assert.equal(current.selectedFrame, "beta_dragon_2026");
+    assert.ok(current.frameUrl?.endsWith("/beta-dragon-2026.webp"));
     assert.equal(
       (
         await post(outsider.c, "/api/account/appearance", {
@@ -413,12 +423,8 @@ try {
     const future = await context("USER", theme, width);
     assert.equal((await state(future.c)).betaFrameGranted, false);
     await future.c.close();
-    await p.evaluate(() =>
-      document.querySelector(".avatar-settings").scrollIntoView(),
-    );
-    await settings
+    await betaCard(p)
       .locator(".user-avatar-frame")
-      .first()
       .evaluate((img) => img.decode());
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth),
@@ -495,12 +501,14 @@ try {
     await q("DELETE FROM community_reviews WHERE comic_id=$1", [book]);
     await q("DELETE FROM comics WHERE id=$1", [book]);
     book = null;
-    await p.goto(origin + "/account#appearance", { waitUntil: "networkidle" });
-    await settings
-      .getByRole("radio", { name: "Без рамки", exact: true })
-      .check();
-    await settled(settings);
-    assert.equal((await state(reader.c)).selectedFrame, null);
+    await openFrames(p);
+    await p
+      .getByRole("button", { name: "Снять установленную рамку", exact: true })
+      .click();
+    await betaCard(p)
+      .getByRole("button", { name: "Установить", disabled: false })
+      .waitFor();
+    assert.equal((await state(reader.c)).frameUrl, null);
     // Restore selection, then revoke it through ADMIN: no stale grant can survive.
     current = await state(reader.c);
     assert.equal(
@@ -520,8 +528,8 @@ try {
       .getByRole("button", { name: "Сохранить доступ", exact: true })
       .click();
     await settled(member);
-    assert.equal((await state(reader.c)).selectedFrame, null);
-    await p.reload({ waitUntil: "networkidle" });
+    assert.equal((await state(reader.c)).frameUrl, null);
+    await p.goto(origin + "/account", { waitUntil: "networkidle" });
     const removedAvatar = (await state(reader.c)).avatarUrl;
     await openAvatar();
     await settings
