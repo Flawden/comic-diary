@@ -63,7 +63,8 @@ test('PG17 lifecycle: authority, ban/session revocation, anonymisation, preserve
   const review=(await q('INSERT INTO community_reviews(comic_id,user_id,rating_plot,rating_characters,rating_art,rating_depth,rating_world,body) VALUES($1,$2,5,4,3,4,5,$3) RETURNING id',[comic,other.userId,'Published review survives'])).rows[0].id;
   const comment=(await q('INSERT INTO community_comments(comic_id,author_user_id,request_id,request_digest,body) VALUES($1,$2,$3,$4,$5) RETURNING id',[comic,other.userId,randomUUID(),'b'.repeat(64),'Published answer survives'])).rows[0].id;
   await q('INSERT INTO user_comics(user_id,comic_id,personal_note) VALUES($1,$2,$3)',[other.userId,comic,'Private note must disappear']);
-  await q('INSERT INTO user_appearance(user_id,avatar_filename,beta_participant,beta_frame_granted,selected_frame) VALUES($1,$2,true,true,\'beta_dragon_2026\')',[other.userId,randomUUID()+'.webp']);
+  await q('INSERT INTO user_appearance(user_id,avatar_filename,beta_participant,beta_frame_granted) VALUES($1,$2,true,true)',[other.userId,randomUUID()+'.webp']);
+  await q('UPDATE user_appearance SET selected_frame=\'beta_dragon_2026\' WHERE user_id=$1',[other.userId]);
   const personal=(await q("INSERT INTO comics(slug,title,visibility,owner_user_id) VALUES($1,$1,'PRIVATE',$2) RETURNING id",[prefix+'-private',other.userId])).rows[0].id;
   await q('INSERT INTO chapters(comic_id,display_code,sort_order,page_count) VALUES($1,\'1\',1,10)',[personal]);
   const original=(await q('SELECT email FROM users WHERE id=$1',[other.userId])).rows[0].email;
