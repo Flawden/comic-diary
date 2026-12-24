@@ -2,7 +2,7 @@ import {AppearanceError} from '@/modules/appearance/policy';
 export const rules={CHAPTERS:'Прочитать главы',WORKS:'Завершить произведения',STREAK:'Дни подряд с отметками чтения',BOOK:'Завершить конкретное произведение',MANUAL:'Ручная награда'} as const;
 export type Rule=keyof typeof rules;
 export type Definition={id:number;request_id:string;title:string;description:string;icon:'book'|'star'|'leaf'|'tea';rule:Rule;threshold:number;comic_id:number|null;state:'DRAFT'|'PUBLISHED'|'ARCHIVED';revision:number};
-export type Award=Pick<Definition,'id'|'title'|'description'|'icon'|'rule'|'threshold'|'comic_id'>&{value:number;earned_at:string|null;revoked_at:string|null};
+export type Award=Pick<Definition,'id'|'title'|'description'|'icon'|'rule'|'threshold'|'comic_id'>&{imageUrl?:string|null;category?:string;rarity?:string;frames?:{id:number;title:string;image_url:string|null}[];value:number;earned_at:string|null;revoked_at:string|null};
 export function definitionInput(v:Record<string,unknown>){
  if(typeof v.title!=='string'||!v.title.trim()||Array.from(v.title.trim()).length>80||typeof v.description!=='string'||Array.from(v.description.trim()).length>320||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v.title+v.description))throw new AppearanceError(400,'invalid_text');
  if(typeof v.rule!=='string'||!Object.hasOwn(rules,v.rule)||!['book','star','leaf','tea'].includes(String(v.icon)))throw new AppearanceError(400,'invalid_rule');

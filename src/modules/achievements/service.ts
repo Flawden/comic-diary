@@ -1,3 +1,5 @@
+import {ACCOUNT_AUTHORITY_ADVISORY_LOCK} from '@/modules/auth/account-administration';
+import {achievementDecorations} from '@/modules/cosmetics/service';
 import 'server-only';
 import {pool} from '@/db';
 import type {PoolClient} from 'pg';
@@ -47,6 +49,7 @@ export async function mutateAchievement(who:Actor,input:unknown){
  if(!(await c.query('SELECT id FROM users WHERE id=$1 AND is_active=true AND deleted_at IS NULL FOR SHARE',[target])).rowCount)throw new AppearanceError(404,'user_unavailable');
  const d=(await c.query('SELECT * FROM achievement_definitions WHERE id=$1 FOR SHARE',[award])).rows[0];if(!d||d.state==='DRAFT'||v.action==='grant'&&d.state!=='PUBLISHED')throw new AppearanceError(409,'published_required');
  const old=(await c.query('SELECT * FROM achievement_grants WHERE user_id=$1 AND achievement_id=$2 FOR UPDATE',[target,award])).rows[0];
+ await c.query("SELECT set_config('dracoteka.cosmetic_actor',$1,true),set_config('dracoteka.cosmetic_reason',$2,true)",[String(who.userId),v.reason.trim()]);
  if(v.action==='revoke'){if(!old)throw new AppearanceError(404,'grant_not_found');if(old.revoked_at)return {ok:true};await c.query('UPDATE achievement_grants SET revoked_at=clock_timestamp(),reason=$3 WHERE user_id=$1 AND achievement_id=$2',[target,award,v.reason.trim()]);await log(c,award,who.userId,target,'REVOKED',v.reason.trim());}
  else{if(old&&!old.revoked_at)return {ok:true};await c.query("INSERT INTO achievement_grants(user_id,achievement_id,origin,reason) VALUES($1,$2,'MANUAL',$3) ON CONFLICT(user_id,achievement_id) DO UPDATE SET revoked_at=NULL,reason=EXCLUDED.reason",[target,award,v.reason.trim()]);await log(c,award,who.userId,target,old?'RESTORED':'MANUAL_GRANTED',v.reason.trim());}
  return {ok:true};
@@ -54,6 +57,28 @@ export async function mutateAchievement(who:Actor,input:unknown){
  throw new AppearanceError(400,'invalid_action');
  });
 }
-export async function syncAchievements(who:Actor){await transaction(who,false,async c=>{const f=await facts(c,who.userId);const defs=(await c.query("SELECT * FROM achievement_definitions WHERE state='PUBLISHED' ORDER BY id FOR SHARE")).rows as Definition[];for(const d of defs){if(!qualifies(d,f))continue;const added=await c.query("INSERT INTO achievement_grants(user_id,achievement_id,origin) VALUES($1,$2,'AUTO') ON CONFLICT DO NOTHING RETURNING achievement_id",[who.userId,d.id]);if(added.rowCount)await log(c,d.id,null,who.userId,'AUTO_GRANTED');}});return ownAwards(who.userId);}
-export async function ownAwards(userId:number):Promise<Award[]>{if(!achievementsEnabled())return [];const [f,rows]=await Promise.all([facts(pool,userId),pool.query("SELECT d.*,g.earned_at,g.revoked_at FROM achievement_definitions d LEFT JOIN achievement_grants g ON g.achievement_id=d.id AND g.user_id=$1 WHERE d.state='PUBLISHED' OR g.user_id IS NOT NULL ORDER BY (g.earned_at IS NOT NULL AND g.revoked_at IS NULL) DESC,d.id",[userId])]);return rows.rows.map(d=>({id:d.id,title:d.title,description:d.description,icon:d.icon,rule:d.rule,threshold:d.threshold,comic_id:d.comic_id,value:awardValue(d,f),earned_at:d.earned_at?.toISOString()??null,revoked_at:d.revoked_at?.toISOString()??null}));}
+async function syncForUser(c:PoolClient,userId:number){
+ const queued=(await c.query('SELECT version FROM cosmetic_progress_queue WHERE user_id=$1 FOR UPDATE',[userId])).rows[0];
+ const f=await facts(c,userId);
+ const defs=(await c.query("SELECT * FROM achievement_definitions WHERE state='PUBLISHED' ORDER BY id FOR SHARE")).rows as Definition[];
+ for(const d of defs){if(!qualifies(d,f))continue;const added=await c.query("INSERT INTO achievement_grants(user_id,achievement_id,origin) VALUES($1,$2,'AUTO') ON CONFLICT DO NOTHING RETURNING achievement_id",[userId,d.id]);if(added.rowCount)await log(c,d.id,null,userId,'AUTO_GRANTED');}
+ if(queued)await c.query('DELETE FROM cosmetic_progress_queue WHERE user_id=$1 AND version=$2',[userId,queued.version]);
+}
+export async function syncAchievements(who:Actor){await transaction(who,false,c=>syncForUser(c,who.userId));return ownAwards(who.userId);}
+// Runs only AFTER the progress transaction commits. A rollback leaves no queue entry.
+// A reward failure leaves the durable entry for the next progress/profile/collection visit.
+export async function processProgressRewards(userId:number){
+ if(!achievementsEnabled())return;
+ // Cursor/image requests do not compete for the authority lock when no progress awaits rewards.
+ try{if(!(await pool.query('SELECT user_id FROM cosmetic_progress_queue WHERE user_id=$1',[userId])).rowCount)return;}catch{console.error('cosmetic_progress_pending: database unavailable; retry retained');return;}
+ const c=await pool.connect().catch(()=>null);
+ if(!c){console.error('cosmetic_progress_pending: database unavailable; retry retained');return;}
+ try{
+ await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock($1)',[ACCOUNT_AUTHORITY_ADVISORY_LOCK]);
+ if(!(await c.query('SELECT id FROM users WHERE id=$1 AND is_active AND deleted_at IS NULL FOR SHARE',[userId])).rowCount){await c.query('ROLLBACK');return;}
+ if((await c.query('SELECT user_id FROM cosmetic_progress_queue WHERE user_id=$1 FOR UPDATE',[userId])).rowCount)await syncForUser(c,userId);
+ await c.query('COMMIT');
+ }catch{await c.query('ROLLBACK').catch(()=>undefined);console.error('cosmetic_progress_pending: reward processing failed; durable retry retained');}finally{c.release();}
+}
+export async function ownAwards(userId:number):Promise<Award[]>{if(!achievementsEnabled())return [];await processProgressRewards(userId);const decorations=new Map((await achievementDecorations()).map(d=>[d.id,d]));const [f,rows]=await Promise.all([facts(pool,userId),pool.query("SELECT d.*,g.earned_at,g.revoked_at FROM achievement_definitions d LEFT JOIN achievement_grants g ON g.achievement_id=d.id AND g.user_id=$1 WHERE d.state='PUBLISHED' OR g.user_id IS NOT NULL ORDER BY (g.earned_at IS NOT NULL AND g.revoked_at IS NULL) DESC,d.id",[userId])]);return rows.rows.map(d=>({imageUrl:decorations.get(d.id)?.image_id?'/media/rewards/'+decorations.get(d.id)!.image_id+'.webp':null,category:decorations.get(d.id)?.category??'',rarity:decorations.get(d.id)?.rarity??'Обычная',frames:decorations.get(d.id)?.frames??[],id:d.id,title:d.title,description:d.description,icon:d.icon,rule:d.rule,threshold:d.threshold,comic_id:d.comic_id,value:awardValue(d,f),earned_at:d.earned_at?.toISOString()??null,revoked_at:d.revoked_at?.toISOString()??null}));}
 export async function exportAwards(userId:number){if(!achievementsEnabled())return [];return (await pool.query('SELECT achievement_id,earned_at,origin,revoked_at,reason FROM achievement_grants WHERE user_id=$1 ORDER BY achievement_id',[userId])).rows;}

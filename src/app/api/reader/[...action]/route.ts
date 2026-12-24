@@ -1,3 +1,4 @@
+import {processProgressRewards} from '@/modules/achievements/service';
 import { readerImageEtag } from '@/modules/reader/image-etag';
 import { NextRequest, NextResponse } from 'next/server';
 import { invitationActor } from '@/modules/auth/beta-invitation-http';
@@ -147,8 +148,9 @@ export async function POST(request: NextRequest, { params }: {
             return reader.create(actor, body);
         if (action[0] === 'mutate')
             return reader.mutate(actor, body);
-        if (action[0] === 'event')
-            return reader.event(actor, body);
+        if (action[0] === 'event') {
+            const result=await reader.event(actor, body);await processProgressRewards(actor.userId);return result;
+        }
         throw new WholeError(404, 'not_found');
     });
 }

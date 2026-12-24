@@ -148,7 +148,10 @@ test('0051 -> 0052: additive tables, every historical hash and row preserved, ol
             [config.name],
           )
         ).rows.map((r) => r.column_name),
-        config.columns.map((c) => c.name).sort(),
+        // This historical snapshot stops before additive 0071; assert its exact original columns.
+        config.name === 'user_appearance'
+          ? ['avatar_filename','beta_frame_granted','beta_participant','revision','selected_frame','updated_at','user_id']
+          : config.columns.map((c) => c.name).sort(),
       );
     }
   } finally {

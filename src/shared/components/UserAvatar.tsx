@@ -21,14 +21,14 @@ export function UserAvatar({
   const safeUrl =
     url && /^\/media\/avatars\/[a-f0-9-]{36}\.webp$/.test(url) ? url : null;
   const safeFrame =
-    frame === '/avatar-frames/beta-dragon-2026.webp' ? frame : null;
+    frame && (frame === '/avatar-frames/beta-dragon-2026.webp' || /^\/media\/rewards\/[a-f0-9-]{36}\.webp$/.test(frame)) ? frame : null;
   const framed = !!safeFrame && frameFailed !== safeFrame;
   return (
     <span
-      className={'user-avatar' + (framed ? ' user-avatar--framed' : '')}
+      className={'user-avatar' + (framed ? ' user-avatar--framed' + (safeFrame?.startsWith('/media/rewards/') ? ' user-avatar--custom' : '') : '')}
       style={{ '--avatar-size': size + 'px' } as CSSProperties}
       role="img"
-      aria-label={'Аватар: ' + name + (framed ? ' · бета-рамка' : '')}
+      aria-label={'Аватар: ' + name + (framed ? ' · рамка' : '')}
     >
       <span className="user-avatar-face">
         {safeUrl && failed !== safeUrl ? (

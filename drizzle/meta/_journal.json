@@ -498,6 +498,13 @@
       "when": 1797206400070,
       "tag": "0070_responsive_site_visuals",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798022400000,
+      "tag": "0071_cosmetic_rewards",
+      "breakpoints": true
     }
   ]
 }
