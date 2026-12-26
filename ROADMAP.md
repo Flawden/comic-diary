@@ -1,5 +1,18 @@
 # Comic Diary Roadmap
 
+## PR81 — готовность к согласованию окна, 26.12.2026
+
+- [x] Head 8700407 актуален относительно staging 8c76419; CI #722 и три обязательные проверки PASS.
+- [x] UNKNOWN / STANDARD_RELEASE_REQUIRED объяснены по реальному release-plan; gate и classifier не изменены.
+- [ ] Разрешение на обычный staging release после merge; host producer отдельно.
+- [ ] Исправление и положительная изолированная приёмка approve-stage (текущая прямая запись неатомарна).
+- [ ] Разрешение на атомарную установку stream.py с rollback и новыми staging readbacks.
+- [ ] Проверка текста реально доставленного после BOM исправления уведомления; offline probe не заменяет её.
+- [ ] Дальнейшее наблюдение календарных копий и повторения 0xC000013A.
+
+[Окончательный checklist и согласования](docs/operations/PR81-FINAL-ACCEPTANCE.md). RELEASE HOLD сохраняется.
+
+
 ## Staging: эксплуатационные хвосты — 26.12.2026
 
 - [x] Источник потокового backup producer возвращён в Git с provenance; production pin сохранён.
