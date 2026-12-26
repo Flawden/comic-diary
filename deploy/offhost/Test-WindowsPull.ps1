@@ -68,4 +68,12 @@ class BinaryMock {
     if ($bytes.Length -ne 65536) { throw 'Binary capture length changed.' }
     for ($i=0;$i -lt $bytes.Length;$i++) { if ($bytes[$i] -ne ($i%256)) { throw 'Binary stdout changed.' } }
     Write-Host 'WINDOWS_PULL_TESTS=PASS; PS5 parser, binary tar/hash roundtrip, unsafe/duplicate names, tampering and empty-argument key generation'
-} finally { Remove-Item -LiteralPath $temp -Recurse -Force }
+} finally {
+    $cleanupTarget=[IO.Path]::GetFullPath($temp)
+    $cleanupParent=[IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
+    if ([IO.Path]::GetDirectoryName($cleanupTarget) -ine $cleanupParent -or
+        [IO.Path]::GetFileName($cleanupTarget) -notmatch '^ComicDiary pull test [a-f0-9]{32}$') {
+        throw 'Refusing cleanup outside the owned test directory.'
+    }
+    Remove-Item -LiteralPath $cleanupTarget -Recurse -Force
+}
