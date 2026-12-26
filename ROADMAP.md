@@ -1,5 +1,15 @@
 # Comic Diary Roadmap
 
+## PR81 — единый кандидат
+
+- [x] Сборка от staging 8c76419: исходный PR81, hardening helper и manager lock fix.
+- [x] Mandatory Verify запускает helper/manager в isolated Linux root; skipped/incomplete = FAIL. Локально 42 теста, 0 skipped.
+- Удалённые required checks и реальный release-plan являются отдельным admission gate; актуальный результат привязан к exact head в Draft PR81 (старый #722 новый SHA не аттестует).
+- [ ] Отдельное разрешение на SSH maintenance fence, совместную установку, merge и staging release.
+- [ ] Отдельная установка stream producer и новые cloud/PC readbacks.
+- Окончательный порядок и rollback: [PR81-COMBINED-WINDOW](docs/operations/PR81-COMBINED-WINDOW.md).
+- RELEASE HOLD; production и рабочий staging сейчас не изменяются.
+
 ## approve-stage / manager — совместимость и lock
 
 - [x] Подтверждена гонка state-before-lock на фактически установленном manager; подготовлено минимальное исправление.

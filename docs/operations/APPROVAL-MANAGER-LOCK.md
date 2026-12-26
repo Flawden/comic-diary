@@ -1,3 +1,5 @@
+> Исторический отчёт отдельного этапа. Текущий единый порядок: [PR81-COMBINED-WINDOW](PR81-COMBINED-WINDOW.md).
+
 # approve-stage + deployment manager: совместная приёмка
 
 Статус: PASS_LOCAL; установка и эксплуатационная приёмка НЕ выполнены.

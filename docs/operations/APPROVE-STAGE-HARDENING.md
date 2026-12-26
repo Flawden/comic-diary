@@ -1,3 +1,5 @@
+> Исторический отчёт отдельного этапа. Текущий единый порядок: [PR81-COMBINED-WINDOW](PR81-COMBINED-WINDOW.md).
+
 # approve-stage: изолированная приёмка и эксплуатационная процедура
 
 Статус: PASS_LOCAL. RELEASE HOLD сохраняется. Установка на VPS, merge PR #81,
