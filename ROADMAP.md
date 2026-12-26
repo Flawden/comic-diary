@@ -5,7 +5,8 @@
 - [x] Head 8700407 актуален относительно staging 8c76419; CI #722 и три обязательные проверки PASS.
 - [x] UNKNOWN / STANDARD_RELEASE_REQUIRED объяснены по реальному release-plan; gate и classifier не изменены.
 - [ ] Разрешение на обычный staging release после merge; host producer отдельно.
-- [ ] Исправление и положительная изолированная приёмка approve-stage (текущая прямая запись неатомарна).
+- [x] Исправление approve-stage и положительная изолированная приёмка: 23 Linux-теста PASS; исходник и provenance сохранены. См. docs/operations/APPROVE-STAGE-HARDENING.md.
+- [ ] Отдельное согласование установки нового approve-stage и его первой эксплуатационной приёмки. На VPS helper не заменён.
 - [ ] Разрешение на атомарную установку stream.py с rollback и новыми staging readbacks.
 - [ ] Проверка текста реально доставленного после BOM исправления уведомления; offline probe не заменяет её.
 - [ ] Дальнейшее наблюдение календарных копий и повторения 0xC000013A.
