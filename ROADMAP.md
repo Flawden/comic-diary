@@ -1,5 +1,13 @@
 # Comic Diary Roadmap
 
+## approve-stage / manager — совместимость и lock
+
+- [x] Подтверждена гонка state-before-lock на фактически установленном manager; подготовлено минимальное исправление.
+- [x] Изолированная регрессия: manager 14 PASS, helper 23 PASS; live record/image metadata совместимы.
+- [ ] Согласовать совместную установку и matching CI source: receipt проверяет hash manager; старый CI с новым manager не совместим.
+- [ ] Реальная положительная совместная приёмка после установки. VPS пока не изменён, RELEASE HOLD.
+- План и rollback: [APPROVAL-MANAGER-LOCK](docs/operations/APPROVAL-MANAGER-LOCK.md).
+
 ## PR81 — готовность к согласованию окна, 26.12.2026
 
 - [x] Head 8700407 актуален относительно staging 8c76419; CI #722 и три обязательные проверки PASS.

@@ -47,12 +47,16 @@ def compose(args, digest, **kw):
                 '-f', str(ROOT/'compose.yml'), *args], env={**os.environ, 'STAGE_IMAGE': digest}, **kw)
 
 
-def state():
+def scope():
     if os.geteuid() != 0 or ROOT.is_symlink() or (ROOT/'G3_OWNED').read_text() != 'staging-preparation-v1\n':
         raise ValueError('WRONG_SCOPE')
     for path in [ROOT, ROOT/'bin', ROOT/'approved.json', ROOT/'compose.yml', ROOT/'stage.env']:
         if path.is_symlink() or path.stat().st_uid != 0 or path.stat().st_mode & 0o022:
             raise ValueError('UNTRUSTED_GATE_FILE')
+
+
+def state():
+    scope()
     value = json.loads((ROOT/'approved.json').read_text())
     pair(value['sha'], value['digest'])
     from_sha = value.get('schemaUpgradeFrom')
@@ -283,11 +287,12 @@ def main():
     import fcntl
     os.umask(0o077)
     p=argparse.ArgumentParser();p.add_argument('action',choices=['probe','deploy']);p.add_argument('sha',nargs='?');p.add_argument('digest',nargs='?');a=p.parse_args()
-    approved=state()
-    if a.action=='probe' and (a.digest or (a.sha and a.sha!=approved['sha'])):raise ValueError('PROBE_IDENTITY_MISMATCH')
+    scope()  # Validate trusted paths before opening the shared lock; do not cache approval.
     with (ROOT/'operation.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError as error:raise WaitingForStage('OPERATION_LOCK_BUSY') from error
+        approved=state()  # Approval may have been replaced before flock succeeded.
+        if a.action=='probe' and (a.digest or (a.sha and a.sha!=approved['sha'])):raise ValueError('PROBE_IDENTITY_MISMATCH')
         print(json.dumps(deploy(approved,a.sha,a.digest) if a.action=='deploy' else probe(approved)))
 
 
