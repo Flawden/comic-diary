@@ -1,0 +1,18 @@
+{
+  "helperMode": "0o700",
+  "helperUid": 0,
+  "imageId": "sha256:ef43cb8c7050375c261fcd267963e0e605d4802db29791bf7104845fe2bf9e45",
+  "os": "linux",
+  "architecture": "amd64",
+  "repoDigests": [
+    "ghcr.io/flawden/comic-diary-stage@sha256:ef43cb8c7050375c261fcd267963e0e605d4802db29791bf7104845fe2bf9e45"
+  ],
+  "revision": "8c76419cde492fd1f8fba425431d1bbd45d43f1c",
+  "buildSha": [
+    "COMIC_DIARY_BUILD_SHA=8c76419cde492fd1f8fba425431d1bbd45d43f1c"
+  ],
+  "baselineSHA256": "3f00a8649437d2d7a596c3767a7ae50f322a1e27953d009a0000150e46b2cbab",
+  "readOnlyCapture": true,
+  "origin": "dracoteka:/usr/local/sbin/approve-stage",
+  "imageSource": "https://github.com/Flawden/comic-diary"
+}

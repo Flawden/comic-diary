@@ -1,2 +1,7 @@
 deploy/staging-migration/* text eol=lf
 deploy/independent-recovery/verify_image_archive.py text eol=lf
+deploy/stream-backup/*.py text eol=lf
+deploy/stream-backup/*.json text eol=lf
+deploy/stream-backup/windows/*.ps1 text eol=crlf
+
+deploy/staging-approval/* text eol=lf

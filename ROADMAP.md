@@ -1,5 +1,51 @@
 # Comic Diary Roadmap
 
+## PR81 — единый кандидат
+
+- [x] Сборка от staging 8c76419: исходный PR81, hardening helper и manager lock fix.
+- [x] Mandatory Verify запускает helper/manager в isolated Linux root; skipped/incomplete = FAIL. Локально 42 теста, 0 skipped.
+- Удалённые required checks и реальный release-plan являются отдельным admission gate; актуальный результат привязан к exact head в Draft PR81 (старый #722 новый SHA не аттестует).
+- [ ] Отдельное разрешение на SSH maintenance fence, совместную установку, merge и staging release.
+- [ ] Отдельная установка stream producer и новые cloud/PC readbacks.
+- Окончательный порядок и rollback: [PR81-COMBINED-WINDOW](docs/operations/PR81-COMBINED-WINDOW.md).
+- RELEASE HOLD; production и рабочий staging сейчас не изменяются.
+
+## approve-stage / manager — совместимость и lock
+
+- [x] Подтверждена гонка state-before-lock на фактически установленном manager; подготовлено минимальное исправление.
+- [x] Изолированная регрессия: manager 14 PASS, helper 23 PASS; live record/image metadata совместимы.
+- [ ] Согласовать совместную установку и matching CI source: receipt проверяет hash manager; старый CI с новым manager не совместим.
+- [ ] Реальная положительная совместная приёмка после установки. VPS пока не изменён, RELEASE HOLD.
+- План и rollback: [APPROVAL-MANAGER-LOCK](docs/operations/APPROVAL-MANAGER-LOCK.md).
+
+## PR81 — готовность к согласованию окна, 26.12.2026
+
+- [x] Head 8700407 актуален относительно staging 8c76419; CI #722 и три обязательные проверки PASS.
+- [x] UNKNOWN / STANDARD_RELEASE_REQUIRED объяснены по реальному release-plan; gate и classifier не изменены.
+- [ ] Разрешение на обычный staging release после merge; host producer отдельно.
+- [x] Исправление approve-stage и положительная изолированная приёмка: 23 Linux-теста PASS; исходник и provenance сохранены. См. docs/operations/APPROVE-STAGE-HARDENING.md.
+- [ ] Отдельное согласование установки нового approve-stage и его первой эксплуатационной приёмки. На VPS helper не заменён.
+- [ ] Разрешение на атомарную установку stream.py с rollback и новыми staging readbacks.
+- [ ] Проверка текста реально доставленного после BOM исправления уведомления; offline probe не заменяет её.
+- [ ] Дальнейшее наблюдение календарных копий и повторения 0xC000013A.
+
+[Окончательный checklist и согласования](docs/operations/PR81-FINAL-ACCEPTANCE.md). RELEASE HOLD сохраняется.
+
+
+## Staging: эксплуатационные хвосты — 26.12.2026
+
+- [x] Источник потокового backup producer возвращён в Git с provenance; production pin сохранён.
+- [x] Локальные staging release identity guards: девять Linux offline tests; установка усиления на VPS ещё не согласована.
+- [x] UTF-8 BOM восстановлен у staging PC notifier; оригинал сохранён, проверен реальный загрузчик PowerShell 5.1.
+- [x] Reply avatar SQL budget покрыт тестами: произведение 10, глава 11, без роста от числа тредов.
+- [x] Четыре PC-архива перечитаны по SHA/manifest; текущий cloud readback status PASS.
+- [ ] Следующее штатное уведомление: проверить визуально тире; наблюдать повторение 0xC000013A без изменения принятого retry.
+- [ ] Положительная приёмка approve-stage; не выполнена одним negative argument test.
+- [ ] Отдельное согласование установки hardening producer и независимое сохранение code companion.
+
+[Доказательства, таймауты и границы приёмки](docs/operations/STAGING-OPS-CLOSURE-20261226.md). RELEASE HOLD сохраняется; старые записи ниже — история, а не подтверждение текущей инфраструктуры.
+
+
 ## Открытые задачи приёмки Dracoteka 1.0 на Stage
 
 - [ ] **Возрастной рейтинг (CR-UX-06).** Фильтр каталога и поле в админке уже есть; показывать установленный рейтинг и на карточке в каталоге, не подставлять рейтинг при пустом значении. Проверить на Stage: выставить рейтинг тестовому произведению, увидеть его в каталоге и на странице произведения, отфильтровать выдачу и сбросить фильтр в Classic и Next. Проверить точные значения 0+/6+/12+/16+/18+ и «Не указан». Возрастную блокировку доступа в этот пункт не включать.

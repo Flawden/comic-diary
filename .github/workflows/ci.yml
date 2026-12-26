@@ -107,8 +107,27 @@ jobs:
       - name: Production Compose AUTH configuration contract (no containers or secrets)
         run: node --test deploy/compose-auth-contract.test.mjs
 
-      - name: G3 host contract security tests
-        run: python3 -m unittest discover -s deploy/staging-migration -p 'test*.py' -v
+      - name: Mandatory staging helper and manager acceptance (isolated Linux root, zero skips)
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --memory 256m --pids-limit 128 \
+            --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE \
+            --security-opt no-new-privileges --user 0:0 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/qa,readonly" -w /qa \
+            python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e \
+            python -I deploy/staging-approval/ci_acceptance.py \
+            2>&1 | tee "$RUNNER_TEMP/staging-approval-manager.log"
+
+      - name: Preserve mandatory staging acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-approval-manager-${{ github.run_id }}
+          path: ${{ runner.temp }}/staging-approval-manager.log
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Staging isolation and promotion contracts
         run: |
@@ -317,6 +336,9 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m unittest discover -s deploy/backup -p 'test*.py' -v
+
+      - name: Staging streaming backup identity guards (offline, no Docker or providers)
+        run: python3 -m unittest discover -s deploy/stream-backup -p 'test_*.py'
 
       - name: Telegram keeper notification and pairing tests
         env:

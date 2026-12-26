@@ -1,0 +1,9 @@
+{
+  "baselineRecoveryPackage": "DRACOTEKA-STREAM-RECOVERY-20261222.zip/tools/stream.py",
+  "baselineSHA256": "6542674311b40ca984927a1624472bd4d95d1154968d179d9e067bf97712e240",
+  "deployedSHA256": "98103a7460118902b0152f96da40bfdb61107b2b4310553ebda8e2c2b7117de6",
+  "repositorySHA256": "6a4eda6fcc2c0c9173ab6d185a503e95f9cf048b72b8b6ffe95de2594357e29b",
+  "serverChangedThisTask": false,
+  "productionBehaviorChanged": false,
+  "additionalLocalHardening": "strict staging release identity, bounded JSON, symlink rejection; NOT installed on VPS"
+}
