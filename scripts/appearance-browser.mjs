@@ -503,7 +503,7 @@ try {
     book = null;
     await openFrames(p);
     await p
-      .getByRole("button", { name: "Снять установленную рамку", exact: true })
+      .getByRole("button", { name: "Снять рамку", exact: true })
       .click();
     await betaCard(p)
       .getByRole("button", { name: "Установить", disabled: false })
