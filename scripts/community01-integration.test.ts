@@ -374,3 +374,37 @@ test("constant list query count on 102 chapters and realistic indexed page EXPLA
   assert.match(JSON.stringify(plan.rows),/community_comments_target_cursor_idx/);
   if(process.env.COMMUNITY01_EXPLAIN_OUTPUT)await writeFile(process.env.COMMUNITY01_EXPLAIN_OUTPUT,JSON.stringify({boundedQueryCount:calls.length,plan:plan.rows},null,2));
 });
+
+
+test("reply avatar projection stays bounded for one and twenty roots without N+1",async()=>{
+  const beta=(await pool.query("SELECT id FROM cosmetic_frames WHERE legacy_key='beta_dragon_2026'")).rows[0].id;
+  for(const a of actors.slice(0,2)){
+    await pool.query("INSERT INTO cosmetic_frame_sources(user_id,frame_id,kind,source_key) VALUES($1,$2,'MANUAL',$3)",[a.userId,beta,randomUUID()]);
+    await pool.query('INSERT INTO user_appearance(user_id,cosmetic_frame_id) VALUES($1,$2)',[a.userId,beta]);
+  }
+  const extraAuthors:number[]=[];
+  for(let i=0;i<19;i++){
+    const userId=(await pool.query("INSERT INTO users(email,display_name,password_hash,email_verified_at) VALUES($1,'Reply author','synthetic-unused',now()) RETURNING id",['reply-author-'+randomUUID()+'@example.invalid'])).rows[0].id;
+    actors.push({userId,sessionId:0});extraAuthors.push(userId);
+    await pool.query("INSERT INTO cosmetic_frame_sources(user_id,frame_id,kind,source_key) VALUES($1,$2,'MANUAL',$3)",[userId,beta,randomUUID()]);
+    await pool.query('INSERT INTO user_appearance(user_id,cosmetic_frame_id) VALUES($1,$2)',[userId,beta]);
+  }
+  let replyAuthors=[actors[1].userId];
+  async function addRoots(n:number){
+    const roots=(await pool.query("INSERT INTO community_comments(comic_id,chapter_id,author_user_id,request_id,request_digest,body) SELECT $1,$4,$2,gen_random_uuid(),repeat('b',64),'Root' FROM generate_series(1,$3) RETURNING id",[target.comicId,actors[0].userId,n,target.chapterId])).rows.map(r=>r.id);
+    for(const [i,parent]of roots.entries())await pool.query("INSERT INTO community_comments(comic_id,chapter_id,author_user_id,parent_id,request_id,request_digest,body) SELECT $1,$2,$3,$4,gen_random_uuid(),repeat('c',64),'Reply' FROM generate_series(1,4)",[target.comicId,target.chapterId,replyAuthors[i%replyAuthors.length],parent]);
+  }
+  async function measured(){
+    const original=db.$client.connect,calls:unknown[][]=[],clients=new Map<import('pg').PoolClient,import('pg').PoolClient['query']>();
+    db.$client.connect=new Proxy(original,{apply(fn,self,args){return (Reflect.apply(fn,self,args) as Promise<import('pg').PoolClient>).then(client=>{clients.set(client,client.query);client.query=new Proxy(client.query,{apply(query,self,values){calls.push(values);return Reflect.apply(query,self,values);}});return client;});}});
+    try{return {page:await service.listComments(target),calls};}finally{db.$client.connect=original;for(const [client,query]of clients)client.query=query;}
+  }
+  for(const chapterId of [null,chapter]){target={comicId:books[0],chapterId};
+  replyAuthors=[actors[1].userId];await addRoots(1);const one=await measured();assert.equal(one.page.items.length,4);
+  replyAuthors=extraAuthors;await addRoots(19);const many=await measured();assert.equal(many.page.items.length,80);
+  assert.equal(one.calls.length,many.calls.length);assert.ok(many.calls.length<=(target.chapterId===null?10:11),'reply query budget exceeded');
+  assert.ok(many.page.items.every(r=>r.appearance?.frameUrl==='/avatar-frames/beta-dragon-2026.webp'));
+  assert.equal(Object.keys(many.page.replyPages!).length,20);assert.ok(Object.values(many.page.replyPages!).every(r=>r.total===4&&r.nextCursor));
+  console.log('REPLY_AVATAR_QUERY_BUDGET',JSON.stringify({chapter:target.chapterId!==null,oneRoot:one.calls.length,twentyRoots:many.calls.length,items:many.page.items.length}));
+  }
+});

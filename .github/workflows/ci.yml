@@ -318,6 +318,9 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m unittest discover -s deploy/backup -p 'test*.py' -v
 
+      - name: Staging streaming backup identity guards (offline, no Docker or providers)
+        run: python3 -m unittest discover -s deploy/stream-backup -p 'test_*.py'
+
       - name: Telegram keeper notification and pairing tests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
