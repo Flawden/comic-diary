@@ -1,125 +1,103 @@
+/** REWARDS-UX-02: real production HTTPS handlers; only synthetic local fixtures. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import pg from 'pg';
-import { pathToFileURL } from 'node:url';
-const base = process.env.COSMETICS_BROWSER_BASE ?? 'http://127.0.0.1:3315';
-const u = new URL(base);
-if (u.hostname !== '127.0.0.1' || u.port !== '3315')
-    throw Error('Explicit local QA server only');
-if (!process.env.COSMETICS_PLAYWRIGHT_MODULE || !process.env.COSMETICS_BROWSER_PRIVATE)
-    throw Error('Private fixture and Playwright module required');
-const { chromium } = await import(pathToFileURL(process.env.COSMETICS_PLAYWRIGHT_MODULE).href);
-const privateData = JSON.parse(await fs.readFile(process.env.COSMETICS_BROWSER_PRIVATE, 'utf8'));
-const output = process.env.COSMETICS_BROWSER_OUTPUT ?? '.qa/cosmetics-browser';
-await fs.mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const results = [], errors = [], frameTitle = 'Лунный хранитель ' + Date.now().toString(36);
-async function context(actor, design = 'classic', theme = 'tea', width = 1440) { const c = await browser.newContext({ viewport: { width, height: 1000 } }); await c.addCookies([{ name: 'comic_diary_session', value: privateData.actors[actor].token, url: base }, { name: 'dracoteka-design', value: design, url: base }, { name: 'comic-diary-theme', value: theme, url: base }, { name: 'dracoteka-next-theme', value: theme, url: base }]); return c; }
-try {
-    const admin = await context(0), p = await admin.newPage();
-    p.on('pageerror', e => errors.push({ case: 'admin-actions', message: e.message }));
-    await p.goto(base + '/admin/frames');
-    await p.getByRole('heading', { name: 'Каталог рамок', exact: true }).waitFor();
-    await p.getByLabel('Название', { exact: true }).fill(frameTitle);
-    await p.getByLabel('Описание', { exact: true }).fill('Проверка загрузки и выдачи через административный интерфейс');
-    await p.locator('input[type=file]').setInputFiles('.qa/cosmetic-upload.png');
-    await p.getByRole('button', { name: 'Сохранить черновик', exact: true }).click();
-    await p.getByRole('status').filter({ hasText: 'Изменения сохранены' }).waitFor();
-    const card = p.locator('.reward-grid article').filter({ has: p.getByRole('heading', { name: frameTitle, exact: true }) });
-    await card.getByRole('button', { name: 'Опубликовать', exact: true }).click();
-    await card.getByText('Опубликована · Владельцев: 0').waitFor();
-    const form = p.locator('form').filter({ has: p.getByRole('heading', { name: 'Персональная выдача', exact: true }) });
-    await form.getByRole('combobox').selectOption({ label: frameTitle });
-    await form.getByLabel('Поиск пользователей').fill('2');
-    await form.locator('label').filter({ hasText: / · #2$/ }).locator('input[type=checkbox]').check();
-    await form.getByLabel('Причина', { exact: true }).fill('Браузерная приёмка');
-    await form.getByRole('button', { name: 'Выдать выбранным пользователям' }).click();
-    await card.getByText('Опубликована · Владельцев: 1').waitFor();
-    results.push({ case: 'admin-upload-create-publish-search-grant', status: 'PASS' });
-    await admin.close();
-    const user = await context(1), page = await user.newPage();
-    page.on('pageerror', e => errors.push({ case: 'collection-actions', message: e.message }));
-    await page.goto(base + '/account/frames');
-    const owned = page.locator('.reward-grid article').filter({ has: page.getByRole('heading', { name: frameTitle, exact: true }) });
-    await owned.getByRole('button', { name: 'Примерить', exact: true }).click();
-    await page.locator('.reward-preview h2').filter({ hasText: 'Лунный хранитель' }).waitFor();
-    await owned.getByRole('button', { name: 'Установить', exact: true }).click();
-    await owned.getByText('Установлена', { exact: true }).waitFor();
-    await page.reload();
-    await owned.getByText('Установлена', { exact: true }).waitFor();
-    const progressStatus = await page.evaluate(async () => { const add = new FormData(); add.set('intent', 'add-to-library'); add.set('comicId', '1'); const added = await fetch('/api/library/reading-state', { method: 'POST', headers: { Accept: 'application/json' }, body: add }); if (!added.ok)
-        return added.status; const f = new FormData(); for (const [k, v] of Object.entries({ intent: 'chapter-reading', comicId: '1', chapterId: '1', action: 'read' }))
-        f.set(k, v); return (await fetch('/api/library/reading-state', { method: 'POST', headers: { Accept: 'application/json' }, body: f })).status; });
-    assert.equal(progressStatus, 200);
-    const dbUrl = new URL(process.env.COSMETICS_BROWSER_DATABASE_URL ?? '');
-    if (dbUrl.hostname !== '127.0.0.1' || dbUrl.port !== '55872' || !/^\/cosmetic_rewards_review(?:_[a-f0-9]{8})?$/.test(dbUrl.pathname))
-        throw Error('Explicit synthetic database required');
-    const db = new pg.Pool({ connectionString: dbUrl.href });
-    try {
-        assert.ok((await db.query(`SELECT s.id FROM cosmetic_frame_sources s JOIN achievement_definitions d ON d.id::text=s.source_key WHERE s.user_id=2 AND s.kind='ACHIEVEMENT' AND d.title='Первая глава' AND s.revoked_at IS NULL`)).rowCount);
-    }
-    finally {
-        await db.end();
-    }
-    results.push({ case: 'confirmed-reading-request-grants-achievement-before-profile-sync', status: 'PASS' });
-    const security = await page.evaluate(async () => {
-        const post = (url, body, origin) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(origin ? { 'Origin': origin } : {}) }, body: JSON.stringify(body) }).then(r => r.status);
-        return { selfGrant: await post('/api/admin/cosmetics/frames', { action: 'grant', id: 1, userIds: [2], requestId: crypto.randomUUID(), reason: 'forbidden' }), forgedFields: await post('/api/account/frames', { action: 'select', frameId: null, revision: 0, userId: 1 }) };
-    });
-    assert.equal(security.selfGrant, 403);
-    assert.equal(security.forgedFields, 400);
-    const cross = await user.request.post(base + '/api/account/frames', { headers: { Origin: 'https://foreign.example.invalid' }, data: { action: 'select', frameId: null, revision: 0 } });
-    assert.equal(cross.status(), 403);
-    results.push({ case: 'preview-equip-reload-security', status: 'PASS', ...security, crossOrigin: cross.status() });
-    await user.close();
-    const anon = await browser.newContext();
-    assert.equal((await anon.request.get(base + '/api/account/frames')).status(), 401);
-    await anon.close();
-    for (const design of ['classic', 'next'])
-        for (const theme of ['tea', 'paper', 'night'])
-            for (const width of [390, 1440])
-                for (const [actor, route, label] of [[0, '/admin/frames', 'admin'], [1, '/account/frames', 'collection']]) {
-                    const c = await context(actor, design, theme, width), p = await c.newPage(), caseErrors = [];
-                    p.on('pageerror', e => caseErrors.push(e.message));
-                    p.on('response', r => { if (r.status() >= 500)
-                        caseErrors.push('HTTP ' + r.status() + ' ' + new URL(r.url()).pathname); });
-                    await p.goto(base + route, { waitUntil: 'networkidle' });
-                    await p.locator('.reward-grid article').first().waitFor();
-                    await p.locator('.user-avatar-frame').first().evaluate(img => img.decode());
-                    assert.equal(await p.locator('html').getAttribute('data-design'), design);
-                    assert.equal(await p.locator('html').getAttribute('data-theme'), theme);
-                    const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-                    await p.locator('.user-avatar-frame,.user-avatar-face img').evaluateAll(async (imgs) => { for (const i of imgs)
-                        i.loading = 'eager'; await Promise.all(imgs.map(i => i.decode())); });
-                    const broken = await p.locator('.user-avatar-frame,.user-avatar-face img').evaluateAll(imgs => imgs.filter(i => !i.complete || !i.naturalWidth).map(i => new URL(i.src).pathname));
-                    const filename = label + '-' + design + '-' + theme + '-' + width + '.png';
-                    await p.screenshot({ path: path.join(output, filename), fullPage: true, animations: 'disabled' });
-                    results.push({ case: label, design, theme, width, overflow, broken, errors: caseErrors, screenshot: filename });
-                    await fs.writeFile(path.join(output, 'results.json'), JSON.stringify({ results, errors }, null, 2));
-                    await c.close();
-                    assert.equal(overflow, false);
-                    assert.deepEqual(broken, []);
-                    assert.deepEqual(caseErrors, []);
-                }
-    const c = await context(0), p2 = await c.newPage();
-    await p2.goto(base + '/admin/achievements');
-    await p2.getByRole('heading', { name: 'Изображения и награды достижений' }).waitFor();
-    await p2.locator('.cosmetic-page').getByRole('combobox').first().selectOption({ label: 'Историческое достижение · PUBLISHED' });
-    const panel = p2.locator('.cosmetic-page');
-    await panel.locator('input[type=file]').setInputFiles('.qa/cosmetic-upload.png');
-    await panel.locator('img.reward-achievement-image').waitFor();
-    await panel.getByLabel('Категория', { exact: true }).fill('Читательские вехи');
-    await panel.getByLabel('Редкость', { exact: true }).fill('Эпическая');
-    await panel.getByRole('button', { name: 'Сохранить оформление и награды', exact: true }).click();
-    await panel.getByRole('status').waitFor();
-    await panel.locator('img.reward-achievement-image').evaluate(i => i.decode());
-    await p2.screenshot({ path: path.join(output, 'achievement-rewards.png'), fullPage: true });
-    await c.close();
-    assert.deepEqual(errors, []);
-    console.log('PASS: real admin/user actions, HTTP authorization, 24 layout/theme cases, screenshots');
+import {pathToFileURL} from 'node:url';
+const base='https://127.0.0.1:3315',f=JSON.parse(await fs.readFile('.qa/rewards-ux02/private.json','utf8'));
+const modulePath=process.env.COSMETICS_PLAYWRIGHT_MODULE;
+if(!modulePath)throw Error('Explicit Playwright module required');
+const {chromium}=await import(pathToFileURL(path.resolve(modulePath)).href);
+const output=process.env.COSMETICS_BROWSER_OUTPUT??'.qa/rewards-ux02/screenshots';await fs.mkdir(output,{recursive:true});
+const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge',headless:true}:{executablePath:process.env.CHROME_BIN??'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+const results=[],errors=[];
+async function context(actor=0,design='classic',theme='tea',width=1440){
+ // The certificate exception is scoped to this fixed, disposable loopback browser context.
+ const c=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height:1000}});
+ await c.addCookies([{name:'comic_diary_session',value:f.actors[actor].token,url:base},{name:'dracoteka-design',value:design,url:base},{name:'comic-diary-theme',value:theme,url:base},{name:'dracoteka-next-theme',value:theme,url:base}]);
+ await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==base&&u.protocol!=='data:'){errors.push('External browser request '+u.origin);return r.abort();}return r.continue();});
+ return c;
 }
-finally {
-    await fs.writeFile(path.join(output, 'results.json'), JSON.stringify({ results, errors }, null, 2));
-    await browser.close();
+const card=(p,title)=>p.locator('.reward-grid article').filter({has:p.getByRole('heading',{name:title,exact:true})});
+async function menu(p,title,action){const c=card(p,title);await c.locator('summary').click();await c.getByRole('button',{name:action,exact:true}).click();await p.getByRole('dialog').waitFor();return p.getByRole('dialog');}
+async function shot(p,label){
+ await p.locator('.user-avatar-frame,.user-avatar-face img').evaluateAll(async imgs=>{for(const i of imgs)i.loading='eager';await Promise.all(imgs.map(i=>i.decode()));});
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,label+' overflow');
+ assert.equal(await p.getByRole('dialog').evaluateAll(ds=>ds.some(d=>d.scrollWidth>d.clientWidth+1)),false,label+' dialog overflow');
+ await p.screenshot({path:path.join(output,label+'.png'),fullPage:await p.getByRole('dialog').count()===0,animations:'disabled'});results.push({case:label,status:'PASS',screenshot:label+'.png'});
+ const dialog=p.getByRole('dialog');
+ if(await dialog.count()&&await dialog.evaluate(d=>d.scrollHeight>d.clientHeight+1)){
+  await dialog.evaluate(d=>{d.scrollTop=d.scrollHeight;});
+  await p.screenshot({path:path.join(output,label+'-footer.png'),fullPage:false,animations:'disabled'});
+  results.push({case:label+'-footer',status:'PASS',screenshot:label+'-footer.png'});
+  await dialog.evaluate(d=>{d.scrollTop=0;});
+ }
+ await fs.writeFile(path.join(output,'results.json'),JSON.stringify({results,errors},null,2));
 }
+async function post(c,url,data){return c.request.post(base+url,{headers:{Origin:base},data});}
+try{
+ const c=await context(),p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(base+'/admin/frames');await p.getByRole('heading',{name:'Рамки аватаров',exact:true}).waitFor();
+ await p.getByRole('button',{name:'＋ Добавить рамку',exact:true}).click();let d=p.getByRole('dialog');
+ await d.getByLabel('Название',{exact:true}).fill('QA · Загрузка через интерфейс');
+ await d.getByLabel('Публичное описание',{exact:true}).fill('Проверка реального создания и загрузки');
+ await d.getByLabel('Внутреннее примечание').fill('PRIVATE_UI_NOTE');
+ await d.locator('input[type=file]').setInputFiles('.qa/rewards-ux02/upload.png');
+ await d.getByRole('button',{name:'Сохранить черновик',exact:true}).click();await p.getByRole('status').waitFor();
+ d=await menu(p,'QA · Загрузка через интерфейс','Редактировать');
+ assert.equal(await d.getByLabel('Внутреннее примечание').inputValue(),'PRIVATE_UI_NOTE');
+ await d.getByRole('button',{name:'Сохранить и опубликовать',exact:true}).click();await p.getByRole('status').waitFor();
+ assert.equal(await card(p,'QA · Загрузка через интерфейс').getByText('Опубликована',{exact:true}).count(),1);
+ results.push({case:'upload-draft-edit-publish',status:'PASS'});
+ d=await menu(p,'QA · Рамка 1','Выдать пользователям');
+ const list=d.locator('.reward-picker-list');await list.locator('.reward-picker-row').nth(1).waitFor();
+ const first=list.locator('.reward-picker-row').nth(1);const selectedName=await first.locator('strong').innerText();await first.locator('input').check();
+ const nav=d.getByRole('navigation',{name:'Страницы пользователей'});await nav.getByRole('button',{name:'Далее',exact:true}).click();await nav.getByText('2 / 2',{exact:true}).waitFor();
+ await list.locator('.reward-picker-row').first().locator('input').check();
+ await d.getByLabel('Поиск пользователей',{exact:true}).fill('Читатель QA');
+ await list.getByText('Читатель QA',{exact:true}).waitFor();assert.equal(await d.getByRole('region',{name:'Выбранные пользователи'}).getByText(selectedName,{exact:true}).count(),1);
+ await list.locator('input').check();await d.getByLabel('Причина действия',{exact:true}).fill('Браузерная массовая выдача');
+ await d.getByRole('button',{name:'Выдать выбранным',exact:true}).click();await p.getByRole('status').waitFor();
+ results.push({case:'paginated-multiselect-persists-search-grant',status:'PASS'});
+ d=await menu(p,'QA · Рамка 4','Связать с достижениями');
+ await d.getByLabel('Поиск достижений',{exact:true}).fill('QA · Достижение 01');await d.locator('.reward-picker-row').getByText('QA · Достижение 01',{exact:true}).waitFor();await d.getByRole('checkbox',{name:/^QA · Достижение 01 /}).check();
+ await d.getByRole('button',{name:'Сохранить связи',exact:true}).click();await p.getByRole('status').waitFor();
+ const detail=await (await c.request.get(base+'/api/admin/cosmetics/frames?id='+f.frames[3])).json();assert.equal(detail.owners,1);
+ d=await menu(p,'QA · Рамка 4','Доступно всем');await d.getByRole('switch').check();await d.getByRole('button',{name:'Сохранить доступность',exact:true}).click();await p.getByRole('status').waitFor();
+ await card(p,'QA · Рамка 4').locator('summary').click();assert.equal(await card(p,'QA · Рамка 4').getByRole('button',{name:'Связать с достижениями',exact:true}).isDisabled(),true);
+ await card(p,'QA · Рамка 4').getByRole('button',{name:'Редактировать',exact:true}).click();d=p.getByRole('dialog');
+
+ assert.equal(await d.getByLabel('Поиск достижений',{exact:true}).isDisabled(),true);
+ await d.getByRole('switch').uncheck();assert.equal(await d.getByLabel('Поиск достижений',{exact:true}).isDisabled(),false);
+ await d.getByRole('button',{name:'Сохранить',exact:true}).click();await p.getByRole('status').waitFor();
+ const after=await (await c.request.get(base+'/api/admin/cosmetics/frames?id='+f.frames[3])).json();assert.deepEqual(after.rewards,detail.rewards);assert.ok(after.owners>=detail.owners);
+ results.push({case:'retroactive-links-global-retains-links-rights',status:'PASS'});await c.close();
+ const uc=await context(1),up=await uc.newPage();await up.goto(base+'/account/frames');await up.getByRole('heading',{name:'Коллекция рамок',exact:true}).waitFor();
+ const response=await uc.request.get(base+'/api/account/frames');const publicBody=await response.json();assert.ok(!JSON.stringify(publicBody).includes('PRIVATE_'));assert.ok(publicBody.frames.every(x=>!Object.hasOwn(x,'admin_note')));
+ await card(up,'QA · Рамка 1').getByRole('button',{name:'Примерить',exact:true}).click();assert.equal(await up.getByRole('dialog').count(),1);
+ await up.getByRole('dialog').getByRole('button',{name:'Закрыть примерку',exact:true}).click();assert.equal(await card(up,'QA · Рамка 1').getByRole('button',{name:'Установить',exact:true}).count(),1);
+ await card(up,'QA · Рамка 1').getByRole('button',{name:'Установить',exact:true}).click();await up.getByRole('status').waitFor();await up.reload();await card(up,'QA · Рамка 1').getByRole('button',{name:'Установлена',exact:true}).waitFor();
+ await up.getByRole('button',{name:'Не полученные',exact:true}).click();await up.locator('.reward-grid[aria-busy=false]').waitFor();assert.equal(await up.locator('.reward-grid').getByText('✓ Получена',{exact:true}).count(),0);
+ const self=await post(uc,'/api/admin/cosmetics/frames',{action:'grant',id:f.frames[4],userIds:[f.actors[1].id],requestId:crypto.randomUUID(),reason:'forbidden'});assert.equal(self.status(),403);
+ assert.equal((await post(uc,'/api/account/frames',{action:'select',frameId:null,revision:0,userId:1})).status(),400);
+ assert.equal((await uc.request.post(base+'/api/account/frames',{headers:{Origin:'https://foreign.example.invalid'},data:{action:'select',frameId:null,revision:0}})).status(),403);
+ results.push({case:'preview-equip-reload-tabs-private-notes-and-security',status:'PASS'});await uc.close();
+ const anon=await browser.newContext({ignoreHTTPSErrors:true});assert.equal((await anon.request.get(base+'/api/account/frames')).status(),401);await anon.close();
+ for(const design of ['classic','next'])for(const theme of ['tea','paper','night'])for(const width of [390,1440])for(const actor of [0,1]){
+  const ctx=await context(actor,design,theme,width),page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=500)errors.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
+  await page.goto(base+(actor===0?'/admin/frames':'/account/frames'),{waitUntil:'networkidle'});await page.locator('.reward-grid article').first().waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-design'),design);assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+  const suffix=design+'-'+theme+'-'+width;await shot(page,(actor===0?'admin-':'collection-')+suffix);
+  if(theme==='tea'){
+   if(actor===0){
+    for(const [action,label]of [['Редактировать','editor'],['Выдать пользователям','users'],['Связать с достижениями','achievements']]){
+     await menu(page,'QA · Рамка 1',action);if(label!=='editor')await page.getByRole('dialog').locator('.reward-picker-row').first().waitFor();
+     await page.keyboard.press('Tab');assert.equal(await page.getByRole('dialog').evaluate(d=>d.contains(document.activeElement)),true,'keyboard focus stays inside dialog');await shot(page,label+'-'+suffix);await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+     assert.equal(await page.locator('summary:focus').count(),1,'focus restored to card menu');
+    }
+    await page.getByRole('button',{name:'＋ Добавить рамку',exact:true}).click();await shot(page,'create-'+suffix);await page.keyboard.press('Escape');
+   }else{await card(page,'QA · Рамка 1').getByRole('button',{name:'Примерить',exact:true}).click();await shot(page,'preview-'+suffix);await page.keyboard.press('Escape');}
+  }
+  await ctx.close();
+ }
+ assert.deepEqual(errors,[]);console.log('PASS REWARDS_UX02: real modal operations, security, pagination, 24 layouts and responsive modal screenshots');
+}finally{await fs.writeFile(path.join(output,'results.json'),JSON.stringify({results,errors},null,2));await browser.close();}

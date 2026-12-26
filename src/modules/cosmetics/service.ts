@@ -53,12 +53,12 @@ export async function listFrames(who: Actor, admin = false, search = '', state =
  AND strpos(lower(f.title||' '||f.description),lower($3))>0 AND ($4='' OR f.state=$4) AND ($5='all' OR $5='owned' AND EXISTS(SELECT 1 FROM cosmetic_frame_sources WHERE frame_id=f.id AND user_id=$1 AND revoked_at IS NULL) OR $5='available' AND NOT EXISTS(SELECT 1 FROM cosmetic_frame_sources WHERE frame_id=f.id AND user_id=$1 AND revoked_at IS NULL))`;
         const args = [who.userId, admin, text(search, 120), state, availability];
         const total = Number((await c.query('SELECT count(*)::int AS n' + filter, args)).rows[0].n);
-        const frames = (await c.query(`SELECT f.*,
+        const frames = (await c.query(`SELECT f.id,f.legacy_key,f.request_id,f.title,f.description,f.media_id,f.state,f.public_enabled,f.revision,f.created_by,f.created_at,${admin ? 'f.admin_note,' : ''}
  (SELECT count(DISTINCT user_id)::int FROM cosmetic_frame_sources WHERE frame_id=f.id AND revoked_at IS NULL) AS owners,
  EXISTS(SELECT 1 FROM cosmetic_frame_sources WHERE frame_id=f.id AND user_id=$1 AND revoked_at IS NULL) AS owned,
  EXISTS(SELECT 1 FROM user_appearance WHERE user_id=$1 AND cosmetic_frame_id=f.id) AS selected,
  (SELECT min(granted_at) FROM cosmetic_frame_sources WHERE frame_id=f.id AND user_id=$1 AND revoked_at IS NULL) AS received_at,
- coalesce((SELECT json_agg(json_build_object('id',d.id,'title',d.title)) FROM achievement_frame_rewards r JOIN achievement_definitions d ON d.id=r.achievement_id WHERE r.frame_id=f.id AND d.state='PUBLISHED'),'[]') AS rewards
+ coalesce((SELECT json_agg(json_build_object('id',d.id,'title',d.title)) FROM achievement_frame_rewards r JOIN achievement_definitions d ON d.id=r.achievement_id WHERE r.frame_id=f.id AND ($2 OR d.state='PUBLISHED')),'[]') AS rewards
 ` + filter + ' ORDER BY f.id DESC LIMIT 24 OFFSET $6', [...args, (page - 1) * 24])).rows.map(f => ({ ...f, image_url: frameUrl(f.media_id, f.legacy_key) }));
         return { frames, page, total, pages: Math.max(1, Math.ceil(total / 24)), sources: (await c.query(`SELECT s.*,u.display_name,d.title AS achievement_title FROM cosmetic_frame_sources s JOIN users u ON u.id=s.user_id LEFT JOIN achievement_definitions d ON s.kind='ACHIEVEMENT' AND d.id::text=s.source_key WHERE ($2 OR s.user_id=$1) AND s.frame_id=ANY($3::int[]) ORDER BY s.id DESC LIMIT 300`, [who.userId, admin, frames.map(f => f.id)])).rows, events: admin ? (await c.query('SELECT * FROM cosmetic_frame_events ORDER BY id DESC LIMIT 150')).rows : [] };
     });
@@ -69,20 +69,21 @@ export async function mutateFrame(who: Actor, input: unknown) {
     const v = input as Record<string, unknown>;
     return frameTransaction(who, true, async (c) => {
         if (v.action === 'create' || v.action === 'save') {
-            strictObject(v, v.action === 'create' ? ['action', 'requestId', 'title', 'description', 'mediaId'] : ['action', 'id', 'revision', 'title', 'description', 'mediaId']);
+            strictObject(v, [...(v.action === 'create' ? ['action', 'requestId', 'title', 'description', 'mediaId'] : ['action', 'id', 'revision', 'title', 'description', 'mediaId']), ...('adminNote' in v ? ['adminNote'] : [])]);
             const title = text(v.title, 80, true), description = text(v.description, 500), image = await media(c, v.mediaId, 'FRAME');
+            const note = v.adminNote === undefined ? undefined : adminNote(v.adminNote);
             if (v.action === 'create') {
                 const request = uuid(v.requestId), old = (await c.query('SELECT * FROM cosmetic_frames WHERE request_id=$1', [request])).rows[0];
                 if (old) {
-                    if (old.title !== title || old.description !== description || old.media_id !== image)
+                    if (old.title !== title || old.description !== description || old.media_id !== image || (note !== undefined && old.admin_note !== note))
                         throw new AppearanceError(409, 'idempotency_conflict');
                     return old;
                 }
-                const f = (await c.query('INSERT INTO cosmetic_frames(request_id,title,description,media_id,created_by) VALUES($1,$2,$3,$4,$5) RETURNING *', [request, title, description, image, who.userId])).rows[0];
+                const f = (await c.query('INSERT INTO cosmetic_frames(request_id,title,description,media_id,created_by,admin_note) VALUES($1,$2,$3,$4,$5,$6) RETURNING *', [request, title, description, image, who.userId, note ?? ''])).rows[0];
                 await event(c, f.id, 'CREATED');
                 return f;
             }
-            const f = (await c.query("UPDATE cosmetic_frames SET title=$3,description=$4,media_id=$5,revision=revision+1 WHERE id=$1 AND revision=$2 AND state='DRAFT' RETURNING *", [positiveId(v.id), revisionValue(v.revision), title, description, image])).rows[0];
+            const f = (await c.query("UPDATE cosmetic_frames SET title=$3,description=$4,media_id=$5,admin_note=coalesce($6,admin_note),revision=revision+1 WHERE id=$1 AND revision=$2 AND state='DRAFT' RETURNING *", [positiveId(v.id), revisionValue(v.revision), title, description, image, note ?? null])).rows[0];
             if (!f)
                 throw new AppearanceError(409, 'frame_changed');
             await event(c, f.id, 'UPDATED');
@@ -91,6 +92,20 @@ export async function mutateFrame(who: Actor, input: unknown) {
         const fid = positiveId(v.id), f = (await c.query('SELECT * FROM cosmetic_frames WHERE id=$1 FOR UPDATE', [fid])).rows[0];
         if (!f)
             throw new AppearanceError(404, 'not_found');
+        if (v.action === 'notes') {
+            strictObject(v, ['action', 'id', 'revision', 'adminNote']);
+            if (f.revision !== revisionValue(v.revision)) throw new AppearanceError(409, 'frame_changed');
+            await c.query('UPDATE cosmetic_frames SET admin_note=$2,revision=revision+1 WHERE id=$1', [fid, adminNote(v.adminNote)]);
+            await event(c, fid, 'UPDATED');
+            return { ok: true, revision: f.revision + 1 };
+        }
+        if (v.action === 'revoke-personal') {
+            strictObject(v, ['action', 'id', 'userIds', 'reason']);
+            const ids = userIds(v.userIds);
+            await c.query("SELECT set_config('dracoteka.cosmetic_reason',$1,true)", [text(v.reason, 240, true)]);
+            await c.query("UPDATE cosmetic_frame_sources SET revoked_at=clock_timestamp() WHERE frame_id=$1 AND user_id=ANY($2::int[]) AND kind='MANUAL' AND revoked_at IS NULL", [fid, ids]);
+            return { ok: true };
+        }
         if (v.action === 'publish' || v.action === 'archive' || v.action === 'public') {
             strictObject(v, v.action === 'public' ? ['action', 'id', 'revision', 'enabled'] : ['action', 'id', 'revision']);
             if (f.revision !== revisionValue(v.revision))
@@ -101,7 +116,7 @@ export async function mutateFrame(who: Actor, input: unknown) {
             const enabled = v.action === 'archive' ? false : v.action === 'public' ? v.enabled : f.public_enabled;
             await c.query('UPDATE cosmetic_frames SET state=$2,public_enabled=$3,revision=revision+1 WHERE id=$1', [fid, state, enabled]);
             await event(c, fid, v.action === 'public' ? (enabled ? 'PUBLIC_STARTED' : 'PUBLIC_STOPPED') : state);
-            return { ok: true };
+            return { ok: true, revision: f.revision + 1 };
         }
         if (v.action === 'grant') {
             strictObject(v, ['action', 'id', 'userIds', 'requestId', 'reason']);
@@ -188,6 +203,13 @@ export async function saveAchievementCosmetics(who: Actor, input: unknown) {
         if ((old?.revision ?? 0) !== revisionValue(v.revision))
             throw new AppearanceError(409, 'definition_changed');
         await c.query(`INSERT INTO achievement_cosmetics(achievement_id,image_id,category,rarity) VALUES($1,$2,$3,$4) ON CONFLICT(achievement_id) DO UPDATE SET image_id=$2,category=$3,rarity=$4,revision=achievement_cosmetics.revision+1`, [aid, image, text(v.category, 80), text(v.rarity, 40, true)]);
+        const previous = (await c.query('SELECT frame_id FROM achievement_frame_rewards WHERE achievement_id=$1 ORDER BY frame_id', [aid])).rows.map(r => r.frame_id as number);
+        const changedFrames = [...new Set([...previous.filter(id => !frames.includes(id)), ...frames.filter(id => !previous.includes(id))])];
+        // Both editors invalidate each other's optimistic snapshot under the same authority lock.
+        if (changedFrames.length) {
+            await c.query('UPDATE cosmetic_frames SET revision=revision+1 WHERE id=ANY($1::int[])', [changedFrames]);
+            await c.query("INSERT INTO cosmetic_frame_events(frame_id,actor_user_id,action) SELECT unnest($1::int[]),$2,'UPDATED'", [changedFrames, who.userId]);
+        }
         // Removing a reward association stops future grants; it never silently recalls earned awards.
         await c.query('DELETE FROM achievement_frame_rewards WHERE achievement_id=$1 AND NOT(frame_id=ANY($2::int[]))', [aid, frames]);
         await c.query('INSERT INTO achievement_frame_rewards(achievement_id,frame_id) SELECT $1,unnest($2::int[]) ON CONFLICT DO NOTHING', [aid, frames]);
@@ -208,5 +230,98 @@ export async function frameHistory(who: Actor, id: unknown, sourceBefore = 0, ev
         const sources = (await c.query(`SELECT s.*,u.display_name,d.title AS achievement_title FROM cosmetic_frame_sources s JOIN users u ON u.id=s.user_id LEFT JOIN achievement_definitions d ON s.kind='ACHIEVEMENT' AND d.id::text=s.source_key WHERE s.frame_id=$1 AND ($2::bigint=0 OR s.id<$2) ORDER BY s.id DESC LIMIT 51`, [fid, sourceBefore])).rows;
         const events = (await c.query('SELECT * FROM cosmetic_frame_events WHERE frame_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 51', [fid, eventBefore])).rows;
         return { frame, sources: sources.slice(0, 50), events: events.slice(0, 50), nextSource: sources.length > 50 ? sources[49].id : null, nextEvent: events.length > 50 ? events[49].id : null };
+    });
+}
+
+function adminNote(value: unknown): string {
+    if (typeof value !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value) || Array.from(value.trim()).length > 2000)
+        throw new AppearanceError(400, 'invalid_admin_note');
+    return value.trim();
+}
+function userIds(value: unknown): number[] {
+    if (!Array.isArray(value) || !value.length || value.length > 200) throw new AppearanceError(400, 'invalid_users');
+    return [...new Set(value.map(positiveId))].sort((a,b) => a-b);
+}
+
+
+// Frame-first editing reuses achievement_frame_rewards and its existing retroactive/revocation triggers.
+export async function frameAchievementOptions(who: Actor, id: unknown, search = '', page = 1) {
+    return frameTransaction(who, true, async c => {
+        const fid = id === null ? 0 : positiveId(id);
+        if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new AppearanceError(400, 'invalid_page');
+        const frame = fid ? (await c.query('SELECT id,revision,state FROM cosmetic_frames WHERE id=$1', [fid])).rows[0] : { id: 0, revision: 0, state: 'DRAFT' };
+        if (!frame) throw new AppearanceError(404, 'not_found');
+        const filter = ` FROM achievement_definitions d LEFT JOIN achievement_cosmetics a ON a.achievement_id=d.id WHERE (d.state<>'ARCHIVED' OR EXISTS(SELECT 1 FROM achievement_frame_rewards WHERE achievement_id=d.id AND frame_id=$1)) AND strpos(lower(d.title),lower($2))>0`;
+        const args = [fid, text(search, 120)];
+        const total = (await c.query('SELECT count(*)::int AS n' + filter, args)).rows[0].n;
+        const rows = (await c.query(`SELECT d.id,d.title,d.state,a.image_id,a.category,coalesce(a.rarity,'Обычная') AS rarity,
+            (SELECT count(*)::int FROM achievement_grants g WHERE g.achievement_id=d.id AND g.revoked_at IS NULL) AS owners`
+            + filter + ' ORDER BY d.id LIMIT 25 OFFSET $3', [...args, (page-1)*25])).rows;
+        const selected = (await c.query('SELECT d.id,d.title,d.state FROM achievement_frame_rewards r JOIN achievement_definitions d ON d.id=r.achievement_id WHERE r.frame_id=$1 ORDER BY d.id', [fid])).rows;
+        return { rows, selected, frameRevision: frame.revision, page, total, pages: Math.max(1, Math.ceil(total/25)) };
+    });
+}
+
+export async function saveFrameAchievements(who: Actor, input: unknown) {
+    const v = strictObject(input, ['id', 'revision', 'achievementIds']);
+    return frameTransaction(who, true, async c => {
+        const fid = positiveId(v.id);
+        const f = (await c.query('SELECT id,state,revision FROM cosmetic_frames WHERE id=$1 FOR UPDATE', [fid])).rows[0];
+        if (!f || f.state !== 'PUBLISHED') throw new AppearanceError(409, 'published_required');
+        if (f.revision !== revisionValue(v.revision)) throw new AppearanceError(409, 'frame_changed');
+        if (!Array.isArray(v.achievementIds) || v.achievementIds.length > 20) throw new AppearanceError(400, 'invalid_achievements');
+        const ids = [...new Set(v.achievementIds.map(positiveId))].sort((a,b) => a-b);
+        const allowed = await c.query(`SELECT d.id FROM achievement_definitions d WHERE d.id=ANY($1::int[]) AND
+            (d.state<>'ARCHIVED' OR EXISTS(SELECT 1 FROM achievement_frame_rewards WHERE achievement_id=d.id AND frame_id=$2)) ORDER BY d.id FOR SHARE`, [ids, fid]);
+        if (allowed.rowCount !== ids.length) throw new AppearanceError(400, 'invalid_achievements');
+        const before = (await c.query('SELECT achievement_id FROM achievement_frame_rewards WHERE frame_id=$1 ORDER BY achievement_id', [fid])).rows.map(r => r.achievement_id as number);
+        const changed = [...new Set([...before.filter(x => !ids.includes(x)), ...ids.filter(x => !before.includes(x))])];
+        if (!changed.length) return { ok: true, revision: f.revision };
+        const added = ids.filter(x => !before.includes(x));
+        const full = await c.query('SELECT achievement_id FROM achievement_frame_rewards WHERE achievement_id=ANY($1::int[]) GROUP BY achievement_id HAVING count(*)>=20', [added]);
+        if (full.rowCount) throw new AppearanceError(400, 'frame_reward_limit');
+        // Unlink only stops future awards, exactly like saveAchievementCosmetics; earned sources remain.
+        await c.query('DELETE FROM achievement_frame_rewards WHERE frame_id=$1 AND NOT(achievement_id=ANY($2::int[]))', [fid, ids]);
+        await c.query('INSERT INTO achievement_frame_rewards(achievement_id,frame_id) SELECT unnest($1::int[]),$2 ON CONFLICT DO NOTHING', [ids, fid]);
+        // Bump existing decoration revisions so another editor cannot overwrite links with stale data.
+        await c.query('INSERT INTO achievement_cosmetics(achievement_id) SELECT unnest($1::int[]) ON CONFLICT(achievement_id) DO UPDATE SET revision=achievement_cosmetics.revision+1', [changed]);
+        await c.query(`INSERT INTO cosmetic_frame_sources(user_id,frame_id,kind,source_key)
+            SELECT g.user_id,$1,'ACHIEVEMENT',g.achievement_id::text FROM achievement_grants g
+            JOIN achievement_definitions d ON d.id=g.achievement_id JOIN users u ON u.id=g.user_id
+            WHERE g.achievement_id=ANY($2::int[]) AND g.revoked_at IS NULL AND d.state='PUBLISHED' AND u.is_active AND u.deleted_at IS NULL ON CONFLICT DO NOTHING`, [fid, ids]);
+        await c.query("INSERT INTO achievement_events(achievement_id,actor_user_id,action,reason) SELECT unnest($1::int[]),$2,'UPDATED','Обновлена привязка рамки'", [changed, who.userId]);
+        await c.query('UPDATE cosmetic_frames SET revision=revision+1 WHERE id=$1', [fid]);
+        await event(c, fid, 'UPDATED');
+        return { ok: true, revision: f.revision+1 };
+    });
+}
+
+export async function pagedFrameUsers(who: Actor, query: string, page = 1, frameId: unknown = null, selectedIds: number[] = []) {
+    return frameTransaction(who, true, async c => {
+        if (!Number.isSafeInteger(page) || page < 1 || page > 100000 || selectedIds.length > 200) throw new AppearanceError(400, 'invalid_page');
+        const fid = frameId === null ? null : positiveId(frameId), selected = selectedIds.map(positiveId);
+        const q = text(query, 120);
+        if (fid !== null && !(await c.query('SELECT id FROM cosmetic_frames WHERE id=$1', [fid])).rowCount) throw new AppearanceError(404, 'not_found');
+        const where = ` FROM users u WHERE u.is_active AND u.deleted_at IS NULL AND (strpos(lower(u.display_name||' '||u.email),lower($1))>0 OR u.id::text=$1)`;
+        const total = (await c.query('SELECT count(*)::int AS n'+where, [q])).rows[0].n;
+        const ids = (await c.query('SELECT u.id'+where+' ORDER BY (u.id::text=$1) DESC,u.display_name,u.id LIMIT 25 OFFSET $2', [q,(page-1)*25])).rows.map(r => r.id as number);
+        const rows = (await c.query(`SELECT u.id,u.display_name,u.email,a.avatar_filename,
+            EXISTS(SELECT 1 FROM cosmetic_frame_sources WHERE user_id=u.id AND frame_id=$1 AND revoked_at IS NULL) AS owned,
+            EXISTS(SELECT 1 FROM cosmetic_frame_sources WHERE user_id=u.id AND frame_id=$1 AND kind='MANUAL' AND revoked_at IS NULL) AS manual_owned
+            FROM users u LEFT JOIN user_appearance a ON a.user_id=u.id
+            WHERE u.id=ANY($2::int[]) AND u.is_active AND u.deleted_at IS NULL`, [fid,[...new Set([...ids,...selected])]])).rows.map(u => ({...u, avatarUrl: typeof u.avatar_filename === 'string' && /^[a-f0-9-]{36}\.webp$/.test(u.avatar_filename) ? '/media/avatars/'+u.avatar_filename : null}));
+        const byId = new Map(rows.map(u => [u.id, u]));
+        return { users: ids.map(id => byId.get(id)), selected: selected.map(id => byId.get(id)).filter(Boolean), page, total, pages: Math.max(1, Math.ceil(total/25)) };
+    });
+}
+
+export async function adminFrameDetails(who: Actor, id: unknown) {
+    return frameTransaction(who, true, async c => {
+        const f = (await c.query(`SELECT f.*,(SELECT count(DISTINCT user_id)::int FROM cosmetic_frame_sources WHERE frame_id=f.id AND revoked_at IS NULL) AS owners,
+            false AS owned,false AS selected,null AS received_at,
+            coalesce((SELECT json_agg(json_build_object('id',d.id,'title',d.title)) FROM achievement_frame_rewards r JOIN achievement_definitions d ON d.id=r.achievement_id WHERE r.frame_id=f.id),'[]') AS rewards
+            FROM cosmetic_frames f WHERE f.id=$1`, [positiveId(id)])).rows[0];
+        if (!f) throw new AppearanceError(404, 'not_found');
+        return {...f, image_url: frameUrl(f.media_id, f.legacy_key)};
     });
 }
