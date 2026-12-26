@@ -1,13 +1,13 @@
 /** Synthetic local PostgreSQL only. No provider, production DB, VPS or deployment. */
 import assert from 'node:assert/strict';
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
-import { Pool } from 'pg';
+import { Pool, Client } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 const url = process.env.COSMETICS_TEST_DATABASE_URL;
@@ -387,6 +387,92 @@ test('catalogue and complete history paginate without losing older awards or aud
     assert.ok(older.sources.every(s => Number(s.id) < Number(history.nextSource)));
     await assert.rejects(() => api.frameHistory(user, frame), /forbidden/);
 });
+
+test('private notes are draft-compatible, revision guarded and never exposed to readers', async () => {
+    const requestId=randomUUID(), note='PRIVATE_UX02_SENTINEL\nВнутренняя заметка';
+    const created=await api.mutateFrame(admin,{action:'create',requestId,title:'Примечание UX02',description:'Публичное описание',mediaId:media,adminNote:note});
+    assert.equal((await api.mutateFrame(admin,{action:'create',requestId,title:'Примечание UX02',description:'Публичное описание',mediaId:media,adminNote:note})).id,created.id);
+    await publish(created.id);
+    const details=await api.adminFrameDetails(admin,created.id);
+    assert.equal(details.admin_note,note);
+    await api.mutateFrame(admin,{action:'notes',id:created.id,revision:details.revision,adminNote:note+' 2'});
+    await assert.rejects(()=>api.mutateFrame(admin,{action:'notes',id:created.id,revision:details.revision,adminNote:'stale'}));
+    await assert.rejects(()=>api.mutateFrame(user,{action:'notes',id:created.id,revision:details.revision+1,adminNote:'forged'}),/forbidden/);
+    const publicRows=await api.listFrames(user,false,'Примечание UX02');
+    assert.ok(!JSON.stringify(publicRows).includes('PRIVATE_UX02_SENTINEL'));
+    assert.ok(publicRows.frames.every(f=>!Object.hasOwn(f,'admin_note')));
+});
+test('frame-first achievement links preserve metadata, sources and explicit revocations',async()=>{
+    const fid=(await draft('Связи UX02')).id;await publish(fid);
+    const who=await account(), aid=(await awards.mutateAchievement(admin,{action:'create',requestId:randomUUID(),definition:{title:'Существующее UX02',description:'Проверка',icon:'book',rule:'MANUAL',threshold:1,comic_id:null}})).id;
+    await awards.mutateAchievement(admin,{action:'publish',id:aid,revision:(await q('SELECT revision FROM achievement_definitions WHERE id=$1',[aid])).rows[0].revision});
+    await awards.mutateAchievement(admin,{action:'grant',id:aid,userId:who.userId,reason:'До привязки'});
+    const earned=(await q('SELECT earned_at FROM achievement_grants WHERE user_id=$1 AND achievement_id=$2',[who.userId,aid])).rows[0].earned_at;
+    let rev=(await api.adminFrameDetails(admin,fid)).revision;
+    const linked=await api.saveFrameAchievements(admin,{id:fid,revision:rev,achievementIds:[aid,achievement]});rev=linked.revision;
+    assert.equal((await source(fid,'ACHIEVEMENT',who.userId)).revoked_at,null);
+    assert.equal((await api.saveFrameAchievements(admin,{id:fid,revision:rev,achievementIds:[aid,achievement,aid]})).revision,rev);
+    await assert.rejects(()=>api.saveFrameAchievements(user,{id:fid,revision:rev,achievementIds:[]}),/forbidden/);
+    await revoke(await source(fid,'ACHIEVEMENT',who.userId));
+    let r=await api.saveFrameAchievements(admin,{id:fid,revision:rev,achievementIds:[achievement]});
+    r=await api.saveFrameAchievements(admin,{id:fid,revision:r.revision,achievementIds:[aid,achievement]});
+    assert.ok((await source(fid,'ACHIEVEMENT',who.userId)).revoked_at);
+    const next=await account();await awards.mutateAchievement(admin,{action:'grant',id:aid,userId:next.userId,reason:'После привязки'});
+    assert.equal((await source(fid,'ACHIEVEMENT',next.userId)).revoked_at,null);
+    const race=await Promise.allSettled([api.saveFrameAchievements(admin,{id:fid,revision:r.revision,achievementIds:[]}),api.saveFrameAchievements(admin,{id:fid,revision:r.revision,achievementIds:[aid]})]);
+    assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+    assert.equal((await source(fid,'ACHIEVEMENT',next.userId)).revoked_at,null);
+    await awards.mutateAchievement(admin,{action:'revoke',id:aid,userId:next.userId,reason:'Отзыв после отвязки'});
+    assert.ok((await source(fid,'ACHIEVEMENT',next.userId)).revoked_at);
+    assert.equal((await q('SELECT earned_at FROM achievement_grants WHERE user_id=$1 AND achievement_id=$2',[who.userId,aid])).rows[0].earned_at.toISOString(),earned.toISOString());
+});
+test('bulk personal revoke preserves independent public rights and clears selection only at final loss',async()=>{
+    const fid=(await draft('Массовый отзыв UX02')).id;await publish(fid);
+    const a=await account(),b=await account();
+    await api.mutateFrame(admin,{action:'grant',id:fid,userIds:[a.userId,b.userId],requestId:randomUUID(),reason:'Выдача двум'});
+    let rev=(await api.adminFrameDetails(admin,fid)).revision;
+    await api.mutateFrame(admin,{action:'public',id:fid,revision:rev,enabled:true});
+    const appearanceRev=(await appearance.ownAppearance(a.userId)).revision;await api.selectFrame(a,fid,appearanceRev);
+    await api.mutateFrame(admin,{action:'revoke-personal',id:fid,userIds:[a.userId,b.userId],reason:'Отзыв персональных'});
+    await api.mutateFrame(admin,{action:'revoke-personal',id:fid,userIds:[a.userId,b.userId],reason:'Повтор'});
+    assert.ok((await source(fid,'MANUAL',a.userId)).revoked_at);assert.equal(await frameSelected(a.userId),fid);
+    rev=(await api.adminFrameDetails(admin,fid)).revision;await api.mutateFrame(admin,{action:'public',id:fid,revision:rev,enabled:false});
+    assert.equal(await frameSelected(a.userId),fid);
+    await revoke(await source(fid,'PUBLIC',a.userId));assert.equal(await frameSelected(a.userId),null);
+});
+test('paged user selection survives searches; query count is bounded independently of result size',async()=>{
+    const targets=[];for(let i=0;i<27;i++){const a=await account();targets.push(a.userId);await q('UPDATE users SET display_name=$2 WHERE id=$1',[a.userId,'UX02 Пагинация '+String(i).padStart(2,'0')]);}
+    await grant(frame,targets[0]);
+    let count=0;
+    const spy=mock.method(Client.prototype,'query',new Proxy(Client.prototype.query,{apply(t,self,args){count++;return Reflect.apply(t,self,args);}}));
+    try{
+        count=0;const one=await api.pagedFrameUsers(admin,String(targets[0]),1,frame,[targets[26]]);const small=count;
+        count=0;const many=await api.pagedFrameUsers(admin,'UX02 Пагинация',1,frame,[targets[26]]);const large=count;
+        assert.equal(many.users.length,25);assert.equal(many.pages,2);assert.equal(many.selected[0].id,targets[26]);
+        assert.equal(one.users[0].manual_owned,true);assert.equal(large,small);assert.ok(large<=12);
+        const second=await api.pagedFrameUsers(admin,'UX02 Пагинация',2,frame,[targets[0]]);assert.equal(second.users.length,2);assert.equal(second.selected[0].id,targets[0]);
+        await assert.rejects(()=>api.pagedFrameUsers(user,'',1,frame),/forbidden/);
+        count=0;await api.frameAchievementOptions(admin,frame,'');const links=count;assert.ok(links<=12);
+    }finally{spy.mock.restore();}
+});
+
+
+test('frame and achievement editors reject each other stale snapshots without losing decoration metadata',async()=>{
+    const fid=(await draft('Два редактора UX02')).id;await publish(fid);
+    const aid=(await q("INSERT INTO achievement_definitions(request_id,title,description,icon,rule,threshold,state) VALUES($1,'Редакторы UX02','Проверка','book','MANUAL',1,'PUBLISHED') RETURNING id",[randomUUID()])).rows[0].id;
+    await api.saveAchievementCosmetics(admin,{id:aid,revision:0,imageId:achievementImage,category:'Сохранить категорию',rarity:'Особая',frameIds:[fid]});
+    const old=(await q('SELECT * FROM achievement_cosmetics WHERE achievement_id=$1',[aid])).rows[0];
+    const f=await api.adminFrameDetails(admin,fid);
+    await api.saveFrameAchievements(admin,{id:fid,revision:f.revision,achievementIds:[]});
+    await assert.rejects(()=>api.saveAchievementCosmetics(admin,{id:aid,revision:old.revision,imageId:null,category:'stale',rarity:'stale',frameIds:[]}),/definition_changed/);
+    const fresh=(await q('SELECT * FROM achievement_cosmetics WHERE achievement_id=$1',[aid])).rows[0];
+    assert.equal(fresh.image_id,old.image_id);assert.equal(fresh.category,old.category);assert.equal(fresh.rarity,old.rarity);
+    const snapshot=await api.adminFrameDetails(admin,fid);
+    await api.saveAchievementCosmetics(admin,{id:aid,revision:fresh.revision,imageId:fresh.image_id,category:fresh.category,rarity:fresh.rarity,frameIds:[fid]});
+    await assert.rejects(()=>api.saveFrameAchievements(admin,{id:fid,revision:snapshot.revision,achievementIds:[]}),/frame_changed/);
+    assert.deepEqual((await api.frameAchievementOptions(admin,fid)).selected.map(a=>a.id),[aid]);
+});
+
 test('actual pg_dump/pg_restore plus append-only MEDIA_ROOT copy restores grants, selections, audit and images', async () => {
     const backup = join(root, 'full.dump'), restored = 'cosmetic_rewards_restore_' + randomUUID().replaceAll('-', '');
     const bin = process.env.COSMETICS_PG_BIN ?? (process.platform === 'win32' ? 'C:/Program Files/PostgreSQL/18/bin/' : ''), ext = process.platform === 'win32' ? '.exe' : '';
