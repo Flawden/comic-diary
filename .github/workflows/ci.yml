@@ -107,6 +107,9 @@ jobs:
       - name: Production Compose AUTH configuration contract (no containers or secrets)
         run: node --test deploy/compose-auth-contract.test.mjs
 
+      - name: Mandatory staging personal and achievements flags, fail-closed and production invariance
+        run: node --test deploy/staging-migration/feature-flags-contract.test.mjs
+
       - name: Mandatory staging helper and manager acceptance (isolated Linux root, zero skips)
         run: |
           set -euo pipefail
