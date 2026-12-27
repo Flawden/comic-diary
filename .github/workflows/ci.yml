@@ -101,6 +101,9 @@ jobs:
       - name: Reader production HTTPS fixture security boundaries
         run: node --test scripts/reader-browser-fixture.test.mjs
 
+      - name: Reward date SSR and client timezone regression
+        run: node --import tsx --test src/modules/cosmetics/display-date.test.ts
+
       - name: Check runner clock before temporal security assertions
         run: node scripts/clock-health.mjs
 
@@ -849,6 +852,7 @@ jobs:
           qa_pid=$!
           trap 'kill "$qa_pid" 2>/dev/null || true; wait "$qa_pid" 2>/dev/null || true' EXIT
           curl --cacert .qa/rewards-ux02/cert.pem -fsS --retry 25 --retry-delay 1 --retry-connrefused https://127.0.0.1:3315/login -o /dev/null
+          node scripts/rewards-hydration-browser.mjs
           node scripts/cosmetic-rewards-browser.mjs || { tail -60 "$RUNNER_TEMP/rewards-ux02-host.log"; exit 1; }
 
       - name: Preserve REWARDS-UX-02 public synthetic screenshots (never private fixture or credentials)

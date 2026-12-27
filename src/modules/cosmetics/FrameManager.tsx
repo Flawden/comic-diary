@@ -1,4 +1,5 @@
 "use client";
+import { rewardDateTime } from './display-date';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { UserAvatar } from '@/shared/components/UserAvatar';
@@ -64,7 +65,7 @@ export function FrameManager({ initial, appearance, name = 'Читатель' }:
         </article>)}</div>
         {!data.frames.length && <section className="reader-panel reward-empty"><h2>Рамки не найдены</h2><p>Измените запрос или создайте новую рамку.</p></section>}
         {data.pages > 1 && <nav className="reward-pagination" aria-label="Страницы каталога рамок"><button type="button" disabled={busy || data.page <= 1} onClick={() => void reload(data.page-1).catch(e => setError(e.message))}>Назад</button><span>{data.page} / {data.pages}</span><button type="button" disabled={busy || data.page >= data.pages} onClick={() => void reload(data.page+1).catch(e => setError(e.message))}>Далее</button></nav>}
-        <details className="reader-panel reward-history"><summary>Журнал изменений · последние 150</summary><ol>{data.events.map(e => <li key={e.id}>{new Date(e.created_at).toLocaleString('ru-RU')} · рамка #{e.frame_id} · {eventLabels[e.action] ?? e.action} · пользователь {e.target_user_id ?? '—'} · {e.reason}</li>)}</ol></details>
+        <details className="reader-panel reward-history"><summary>Журнал изменений · последние 150</summary><ol>{data.events.map(e => <li key={e.id}>{rewardDateTime(e.created_at)} · рамка #{e.frame_id} · {eventLabels[e.action] ?? e.action} · пользователь {e.target_user_id ?? '—'} · {e.reason}</li>)}</ol></details>
         {modal?.type === 'edit' && <FrameEditor frame={modal.frame} appearance={appearance} name={name} onClose={() => setModal(null)} onSaved={saved}/>}
         {modal?.type === 'users' && <PersonalGrantDialog frame={modal.frame} onClose={() => setModal(null)} onSaved={saved}/>}
         {modal?.type === 'achievements' && <FrameAchievementsDialog frame={modal.frame} initial={modal.initial} onClose={() => setModal(null)} onSaved={saved}/>}

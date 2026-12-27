@@ -1,5 +1,14 @@
 # Comic Diary Roadmap
 
+## REWARDS-UX-02 — hydration closure, 27.12.2026
+
+- [x] PR82/83 staging release `7bcabed`: receipt/migrations 74 and existing rights/beta preservation checked. Production unchanged; Reader OFF.
+- [x] Fresh cloud archive fully read back and actually restored into isolated local PG17; fresh independent PC copy verified. Schedules/retry/retention unchanged.
+- [x] React #418 localized to timezone-dependent cosmetics audit/received-date rendering; reproduced on exact current and previous images. QA origin, locale and themes are not the cause.
+- [x] Minimal UTC display fix and failing-before/passing-after HTTPS regression prepared separately; 26 hydration cases, full visual/functional suite and 31 PG integration tests pass locally.
+- [ ] Draft PR required CI and owner acceptance of the candidate; merge/deployment require separate approval. Deployed-image hydration acceptance remains STOP.
+- [Diagnosis, tests and release boundary](docs/rewards-ux-02/HYDRATION-CLOSURE.md). RELEASE HOLD.
+
 ## REWARDS-UX-02 — кандидат интерфейса рамок
 
 - [x] База — актуальный staging с PR81 (`4dbc9db`); приёмка PR81 владельцем зафиксирована в разговоре. Записи инфраструктурных согласований ниже остаются историей.

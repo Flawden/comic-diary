@@ -41,6 +41,10 @@ async function main(){
  const filename=randomUUID()+'.webp';await mkdir(resolve(mediaRoot,'avatars'),{recursive:true});
  await sharp(Buffer.from('<svg width="256" height="256"><rect width="256" height="256" fill="#344e46"/><circle cx="128" cy="90" r="45" fill="#eadbb5"/><ellipse cx="128" cy="240" rx="88" ry="80" fill="#b58e50"/></svg>')).webp().toFile(resolve(mediaRoot,'avatars',filename));
  for(const a of actors){const ownFilename=randomUUID()+'.webp';await copyFile(resolve(mediaRoot,'avatars',filename),resolve(mediaRoot,'avatars',ownFilename));await pool.query('INSERT INTO user_appearance(user_id,avatar_filename) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET avatar_filename=$2',[a.id,ownFilename]);}
+ // Near UTC midnight: a negative client offset changes even the received DATE.
+ // These rows belong exclusively to the disposable synthetic database above.
+ await pool.query("UPDATE cosmetic_frame_sources SET granted_at='2026-01-01T00:30:00Z'");
+ await pool.query("UPDATE cosmetic_frame_events SET created_at='2026-01-01T00:30:00Z'");
  await writeFile(resolve(root,'private.json'),JSON.stringify({actors,frames,achievements:aids,media:mediaRoot,database:u.href}),{mode:0o600});
  console.log('REWARDS_UX02_SYNTHETIC_FIXTURE_READY');
  }finally{await pool.end();const {pool:app}=await import('../src/db');await app.end();}
