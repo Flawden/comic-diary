@@ -16,6 +16,8 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
     const [publicEnabled, setPublic] = useState(frame?.public_enabled ?? false), [users, setUsers] = useState<number[]>([]), [achievements, setAchievements] = useState<number[]>(frame?.rewards.map(a => a.id) ?? []);
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [partial, setPartial] = useState(false);
     const [designReason,setDesignReason]=useState(''),[confirmed,setConfirmed]=useState(false);
+    const [imageError, setImageError] = useState('');
+    const imageHint = useId(), imageErrorId = useId();
     const working = useRef<AdminFrame | null>(frame), request = useRef(crypto.randomUUID()), grant = useRef(crypto.randomUUID()), hint = useId();
     const draft = !frame || frame.state === 'DRAFT', archived = frame?.state === 'ARCHIVED', protectedFrame = frame?.legacy_key === 'beta_dragon_2026';
     const mutable = !protectedFrame, imageMutable = mutable && !archived;
@@ -72,12 +74,12 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
             <fieldset disabled={busy || partial}>
                 <div className="reward-editor-layout"><div className="reward-editor-art">
                     <div className="reward-upload-preview"><UserAvatar name={name} size={188} appearance={{ avatarUrl: appearance?.avatarUrl ?? null, frameUrl: image?.url ?? null }}/></div>
-                    {imageMutable && <label className="reward-upload-label">Изображение рамки<input type="file" accept="image/png,image/webp" onChange={async e => {
-                        const file = e.target.files?.[0]; if (!file) return; setBusy(true); setError('');
-                        try { setImage(await uploadImage(file, 'FRAME')); changed(); } catch (err) { setError((err as Error).message); }
-                        finally { setBusy(false); e.target.value = ''; }
+                    {imageMutable && <label className="reward-upload-label">Изображение рамки<input type="file" accept="image/png,image/webp" aria-invalid={!!imageError} aria-describedby={imageError ? imageErrorId : imageHint} onChange={async e => {
+                        const input = e.currentTarget, file = input.files?.[0]; if (!file) return; setBusy(true); setError(''); setImageError('');
+                        try { setImage(await uploadImage(file, 'FRAME')); changed(); } catch (err) { setImageError((err as Error).message); }
+                        finally { setBusy(false); input.value = ''; }
                     }}/></label>}
-                    <small>PNG/WebP с прозрачностью · квадрат 64–2048 px · до 5 МиБ</small>
+                    {imageError ? <div className="reward-upload-error" id={imageErrorId} role="alert"><strong>Не удалось загрузить рамку</strong><p>{imageError}</p><small>Квадратное изображение PNG или WebP с прозрачным фоном. Размер: от 64 × 64 до 2048 × 2048 пикселей. Максимальный вес файла — 5 МиБ.</small></div> : <small id={imageHint}>PNG/WebP с прозрачностью · квадрат 64–2048 px · до 5 МиБ</small>}
                 </div><div className="reward-editor-fields">
                     <label>Название<input required maxLength={80} readOnly={!mutable} value={title} onChange={e => { setTitle(e.target.value); changed(); }}/></label>
                     <label>Публичное описание<textarea aria-label="Публичное описание" maxLength={500} readOnly={!mutable} value={description} onChange={e => { setDescription(e.target.value); changed(); }}/></label>

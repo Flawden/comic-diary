@@ -4856,7 +4856,7 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
 .reward-history ol{max-height:300px;overflow:auto;padding-left:22px;font-size:13px;line-height:1.8}
 .reward-empty{text-align:center;width:100%}
 /* Native shared dialogs retain focus trapping, Escape and focus restoration. */
-.reward-dialog{width:min(920px,calc(100vw - 32px));max-width:920px;padding:24px;color:var(--text-primary);background:var(--surface);border:1px solid var(--border);border-radius:18px;max-height:90dvh;overflow:auto}
+.reward-dialog{position:fixed;inset:0;margin:auto;width:min(920px,calc(100vw - 32px));max-width:920px;padding:24px;color:var(--text-primary);background:var(--surface);border:1px solid var(--border);border-radius:18px;max-height:90dvh;overflow:auto;overscroll-behavior:contain}
 .reward-dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
 .reward-dialog .reviews-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
 .reward-dialog .reviews-dialog-header>div{min-width:0}
@@ -4880,6 +4880,9 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
 .reward-upload-preview{display:grid;place-items:center;min-height:260px;padding:20px;border:1px solid var(--border);border-radius:12px;background:var(--surface-raised)}
 .reward-editor-art small{font-size:12px;line-height:1.6;color:var(--text-secondary)}
 .reward-upload-label input{font-size:12px}
+.reward-upload-error{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.reward-upload-error strong{display:block;font-size:14px}
+.reward-upload-error p{margin:8px 0}
 .reward-distribution{border-top:1px solid var(--border);margin-top:24px;padding-top:20px}
 .reward-distribution h3{margin:0 0 16px;font:500 25px var(--cd-font-display)}
 .reward-distribution details{border:1px solid var(--border);border-radius:10px;padding:12px;min-width:0}
