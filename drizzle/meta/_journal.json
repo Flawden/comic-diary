@@ -505,6 +505,20 @@
       "when": 1798022400000,
       "tag": "0071_cosmetic_rewards",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0072_rewards_ux_02",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0073_cosmetic_frame_versions",
+      "breakpoints": true
     }
   ]
 }

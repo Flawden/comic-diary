@@ -98,6 +98,18 @@ class ReleasePinTests(unittest.TestCase):
         self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
         self.assertIn('Dracoteka staging PC — ', data.decode('utf-8-sig'))
 
+    def test_inventory_keeps_historical_media_without_current_database_references(self):
+        root = Path(self.temp.name) / 'media'
+        rewards = root / 'rewards'
+        rewards.mkdir(parents=True)
+        (rewards / 'current.webp').write_bytes(b'current synthetic image')
+        (rewards / 'historical-only.webp').write_bytes(b'previous synthetic image')
+        # The producer inventories the whole volume, never only current DB media IDs.
+        found = stream.inventory(root)
+        self.assertIn('rewards/current.webp', found)
+        self.assertIn('rewards/historical-only.webp', found)
+        self.assertEqual(found['rewards/historical-only.webp'][3], len(b'previous synthetic image'))
+
     def test_capture_keeps_source_identity_and_mount_guards(self):
         source = Path(stream.__file__).read_text(encoding='utf-8')
         identity = ast.get_source_segment(source, next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == 'identity'))

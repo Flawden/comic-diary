@@ -400,7 +400,7 @@ jobs:
   database:
     name: PostgreSQL release checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     permissions:
       contents: read
@@ -828,6 +828,34 @@ jobs:
           path: ${{ runner.temp }}/appearance-browser/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: REWARDS-UX-02 real HTTPS modal and visual acceptance (synthetic database only)
+        timeout-minutes: 5
+        env:
+          COSMETICS_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --conditions=react-server --import tsx scripts/rewards-ux02-fixture.ts
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+            -addext subjectAltName=IP:127.0.0.1 \
+            -keyout .qa/rewards-ux02/key.pem -out .qa/rewards-ux02/cert.pem
+          export COSMETICS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/d1-browser-deps/node_modules/playwright-core/index.mjs"
+          export COSMETICS_BROWSER_OUTPUT="$RUNNER_TEMP/rewards-ux02-screenshots"
+          node scripts/rewards-ux02-server.mjs > "$RUNNER_TEMP/rewards-ux02-host.log" 2>&1 &
+          qa_pid=$!
+          trap 'kill "$qa_pid" 2>/dev/null || true; wait "$qa_pid" 2>/dev/null || true' EXIT
+          curl --cacert .qa/rewards-ux02/cert.pem -fsS --retry 25 --retry-delay 1 --retry-connrefused https://127.0.0.1:3315/login -o /dev/null
+          node scripts/cosmetic-rewards-browser.mjs || { tail -60 "$RUNNER_TEMP/rewards-ux02-host.log"; exit 1; }
+
+      - name: Preserve REWARDS-UX-02 public synthetic screenshots (never private fixture or credentials)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rewards-ux02-${{ github.run_id }}
+          path: ${{ runner.temp }}/rewards-ux02-screenshots/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Standalone closed-beta login and waiting-page regression (no mail)
         env:
