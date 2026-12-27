@@ -1,6 +1,7 @@
 "use client";
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { FrameDialog } from './RewardDialog';
+import { FrameVersions } from './FrameVersions';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import type { PublicAppearance } from '@/modules/appearance/policy';
 import type { Frame } from './policy';
@@ -14,13 +15,16 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
     const [image, setImage] = useState<{ id: string | null; url: string } | null>(frame?.image_url ? { id: frame.media_id, url: frame.image_url } : null);
     const [publicEnabled, setPublic] = useState(frame?.public_enabled ?? false), [users, setUsers] = useState<number[]>([]), [achievements, setAchievements] = useState<number[]>(frame?.rewards.map(a => a.id) ?? []);
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [partial, setPartial] = useState(false);
+    const [designReason,setDesignReason]=useState(''),[confirmed,setConfirmed]=useState(false);
     const working = useRef<AdminFrame | null>(frame), request = useRef(crypto.randomUUID()), grant = useRef(crypto.randomUUID()), hint = useId();
-    const mutable = !frame || frame.state === 'DRAFT', archived = frame?.state === 'ARCHIVED';
+    const draft = !frame || frame.state === 'DRAFT', archived = frame?.state === 'ARCHIVED', protectedFrame = frame?.legacy_key === 'beta_dragon_2026';
+    const mutable = !protectedFrame, imageMutable = mutable && !archived;
+    const designChanged = !!frame && !draft && (title !== frame.title || description !== frame.description || image?.id !== frame.media_id);
     const dirty = title !== (frame?.title ?? '') || description !== (frame?.description ?? '') || note !== (frame?.admin_note ?? '') || image?.url !== frame?.image_url && !!image || publicEnabled !== (frame?.public_enabled ?? false) || users.length > 0 || achievements.join(',') !== (frame?.rewards.map(a => a.id) ?? []).join(',');
     const distribution = publicEnabled || users.length > 0 || achievements.length > 0;
-    function changed() { if (!working.current) request.current = crypto.randomUUID(); }
+    function changed() { setConfirmed(false); if (!working.current) request.current = crypto.randomUUID(); }
     async function save(publish: boolean) {
-        if (busy || partial || mutable && !image?.id) return;
+        if (busy || partial || draft && !image?.id || designChanged && (!confirmed || !designReason.trim())) return;
         setBusy(true); setError('');
         let savedAny = false;
         try {
@@ -31,9 +35,15 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
             } else if (current.state === 'DRAFT') {
                 current = await rewardRequest(endpoint, { action: 'save', id: current.id, revision: current.revision, title, description, mediaId: image!.id, adminNote: note });
                 working.current = current; savedAny = true;
-            } else if (note !== current.admin_note) {
-                const result = await rewardRequest(endpoint, { action: 'notes', id: current.id, revision: current.revision, adminNote: note });
-                current = { ...current, admin_note: note, revision: result.revision }; working.current = current; savedAny = true;
+            } else {
+                if (designChanged) {
+                    current = await rewardRequest(endpoint,{action:'edit-design',id:current.id,revision:current.revision,title,description,mediaId:image!.id,reason:designReason,confirmed});
+                    working.current=current;savedAny=true;
+                }
+                if (note !== current!.admin_note) {
+                const result = await rewardRequest(endpoint, { action: 'notes', id: current!.id, revision: current!.revision, adminNote: note });
+                current = { ...current!, admin_note: note, revision: result.revision }; working.current = current; savedAny = true;
+                }
             }
             if (!current) throw Error('Не удалось создать рамку');
             if (publish && current.state === 'DRAFT') {
@@ -56,13 +66,13 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
             setError((e as Error).message); setPartial(savedAny);
         } finally { setBusy(false); }
     }
-    function submit(e: FormEvent) { e.preventDefault(); void save(mutable); }
+    function submit(e: FormEvent) { e.preventDefault(); void save(draft); }
     return <FrameDialog title={frame ? 'Редактировать рамку' : 'Новая рамка'} onClose={onClose} busy={busy} dirty={!!dirty}>
         <form onSubmit={submit}>
             <fieldset disabled={busy || partial}>
                 <div className="reward-editor-layout"><div className="reward-editor-art">
                     <div className="reward-upload-preview"><UserAvatar name={name} size={188} appearance={{ avatarUrl: appearance?.avatarUrl ?? null, frameUrl: image?.url ?? null }}/></div>
-                    {mutable && <label className="reward-upload-label">Изображение рамки<input type="file" accept="image/png,image/webp" onChange={async e => {
+                    {imageMutable && <label className="reward-upload-label">Изображение рамки<input type="file" accept="image/png,image/webp" onChange={async e => {
                         const file = e.target.files?.[0]; if (!file) return; setBusy(true); setError('');
                         try { setImage(await uploadImage(file, 'FRAME')); changed(); } catch (err) { setError((err as Error).message); }
                         finally { setBusy(false); e.target.value = ''; }
@@ -70,10 +80,11 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
                     <small>PNG/WebP с прозрачностью · квадрат 64–2048 px · до 5 МиБ</small>
                 </div><div className="reward-editor-fields">
                     <label>Название<input required maxLength={80} readOnly={!mutable} value={title} onChange={e => { setTitle(e.target.value); changed(); }}/></label>
-                    <label>Публичное описание<textarea maxLength={500} readOnly={!mutable} value={description} onChange={e => { setDescription(e.target.value); changed(); }}/></label>
-                    {!mutable && <p className="reward-hint">Редактирование публичных полей опубликованных рамок готовится отдельно. Бета-рамка сохраняет исходное изображение.</p>}
-                    <label>Внутреннее примечание<textarea maxLength={2000} value={note} onChange={e => { setNote(e.target.value); changed(); }}/><small>Видно только администраторам.</small></label>
+                    <label>Публичное описание<textarea aria-label="Публичное описание" maxLength={500} readOnly={!mutable} value={description} onChange={e => { setDescription(e.target.value); changed(); }}/></label>
+                    {protectedFrame && <p className="reward-hint">Историческая бета-рамка защищена от изменения оформления.</p>}{archived && <p className="reward-hint">В архиве можно изменить текст; изображение сохраняется.</p>}
+                    <label>Внутреннее примечание<textarea aria-label="Внутреннее примечание" maxLength={2000} value={note} onChange={e => { setNote(e.target.value); changed(); }}/><small>Видно только администраторам.</small></label>
                 </div></div>
+                {designChanged && <section className="reward-design-review"><h3>Проверьте изменение оформления</h3><div className="reward-design-comparison"><section><h4>До изменения</h4><UserAvatar name={name} size={112} appearance={{avatarUrl:appearance?.avatarUrl??null,frameUrl:frame!.image_url}}/><strong>{frame!.title}</strong><p>{frame!.description}</p></section><section><h4>После изменения</h4><UserAvatar name={name} size={112} appearance={{avatarUrl:appearance?.avatarUrl??null,frameUrl:image?.url??null}}/><strong>{title}</strong><p>{description}</p></section></div><p role="note">Владельцев: {frame!.owners}. Новое оформление применяется ко всем текущим носителям после обновления страницы. Права, даты получения и выбор сохраняются.</p><label>Причина изменения<input required maxLength={240} value={designReason} onChange={e=>setDesignReason(e.target.value)}/></label><label className="reward-switch"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Подтверждаю изменение оформления для текущих владельцев</label></section>}
                 <section className="reward-distribution"><h3>Способы получения</h3>
                     <label className="reward-switch"><input type="checkbox" role="switch" disabled={archived} checked={publicEnabled} aria-describedby={hint} onChange={e => setPublic(e.target.checked)}/><span>Доступно всем</span></label>
                     <p id={hint} className="reward-hint">{publicEnabled ? 'Сохранённые персональные права и связи с достижениями остаются. Выключите общую доступность, чтобы изменить настройки ниже.' : 'Разные источники владения независимы. Новая выдача не устанавливает рамку пользователю.'}</p>
@@ -81,16 +92,17 @@ export function FrameEditor({ frame, appearance, name, onClose, onSaved }: { fra
                         <details open={users.length > 0 || undefined}><summary>Дополнительно выдать пользователям · выбрано {users.length}</summary><UserPicker value={users} onChange={setUsers} frameId={frame?.id}/></details>
                         <details open={achievements.length > 0 || undefined}><summary>За достижения · выбрано {achievements.length}</summary><FrameAchievementsPicker frameId={frame?.id} value={achievements} onChange={setAchievements} initial={frame ? { rows: [], selected: frame.rewards, frameRevision: frame.revision, page: 1, pages: 1, total: 0 } : undefined}/></details>
                     </fieldset>
-                    {mutable && <p className="reward-hint">Настройки выдачи применяются только при явной публикации. Черновик сохраняется без выдач.</p>}
+                    {draft && <p className="reward-hint">Настройки выдачи применяются только при явной публикации. Черновик сохраняется без выдач.</p>}
                 </section>
             </fieldset>
             {error && <p role="alert">{error}</p>}
             {partial && <p role="alert">Часть настроек могла сохраниться. Закройте окно и откройте карточку заново, чтобы проверить состояние перед повтором.</p>}
             <footer className="reward-dialog-footer"><button type="button" disabled={busy} onClick={onClose}>Отмена</button>
-                {mutable && <button type="button" disabled={busy || partial || distribution || !image?.id || !title.trim()} onClick={() => void save(false)}>Сохранить черновик</button>}
-                <button className="reward-primary" disabled={busy || partial || mutable && (!image?.id || !title.trim())}>{busy ? 'Сохранение…' : mutable ? 'Сохранить и опубликовать' : 'Сохранить'}</button>
+                {draft && <button type="button" disabled={busy || partial || distribution || !image?.id || !title.trim()} onClick={() => void save(false)}>Сохранить черновик</button>}
+                <button className="reward-primary" disabled={busy || partial || draft && (!image?.id || !title.trim()) || designChanged && (!confirmed || !designReason.trim())}>{busy ? 'Сохранение…' : draft ? 'Сохранить и опубликовать' : 'Сохранить'}</button>
             </footer>
         </form>
+        {frame && !draft && !partial && <FrameVersions frame={frame} appearance={appearance} name={name} onSaved={onSaved} disabled={!!dirty||busy}/>}
     </FrameDialog>;
 }
 export function PersonalGrantDialog({ frame, onClose, onSaved }: { frame: AdminFrame; onClose: () => void; onSaved: () => Promise<void> }) {

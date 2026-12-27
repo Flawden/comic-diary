@@ -41,7 +41,7 @@ export function UserPicker({ value, onChange, multiple = true, frameId, disabled
             </label>)}
             {!busy && !data.users.length && <p>Пользователи не найдены.</p>}
         </div>
-        <nav className="reward-pagination" aria-label="Страницы пользователей"><button type="button" disabled={busy || page <= 1} onClick={() => setPage(p => p - 1)}>Назад</button><span>{page} / {data.pages}</span><button type="button" disabled={busy || page >= data.pages} onClick={() => setPage(p => p + 1)}>Далее</button></nav>
+        {data.pages > 1 && <nav className="reward-pagination" aria-label="Страницы пользователей"><button type="button" disabled={busy || page <= 1} onClick={() => setPage(p => p - 1)}>Назад</button><span>{page} / {data.pages}</span><button type="button" disabled={busy || page >= data.pages} onClick={() => setPage(p => p + 1)}>Далее</button></nav>}
         <section className="reward-selected" aria-label="Выбранные пользователи"><strong>Выбрано: {value.length} / 200</strong><ul>{value.map(id => <li key={id}><span>{known[id]?.display_name || 'Пользователь #' + id}</span><button type="button" aria-label={'Убрать пользователя ' + (known[id]?.display_name || id)} onClick={() => onChange(value.filter(v => v !== id))}>×</button></li>)}</ul>{value.length === 0 && <small>Выбор сохранится при поиске и переходе между страницами.</small>}</section>
         {error && <p role="alert">{error}</p>}
     </fieldset>;

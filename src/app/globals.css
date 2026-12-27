@@ -4962,3 +4962,36 @@ background:radial-gradient(ellipse at 80% 0%,#b0c6c133,transparent 63%),radial-g
  .reward-picker-row{gap:9px!important;padding:11px 8px!important}
  .reward-picker-row small{font-size:11px}
 }
+
+/* REWARDS-UX-02 final polish, scoped to rewards only. */
+.cosmetic-page .reward-frame-card{padding:18px;gap:12px;align-content:start}
+.reward-frame-card .reward-card-art{min-height:136px;padding:4px 0}
+.reward-frame-card .reward-card-copy{gap:7px}
+.reward-frame-card .reward-card-copy h2{font-size:23px}
+.reward-frame-card .reward-card-footer{padding-top:4px}
+.reward-design-review,.reward-version-history{border-top:1px solid var(--border);margin-top:20px;padding-top:16px}
+.reward-design-review{display:grid;gap:14px}
+.reward-design-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.reward-design-comparison>section{min-width:0;display:grid;justify-items:center;gap:10px;padding:14px;background:var(--surface-raised);border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere;text-align:center}
+.reward-design-comparison h3,.reward-design-comparison h4,.reward-design-comparison p{margin:0}
+.reward-version-history summary{cursor:pointer;font-weight:600}
+.reward-version-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:16px 0}
+.reward-version-row>div{flex:1;min-width:140px;overflow-wrap:anywhere}
+.reward-version-row p{margin:5px 0}
+.reward-version-row small{color:var(--text-secondary)}
+@media(max-width:700px){
+ .rewards-collection{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+ .reward-dialog-footer{padding:12px 0 max(12px,env(safe-area-inset-bottom));background:var(--surface)}
+}
+@media(max-width:480px){
+ .cosmetic-page .reward-collection-card{padding:10px 8px;gap:8px}
+ .reward-collection-card .reward-card-art{min-height:86px;padding:0}
+ .reward-collection-card .user-avatar{--avatar-size:80px!important}
+ .reward-collection-card .reward-card-copy{gap:7px}
+ .reward-collection-card .reward-card-copy h2{font-size:17px}
+ .reward-collection-card .reward-frame-description{display:-webkit-box;-webkit-line-clamp:2;font-size:12px;line-height:1.45}
+ .reward-collection-card .reward-card-footer{padding-top:0;gap:6px}
+ .reward-design-comparison{gap:8px}
+ .reward-design-comparison>section{padding:10px 6px;font-size:13px}
+ .reward-design-comparison .user-avatar{--avatar-size:90px!important}
+}

@@ -1,4 +1,7 @@
 import 'server-only';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { pool } from '@/db';
 import type { PoolClient } from 'pg';
 import { ACCOUNT_AUTHORITY_ADVISORY_LOCK } from '@/modules/auth/account-administration';
@@ -92,6 +95,32 @@ export async function mutateFrame(who: Actor, input: unknown) {
         const fid = positiveId(v.id), f = (await c.query('SELECT * FROM cosmetic_frames WHERE id=$1 FOR UPDATE', [fid])).rows[0];
         if (!f)
             throw new AppearanceError(404, 'not_found');
+        if (v.action === 'edit-design' || v.action === 'rollback-design') {
+            strictObject(v, v.action === 'edit-design' ? ['action','id','revision','title','description','mediaId','reason','confirmed'] : ['action','id','revision','version','reason','confirmed']);
+            if (f.legacy_key === 'beta_dragon_2026') throw new AppearanceError(409, 'historical_frame_protected');
+            if (!['PUBLISHED','ARCHIVED'].includes(f.state)) throw new AppearanceError(409, 'published_required');
+            if (f.revision !== revisionValue(v.revision)) throw new AppearanceError(409, 'frame_changed');
+            if (v.confirmed !== true) throw new AppearanceError(400, 'confirmation_required');
+            const reason = text(v.reason, 240, true);
+            let title: string, description: string, image: string | null, restored: number | null = null;
+            if (v.action === 'rollback-design') {
+                restored = positiveId(v.version);
+                const target = (await c.query('SELECT title,description,media_id FROM cosmetic_frame_versions WHERE frame_id=$1 AND revision=$2', [fid,restored])).rows[0];
+                if (!target) throw new AppearanceError(404, 'version_not_found');
+                title=target.title; description=target.description; image=target.media_id;
+            } else {
+                title=text(v.title,80,true); description=text(v.description,500); image=await media(c,v.mediaId,'FRAME');
+            }
+            if (f.state === 'ARCHIVED' && image !== f.media_id) throw new AppearanceError(409, 'archived_image_protected');
+            if (title === f.title && description === f.description && image === f.media_id) throw new AppearanceError(409, 'design_unchanged');
+            // Validate actual append-only bytes, including historical files on rollback, before any write.
+            await verifyDesignMedia(c,image);
+            await snapshotDesign(c,f,who.userId,'Исходное оформление перед изменением','BASELINE',null);
+            const next=(await c.query('UPDATE cosmetic_frames SET title=$2,description=$3,media_id=$4,revision=revision+1 WHERE id=$1 RETURNING *',[fid,title,description,image])).rows[0];
+            await snapshotDesign(c,next,who.userId,reason,restored === null ? 'EDIT' : 'ROLLBACK',restored);
+            await c.query("INSERT INTO cosmetic_frame_events(frame_id,actor_user_id,action,reason) VALUES($1,$2,'UPDATED',$3)",[fid,who.userId,reason]);
+            return {...next,image_url:frameUrl(next.media_id,next.legacy_key)};
+        }
         if (v.action === 'notes') {
             strictObject(v, ['action', 'id', 'revision', 'adminNote']);
             if (f.revision !== revisionValue(v.revision)) throw new AppearanceError(409, 'frame_changed');
@@ -323,5 +352,30 @@ export async function adminFrameDetails(who: Actor, id: unknown) {
             FROM cosmetic_frames f WHERE f.id=$1`, [positiveId(id)])).rows[0];
         if (!f) throw new AppearanceError(404, 'not_found');
         return {...f, image_url: frameUrl(f.media_id, f.legacy_key)};
+    });
+}
+
+type DesignSnapshot = {id:number;revision:number;title:string;description:string;media_id:string|null;legacy_key:string|null};
+async function snapshotDesign(c:PoolClient,f:DesignSnapshot,actor:number,reason:string,operation:string,restored:number|null) {
+    await c.query(`INSERT INTO cosmetic_frame_versions(frame_id,revision,title,description,media_id,legacy_key,actor_user_id,reason,operation,restored_from)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`+(operation==='BASELINE'?' ON CONFLICT(frame_id,revision) DO NOTHING':''),[f.id,f.revision,f.title,f.description,f.media_id,f.legacy_key,actor,reason,operation,restored]);
+}
+async function verifyDesignMedia(c:PoolClient,id:string|null) {
+    if (!id) throw new AppearanceError(409,'media_unavailable');
+    const row=(await c.query("SELECT filename,sha256,bytes FROM cosmetic_media WHERE id=$1 AND kind='FRAME'",[id])).rows[0];
+    if (!row) throw new AppearanceError(409,'media_unavailable');
+    try {
+        const bytes=await readFile(join(process.env.MEDIA_ROOT || join(process.cwd(),'.media'),'rewards',row.filename));
+        if(bytes.length!==row.bytes || createHash('sha256').update(bytes).digest('hex')!==row.sha256)throw Error();
+    } catch {throw new AppearanceError(409,'media_unavailable');}
+}
+export async function frameDesignHistory(who:Actor,id:unknown,before=0) {
+    return frameTransaction(who,true,async c=>{
+        const fid=positiveId(id);if(!Number.isSafeInteger(before)||before<0)throw new AppearanceError(400,'invalid_cursor');
+        const frame=(await c.query('SELECT id,revision,title,description,media_id,legacy_key,state FROM cosmetic_frames WHERE id=$1',[fid])).rows[0];
+        if(!frame)throw new AppearanceError(404,'not_found');
+        const rows=(await c.query(`SELECT v.*,u.display_name AS actor_name FROM cosmetic_frame_versions v LEFT JOIN users u ON u.id=v.actor_user_id
+            WHERE v.frame_id=$1 AND ($2::int=0 OR v.revision<$2) ORDER BY v.revision DESC LIMIT 26`,[fid,before])).rows;
+        return {revision:frame.revision,versions:rows.slice(0,25).map(v=>({...v,image_url:frameUrl(v.media_id,v.legacy_key)})),next:rows.length>25 ? rows[24].revision : null};
     });
 }

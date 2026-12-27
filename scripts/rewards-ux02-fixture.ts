@@ -27,7 +27,7 @@ async function main(){
  }
  const {uploadReward}=await import('../src/modules/cosmetics/media');const api=await import('../src/modules/cosmetics/service');
  const svg=Buffer.from('<svg width="256" height="256"><circle cx="128" cy="128" r="116" fill="none" stroke="#b58e50" stroke-width="18"/></svg>');
- const png=await sharp(svg).png().toBuffer();await writeFile(resolve(root,'upload.png'),png);
+ const png=await sharp(svg).png().toBuffer();await writeFile(resolve(root,'upload.png'),png);await writeFile(resolve(root,'upload-replacement.png'),await sharp(Buffer.from('<svg width="256" height="256"><circle cx="128" cy="128" r="116" fill="none" stroke="#468e9d" stroke-width="18"/></svg>')).png().toBuffer());
  const media=await uploadReward(actors[0],'FRAME',png,'image/png'),frames=[];
  for(let i=0;i<7;i++){
   const f=await api.mutateFrame(actors[0],{action:'create',requestId:randomUUID(),title:'QA · Рамка '+(i+1),description:'Синтетический пример для проверки интерфейса.',mediaId:media.id,adminNote:'PRIVATE_UX02_NOT_PUBLIC'});

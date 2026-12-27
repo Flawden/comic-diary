@@ -1533,3 +1533,8 @@ export const achievementFrameRewards=pgTable('achievement_frame_rewards',{
 export const cosmeticProgressQueue=pgTable('cosmetic_progress_queue',{
  userId:integer('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),version:bigint('version',{mode:'number'}).notNull().default(1),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
 });
+
+// Append-only public design snapshots; administrative notes never enter this history.
+export const cosmeticFrameVersions=pgTable('cosmetic_frame_versions',{
+ frameId:integer('frame_id').notNull().references(()=>cosmeticFrames.id),revision:integer('revision').notNull(),title:varchar('title',{length:80}).notNull(),description:varchar('description',{length:500}).notNull(),mediaId:uuid('media_id').references(()=>cosmeticMedia.id),legacyKey:text('legacy_key'),actorUserId:integer('actor_user_id').references(()=>users.id,{onDelete:'set null'}),reason:varchar('reason',{length:240}).notNull(),operation:text('operation').notNull(),restoredFrom:integer('restored_from'),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.frameId,t.revision]})]);
