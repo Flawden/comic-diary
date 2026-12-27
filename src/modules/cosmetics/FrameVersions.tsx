@@ -1,4 +1,5 @@
 "use client";
+import { rewardDateTime } from './display-date';
 import {useEffect,useState} from 'react';
 import type {PublicAppearance} from '@/modules/appearance/policy';
 import {UserAvatar} from '@/shared/components/UserAvatar';
@@ -12,7 +13,7 @@ export function FrameVersions({frame,appearance,name,onSaved,disabled=false}:{fr
  return <><details className="reward-version-history"><summary>История оформления</summary>
  {disabled&&<p className="reward-hint">Перед откатом сохраните или отмените несохранённые изменения.</p>}
  <p className="reward-hint">Откат меняет только внешний вид. Владельцы, источники и выбранная рамка сохраняются.</p>
- {rows.map(v=><article key={v.revision} className="reward-version-row"><UserAvatar name={name} size={64} appearance={{avatarUrl:appearance?.avatarUrl??null,frameUrl:v.image_url}}/><div><strong>Версия {v.revision} · {v.title}</strong><p>{v.reason}</p><small>{new Date(v.created_at).toLocaleString('ru-RU')} · {v.actor_name??(v.operation==='BASELINE'?'Исходная версия':'Автор недоступен')} · {v.operation==='ROLLBACK'?'Откат к версии '+v.restored_from:v.operation==='EDIT'?'Изменение':'Исходное оформление'}</small></div><button type="button" disabled={disabled||busy||!!frame.legacy_key||frame.state==='DRAFT'||frame.state==='ARCHIVED'&&v.media_id!==frame.media_id||v.title===frame.title&&v.description===frame.description&&v.media_id===frame.media_id} onClick={()=>{setTarget(v);setReason('');setConfirmed(false);setError('');}}>Откатить к версии {v.revision}</button></article>)}
+ {rows.map(v=><article key={v.revision} className="reward-version-row"><UserAvatar name={name} size={64} appearance={{avatarUrl:appearance?.avatarUrl??null,frameUrl:v.image_url}}/><div><strong>Версия {v.revision} · {v.title}</strong><p>{v.reason}</p><small>{rewardDateTime(v.created_at)} · {v.actor_name??(v.operation==='BASELINE'?'Исходная версия':'Автор недоступен')} · {v.operation==='ROLLBACK'?'Откат к версии '+v.restored_from:v.operation==='EDIT'?'Изменение':'Исходное оформление'}</small></div><button type="button" disabled={disabled||busy||!!frame.legacy_key||frame.state==='DRAFT'||frame.state==='ARCHIVED'&&v.media_id!==frame.media_id||v.title===frame.title&&v.description===frame.description&&v.media_id===frame.media_id} onClick={()=>{setTarget(v);setReason('');setConfirmed(false);setError('');}}>Откатить к версии {v.revision}</button></article>)}
  {!rows.length&&!error&&<p>Предыдущее оформление будет сохранено при первом изменении.</p>}
  {next!==null&&<button type="button" disabled={busy} onClick={async()=>{setBusy(true);try{const r=await rewardRequest('/api/admin/cosmetics/frames?versions=1&id='+frame.id+'&before='+next);setRows(old=>[...old,...r.versions]);setNext(r.next);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>Показать более ранние версии</button>}
  {error&&!target&&<p role="alert">{error}</p>}</details>

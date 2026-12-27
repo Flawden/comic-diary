@@ -1,4 +1,5 @@
 "use client";
+import { rewardDate } from './display-date';
 import { useState } from 'react';
 import Link from 'next/link';
 import { UserAvatar } from '@/shared/components/UserAvatar';
@@ -39,13 +40,13 @@ export function FrameCollection({ initial, name }: { initial: CollectionData; na
         <p className="reward-result-count" aria-live="polite">Рамок: {data.total}</p>
         <div className="reward-grid reward-collection-grid" aria-busy={busy}>{data.frames.map(f => <article key={f.id} className={'reader-panel reward-collection-card'+(f.selected ? ' reward-collection-card--selected' : '')+(!f.owned ? ' reward-collection-card--locked' : '')}>
             <div className="reward-card-art"><UserAvatar name={name} size={136} appearance={{ avatarUrl: data.appearance.avatarUrl, frameUrl: f.image_url }}/></div>
-            <div className="reward-card-copy"><h2>{f.title}</h2><span className={'reward-status'+(!f.owned ? ' reward-status--locked' : '')}>{f.selected ? '✓ Установлена' : f.owned ? '✓ Получена' : '♧ Не получена'}</span><p className="reward-frame-description">{f.description}</p><Conditions frame={f}/>{f.received_at && <small>Получена {new Date(f.received_at).toLocaleDateString('ru-RU')}</small>}</div>
+            <div className="reward-card-copy"><h2>{f.title}</h2><span className={'reward-status'+(!f.owned ? ' reward-status--locked' : '')}>{f.selected ? '✓ Установлена' : f.owned ? '✓ Получена' : '♧ Не получена'}</span><p className="reward-frame-description">{f.description}</p><Conditions frame={f}/>{f.received_at && <small>Получена {rewardDate(f.received_at)}</small>}</div>
             <footer className="reward-card-footer"><button type="button" disabled={busy} onClick={() => setPreview(f)}>Примерить</button>{obtain(f)}</footer>
         </article>)}</div>
         {!data.frames.length && <section className="reader-panel reward-empty"><h2>Здесь пока нет рамок</h2><p>Выберите другой фильтр или загляните позже.</p></section>}
         {data.pages > 1 && <nav className="reward-pagination" aria-label="Страницы коллекции"><button type="button" disabled={busy || data.page <= 1} onClick={() => void load(data.page-1)}>Назад</button><span>{data.page} / {data.pages}</span><button type="button" disabled={busy || data.page >= data.pages} onClick={() => void load(data.page+1)}>Далее</button></nav>}
         {preview && <FrameDialog title={'Примерка · ' + preview.title} onClose={() => setPreview(null)} busy={busy}>
-            <div className="reward-preview"><UserAvatar name={name} size={196} appearance={{ avatarUrl: data.appearance.avatarUrl, frameUrl: preview.image_url }}/><div><h3>{preview.title}</h3><p>{preview.description}</p><Conditions frame={preview}/><p>{preview.owned ? 'Эта рамка есть в вашей коллекции.' : 'Это только примерка — право владения не изменится.'}</p>{preview.received_at && <p>Получена {new Date(preview.received_at).toLocaleDateString('ru-RU')}</p>}</div></div>
+            <div className="reward-preview"><UserAvatar name={name} size={196} appearance={{ avatarUrl: data.appearance.avatarUrl, frameUrl: preview.image_url }}/><div><h3>{preview.title}</h3><p>{preview.description}</p><Conditions frame={preview}/><p>{preview.owned ? 'Эта рамка есть в вашей коллекции.' : 'Это только примерка — право владения не изменится.'}</p>{preview.received_at && <p>Получена {rewardDate(preview.received_at)}</p>}</div></div>
             {error && <p role="alert">{error}</p>}<footer className="reward-dialog-footer"><button type="button" disabled={busy} onClick={() => setPreview(null)}>Закрыть примерку</button>{obtain(preview)}</footer>
         </FrameDialog>}
     </div>;
