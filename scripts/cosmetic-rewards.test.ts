@@ -558,6 +558,23 @@ test('prepare independently selected frame with two media versions for the resto
     await editDesign(restoreProbeFrame,{mediaId:await designImage('#876135')});
 });
 
+
+test('enabled personal space keeps profile, favorites and export private without changing roles',async()=>{
+    const personal=await import('../src/modules/personal/service'),a=await account(),b=await account(),marker='PRIVATE_PROFILE_'+randomUUID();
+    const saved=await personal.saveReaderProfile(a,{bio:marker,genres:[],revision:0});assert.equal(saved.revision,1);
+    assert.equal((await personal.ownReaderProfile(a.userId)).bio,marker);assert.equal((await personal.ownReaderProfile(b.userId)).bio,'');
+    assert.ok(!JSON.stringify(await personal.exportPersonalData(b.userId)).includes(marker));
+    await assert.rejects(()=>personal.saveReaderProfile(a,{bio:'stale',genres:[],revision:0}),/profile_changed/);
+    const privateBook=(await q("INSERT INTO comics(slug,title,visibility,owner_user_id) VALUES($1,'Приватная тестовая история','PRIVATE',$2) RETURNING id",['personal-flags-'+randomUUID(),a.userId])).rows[0].id;
+    await personal.setFavorite(a,privateBook,true);await assert.rejects(()=>personal.setFavorite(b,privateBook,true),/not_found/);
+    assert.equal((await personal.favoriteBooks(a.userId)).some(x=>x.id===privateBook),true);assert.equal((await personal.favoriteBooks(b.userId)).some(x=>x.id===privateBook),false);
+    assert.ok((await personal.exportPersonalData(a.userId)).favoriteRecords.some((x:{comicId:number})=>x.comicId===privateBook));
+    assert.ok(!(await personal.exportPersonalData(b.userId)).favoriteRecords.some((x:{comicId:number})=>x.comicId===privateBook));
+    await q('UPDATE users SET is_active=false WHERE id=$1',[a.userId]);await assert.rejects(()=>personal.saveReaderProfile(a,{bio:'forged',genres:[],revision:1}),/unauthorized/);await assert.rejects(()=>personal.setFavorite(a,privateBook,false),/unauthorized/);
+    await q("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE id=$1",[b.sessionId]);await assert.rejects(()=>personal.saveReaderProfile(b,{bio:'expired',genres:[],revision:0}),/unauthorized/);
+    assert.deepEqual((await q('SELECT role FROM users WHERE id=ANY($1::int[]) ORDER BY id',[[a.userId,b.userId]])).rows.map(r=>r.role),['USER','USER']);
+});
+
 test('actual pg_dump/pg_restore plus append-only MEDIA_ROOT copy restores grants, selections, audit and images', async () => {
     const backup = join(root, 'full.dump'), restored = 'cosmetic_rewards_restore_' + randomUUID().replaceAll('-', '');
     const bin = process.env.COSMETICS_PG_BIN ?? (process.platform === 'win32' ? 'C:/Program Files/PostgreSQL/18/bin/' : ''), ext = process.platform === 'win32' ? '.exe' : '';
