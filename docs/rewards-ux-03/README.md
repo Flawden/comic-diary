@@ -70,3 +70,7 @@ QA browsers; no user's normal profile or application security setting changed.
 Native-zoom checks are additional local acceptance evidence; the mandatory CI
 browser suite checks the fixed layouts, scrolling and upload behaviour in both
 engines. Merge/deployment remain subject to separate owner approval.
+
+CI #734 stopped before the new browser tests: Playwright 1.56.1 cannot install
+Firefox on the Ubuntu 26.04 image selected by `ubuntu-latest`. The database/browser
+job is pinned to supported Ubuntu 24.04. No tests, assertions or gates are skipped.

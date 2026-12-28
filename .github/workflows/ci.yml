@@ -408,7 +408,8 @@ jobs:
 
   database:
     name: PostgreSQL release checks
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 Firefox supports Ubuntu 24.04, not the moving latest image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     permissions:
