@@ -10,25 +10,36 @@ import { MEDIA_ID } from './policy';
 export const rewardRoot = () => path.join(process.env.MEDIA_ROOT || path.join(process.cwd(), '.media'), 'rewards');
 export async function normalizeReward(bytes: Buffer, kind: 'FRAME' | 'ACHIEVEMENT', mime: string) {
     if (!bytes.length || bytes.length > 5242880)
-        throw new AppearanceError(413, 'image_too_large');
+        throw new AppearanceError(413, 'image_too_large', bytes.length ? 'file_size' : 'empty_file');
     try {
         const image = sharp(bytes, { limitInputPixels: 4194304, failOn: 'error' }).timeout({ seconds: 5 }), m = await image.metadata();
-        if (!['png', 'webp'].includes(m.format ?? '') || mime !== 'image/' + m.format || (m.pages ?? 1) > 1 || !m.width || !m.height || Math.min(m.width, m.height) < 64 || Math.max(m.width, m.height) > 2048)
-            throw Error();
+        if (!['png', 'webp'].includes(m.format ?? ''))
+            throw new AppearanceError(400, 'invalid_image', 'unsupported_format');
+        if (mime !== 'image/' + m.format)
+            throw new AppearanceError(400, 'invalid_image', 'mime_mismatch');
+        if ((m.pages ?? 1) > 1)
+            throw new AppearanceError(400, 'invalid_image', 'animated_image');
+        if (!m.width || !m.height || Math.min(m.width, m.height) < 64 || Math.max(m.width, m.height) > 2048)
+            throw new AppearanceError(400, 'invalid_image', 'dimensions');
         if (kind === 'FRAME') {
-            if (m.width !== m.height || !m.hasAlpha)
-                throw Error();
+            if (m.width !== m.height)
+                throw new AppearanceError(400, 'invalid_image', 'not_square');
+            if (!m.hasAlpha)
+                throw new AppearanceError(400, 'invalid_image', 'no_transparency');
             const stats = await image.stats(), alpha = stats.channels[3];
-            if (!alpha || alpha.min === 255 || alpha.max === 0)
-                throw Error();
+            if (!alpha || alpha.min === 255)
+                throw new AppearanceError(400, 'invalid_image', 'no_transparency');
+            if (alpha.max === 0)
+                throw new AppearanceError(400, 'invalid_image', 'fully_transparent');
         }
         const normalized = await image.webp({ quality: 90 }).toBuffer();
         if (normalized.length > 5242880)
-            throw Error();
+            throw new AppearanceError(400, 'invalid_image', 'normalized_size');
         return { bytes: normalized, width: m.width, height: m.height };
     }
-    catch {
-        throw new AppearanceError(400, 'invalid_image');
+    catch (e) {
+        if (e instanceof AppearanceError) throw e;
+        throw new AppearanceError(400, 'invalid_image', 'unreadable_image');
     }
 }
 export async function uploadReward(who: Actor, kind: 'FRAME' | 'ACHIEVEMENT', bytes: Buffer, mime: string) {

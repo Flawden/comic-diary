@@ -104,6 +104,9 @@ jobs:
       - name: Reward date SSR and client timezone regression
         run: node --import tsx --test src/modules/cosmetics/display-date.test.ts
 
+      - name: Reward upload diagnostics and unchanged image limits
+        run: node --conditions=react-server --import tsx --test scripts/rewards-ux03-upload.test.ts
+
       - name: Check runner clock before temporal security assertions
         run: node scripts/clock-health.mjs
 
@@ -405,7 +408,8 @@ jobs:
 
   database:
     name: PostgreSQL release checks
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 Firefox supports Ubuntu 24.04, not the moving latest image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     permissions:
@@ -861,6 +865,36 @@ jobs:
         with:
           name: rewards-ux02-${{ github.run_id }}
           path: ${{ runner.temp }}/rewards-ux02-screenshots/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: REWARDS-UX-03 Firefox and Chromium modal/upload regression
+        timeout-minutes: 8
+        env:
+          COSMETICS_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export REWARDS_UX03=true
+          node --conditions=react-server --import tsx scripts/rewards-ux02-fixture.ts
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+            -addext subjectAltName=IP:127.0.0.1 \
+            -keyout .qa/rewards-ux02/key.pem -out .qa/rewards-ux02/cert.pem
+          node "$RUNNER_TEMP/d1-browser-deps/node_modules/playwright-core/cli.js" install --with-deps firefox
+          export COSMETICS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/d1-browser-deps/node_modules/playwright-core/index.mjs"
+          export COSMETICS_BROWSER_OUTPUT="$RUNNER_TEMP/rewards-ux03-screenshots"
+          node scripts/rewards-ux02-server.mjs > "$RUNNER_TEMP/rewards-ux03-host.log" 2>&1 &
+          qa_pid=$!
+          trap 'kill "$qa_pid" 2>/dev/null || true; wait "$qa_pid" 2>/dev/null || true' EXIT
+          curl --cacert .qa/rewards-ux02/cert.pem -fsS --retry 25 --retry-delay 1 --retry-connrefused https://127.0.0.1:3315/login -o /dev/null
+          node scripts/rewards-ux03-browser.mjs
+
+      - name: Preserve REWARDS-UX-03 synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rewards-ux03-${{ github.run_id }}
+          path: ${{ runner.temp }}/rewards-ux03-screenshots/
           if-no-files-found: error
           retention-days: 14
 

@@ -16,7 +16,7 @@ export async function envelope(action: () => Promise<unknown>) {
     return response(await action());
   } catch (e) {
     if (e instanceof AppearanceError)
-      return response({ error: e.kind }, e.status);
+      return response({ error: e.kind, ...(e.reason ? { reason: e.reason } : {}) }, e.status);
     return response({ error: 'appearance_unavailable' }, 503);
   }
 }

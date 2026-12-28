@@ -13,6 +13,7 @@ export class AppearanceError extends Error {
   constructor(
     readonly status: number,
     readonly kind: string,
+    readonly reason?: string,
   ) {
     super(kind);
   }

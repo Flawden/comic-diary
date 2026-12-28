@@ -45,7 +45,14 @@ async function main(){
  // These rows belong exclusively to the disposable synthetic database above.
  await pool.query("UPDATE cosmetic_frame_sources SET granted_at='2026-01-01T00:30:00Z'");
  await pool.query("UPDATE cosmetic_frame_events SET created_at='2026-01-01T00:30:00Z'");
- await writeFile(resolve(root,'private.json'),JSON.stringify({actors,frames,achievements:aids,media:mediaRoot,database:u.href}),{mode:0o600});
+ const ux03Actors=[];
+ if(process.env.REWARDS_UX03==='true')for(let i=0;i<2;i++){
+  const id=(await pool.query("INSERT INTO users(email,display_name,password_hash,role,email_verified_at) VALUES($1,'Администратор UX03','synthetic-no-login','ADMIN',now()) RETURNING id",['ux03-'+i+'@example.invalid'])).rows[0].id;
+  const token=randomBytes(32).toString('base64url');
+  await pool.query("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 day')",[id,createHash('sha256').update(token).digest('hex')]);
+  ux03Actors.push({id,token});
+ }
+ await writeFile(resolve(root,'private.json'),JSON.stringify({actors,ux03Actors,frames,achievements:aids,media:mediaRoot,database:u.href}),{mode:0o600});
  console.log('REWARDS_UX02_SYNTHETIC_FIXTURE_READY');
  }finally{await pool.end();const {pool:app}=await import('../src/db');await app.end();}
 }
