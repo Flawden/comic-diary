@@ -11,6 +11,11 @@ def main():
     command=os.environ.get('SSH_ORIGINAL_COMMAND','')
     if len(command)>160:
         raise ValueError('Command too long')
+    # Literal operation only. No shlex interpretation, paths or arguments.
+    if command == 'receipt':
+        return subprocess.run(['/usr/bin/sudo', '-n', '--',
+            '/usr/local/lib/comic-diary-backup-pull/receipt-wrapper'],
+            env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C'}, check=False).returncode
     parts=shlex.split(command)
     parse_command(parts)
     return subprocess.run(['/usr/bin/sudo','-n','/usr/local/lib/comic-diary-backup-pull/exporter.py',*parts],check=False).returncode
@@ -20,5 +25,5 @@ if __name__=='__main__':
     try:
         sys.exit(main())
     except Exception:
-        print('BACKUP_ACCESS=DENIED; only list and get are available',file=sys.stderr)
+        print('BACKUP_ACCESS=DENIED; operation not permitted',file=sys.stderr)
         sys.exit(1)

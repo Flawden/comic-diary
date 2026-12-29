@@ -1,0 +1,18 @@
+{
+  "managedBy": "comic-diary-offsite-v1",
+  "enabled": false,
+  "pcRoot": "C:\\Users\\OWNER\\Backups\\ComicDiary",
+  "legacyRoot": "C:\\Users\\OWNER\\Documents\\Dracoteka-Archives\\INFRA-LEGACY-01-2026-12-03",
+  "stateRoot": "C:\\Users\\OWNER\\AppData\\Local\\ComicDiaryOffsite\\state",
+  "pythonExe": "C:\\Python313\\python.exe",
+  "rcloneExe": "C:\\Users\\OWNER\\AppData\\Local\\ComicDiaryOffsite\\tools\\rclone.exe",
+  "rcloneSha256": "acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623",
+  "encryptedRcloneConfig": "C:\\Users\\OWNER\\AppData\\Local\\ComicDiaryOffsite\\private\\rclone.conf",
+  "configPassDpapiFile": "C:\\Users\\OWNER\\AppData\\Local\\ComicDiaryOffsite\\private\\config-pass.dpapi",
+  "cryptRemote": "dracoteka-crypt:",
+  "quotaRemote": "dracoteka-drive:",
+  "storageId": "gdrive-0000000000000000",
+  "maxRepositoryBytes": 12884901888,
+  "quotaReserveBytes": 536870912,
+  "receiptTransportEnabled": false
+}

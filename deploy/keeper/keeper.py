@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -138,14 +139,69 @@ def notification(current, previous, now):
                       'ATTEMPT_STALE': 'Нет свежей успешной попытки бэкапа.',
                       'ATTEMPT_METADATA': 'Не удалось прочитать результат последней попытки.'}
             return ('⚠️ Смотритель чайной · Comic Diary\n'+'\n'.join(labels[p] for p in problems)+
-                    '\nПроверьте серверный журнал бэкапов.'), fingerprint
+                    '\nПроверьте серверный журнал бэкапов.'+copy_lines(current.get('copies'),current.get('backup'), 'STALE' if 'STALE' in problems else 'FAILED')), fingerprint
         return None, fingerprint
     if previous.get('problems'):
-        return '☕ Смотритель чайной · Бэкапы снова в порядке. Свежая завершённая копия доступна.', fingerprint
+        return '☕ Смотритель чайной · Бэкапы снова в порядке. Свежая завершённая копия доступна.'+copy_lines(current.get('copies'),current.get('backup')), fingerprint
     if previous.get('backup') != current['backup']:
         when = timestamp(current['completedAt']).astimezone(dt.timezone(dt.timedelta(hours=3)))
-        return '☕ Смотритель чайной · Новая копия Comic Diary готова.\n'+when.strftime('%d.%m.%Y %H:%M')+' МСК.\nКопия пока хранится на VPS.', fingerprint
+        return ('☕ Смотритель чайной · Новая копия Comic Diary готова.\n'+when.strftime('%d.%m.%Y %H:%M')+
+                ' МСК.\nЛокальная копия на VPS готова.'+copy_lines(current.get('copies'),current.get('backup'))), fingerprint
+    copies = current.get('copies')
+    if copies and copies != previous.get('copies'):
+        return '☕ Смотритель чайной · Проверка внешних копий Comic Diary.'+copy_lines(copies,current.get('backup')), fingerprint
     return None, fingerprint
+
+
+def copy_lines(copies, backup=None, vps="VERIFIED"):
+    if not copies:
+        return ''
+    # Never include paths, raw provider errors, key material or arbitrary labels.
+    valid = {'VERIFIED', 'UNKNOWN', 'STALE', 'FAILED'}
+    labels = ['VPS: '+(vps if vps in valid else 'FAILED')]
+    if isinstance(backup,str) and BACKUP_NAME.fullmatch(backup): labels.append('Копия: '+backup)
+    for kind, label in (('pc', 'Домашний ПК'), ('cloud', 'Google Drive')):
+        state = copies.get(kind, {}).get('status', 'UNKNOWN')
+        text=label+': '+(state if state in valid else 'FAILED')
+        when=copies.get(kind,{}).get('verifiedAt')
+        if state in ('VERIFIED','STALE') and isinstance(when,str):
+            try:
+                text+=' · проверено '+timestamp(when).astimezone(dt.timezone(dt.timedelta(hours=3))).strftime('%d.%m.%Y %H:%M')+' МСК'
+            except (ValueError,TypeError): text=label+': FAILED'
+        labels.append(text)
+    return '\n'+'\n'.join(labels)
+
+
+def copy_status(backup_id, now, reader=None):
+    unknown = {kind: {'status': 'UNKNOWN', 'reason': 'RECEIPT_RECEIVER_NOT_INSTALLED_OR_ENABLED'}
+               for kind in ('pc', 'cloud')}
+    if not backup_id:
+        return unknown
+    if reader is not None:
+        return reader(backup_id, now)
+    path = Path('/usr/local/lib/comic-diary-backup-pull/receipt_receiver.py')
+    if not path.exists():
+        return unknown
+    try:
+        if any(p.is_symlink() for p in (path, *path.parents)):
+            raise ValueError('Linked receipt code')
+        for candidate in [path,*[path.parent/n for n in ('offsite_model.py','offsite_receipts.py','exporter.py')],*path.parents]:
+            info=candidate.lstat()
+            if (not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                    or info.st_uid != 0 or info.st_mode & 0o022):
+                raise ValueError('Untrusted receipt code')
+        sys.path.insert(0, str(path.parent))
+        spec = importlib.util.spec_from_file_location('comic_offsite_receiver', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if not module.POLICY.exists() or not module.SIGNERS.exists():
+            return unknown
+        if read_json(module.POLICY, private=True).get('enabled') is not True:
+            return unknown
+        with module.server_receiver(read_only=True) as receiver:
+            return receiver.copies(backup_id, now)
+    except Exception:
+        return {kind: {'status': 'FAILED', 'reason': 'COPY_RECEIPT_VALIDATION_FAILED'} for kind in ('pc', 'cloud')}
 
 
 def process(current, previous, now, sender):
@@ -174,7 +230,9 @@ def resource_status(now):
         age = now - timestamp(value['at'])
         if age < dt.timedelta(0) or age > dt.timedelta(hours=1):
             raise ValueError('Stale resource report')
+        local = health(BACKUPS, now, timer_active())
         return {'status': value['status'], 'at': value['at'], 'metrics': value['metrics'],
+                'copyVerification': copy_status(local['backup'], now),
                 'lastRunMeasuredFreeDeltaBytes': value.get('freeSpaceDeltaBytes'),
                 'warnings': value.get('warnings', [])}
     except Exception:
@@ -186,6 +244,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Read-only health check; no Telegram delivery')
     parser.add_argument('--resources', action='store_true', help='Read-only Disk Guard resource metrics')
+    parser.add_argument('--copies', action='store_true', help='Separate VPS/PC/cloud verification; no delivery')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError('Root required')
@@ -194,6 +253,10 @@ def main():
         print(json.dumps(resource_status(now), indent=2))
         return 0
     current = health(BACKUPS, now, timer_active())
+    current['copies'] = copy_status(current['backup'], now)
+    if args.copies:
+        print(json.dumps({'vps': current, 'pc': current['copies']['pc'], 'cloud': current['copies']['cloud']}, indent=2))
+        return 0
     if args.check:
         print('KEEPER_HEALTH='+('FAIL; '+','.join(current['problems']) if current['problems'] else 'PASS'))
         return int(bool(current['problems']))

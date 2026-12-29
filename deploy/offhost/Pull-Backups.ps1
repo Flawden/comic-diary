@@ -1,8 +1,15 @@
-param([string]$ConfigPath = (Join-Path $env:LOCALAPPDATA 'ComicDiaryBackup\config.json'))
+﻿param(
+    [string]$ConfigPath = (Join-Path $env:LOCALAPPDATA 'ComicDiaryBackup\config.json'),
+    [string]$OffsiteConfigPath = '',
+    [string]$ReceiptConfigPath = '',
+    [switch]$PreserveExistingCopies
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Pull-Core.ps1')
 $exitCode=0;$lock=$null;$stage=$null;$archive=$null;$log=$null
+# Offsite preparation/activation must not delete existing local backup copies.
+if ($OffsiteConfigPath) { $PreserveExistingCopies=$true }
 function Write-PullLog {
     param([string]$Message)
     $line=([DateTimeOffset]::Now.ToString('o'))+' '+$Message
@@ -74,9 +81,11 @@ try {
         } catch { Write-PullLog ('RETENTION_SKIPPED='+$folder.Name) }
     }
     $ordered=@($candidates | Sort-Object @{Expression='latest';Descending=$true},@{Expression='date';Descending=$true})
-    foreach ($item in @($ordered | Select-Object -Skip 30)) {
-        Remove-Item -LiteralPath $item.folder -Recurse -Force
-        Write-PullLog ('RETENTION_REMOVED='+$item.name)
+    if (-not $PreserveExistingCopies) {
+        foreach ($item in @($ordered | Select-Object -Skip 30)) {
+            Remove-Item -LiteralPath $item.folder -Recurse -Force
+            Write-PullLog ('RETENTION_REMOVED='+$item.name)
+        }
     }
     Write-PullLog ('RESULT=PASS; downloaded='+$downloaded+'; already_verified='+$existing+'; latest='+$inventory.latest)
     Write-PullLog ('DESTINATION='+$root)
@@ -87,5 +96,38 @@ try {
     if ($archive -and (Test-Path -LiteralPath $archive)) { Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue }
     if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
     if ($null -ne $lock) { $lock.Dispose() }
+}
+# Run only after finally released BackupPull's exclusive .pull.lock. The Python
+# client reacquires it along with its own lock; never run two writers together.
+if ($exitCode -eq 0 -and $OffsiteConfigPath) {
+    try {
+        [void](Assert-LocalPath $OffsiteConfigPath)
+        $profileFile=Get-Item -LiteralPath $OffsiteConfigPath -Force
+        if ($profileFile.Length -gt 16384 -or ($profileFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid offsite profile.' }
+        $profile=Get-Content -LiteralPath $OffsiteConfigPath -Raw | ConvertFrom-Json
+        if ($profile.managedBy -ne 'comic-diary-offsite-v1' -or $profile.enabled -ne $true) { throw 'Offsite profile is not activated.' }
+        [void](Assert-LocalPath $profile.pythonExe)
+        $client=Join-Path $PSScriptRoot 'offsite.py'
+        $result=Invoke-TextProcess $profile.pythonExe @($client,'--config',$OffsiteConfigPath,'--authorized-live') -TimeoutSeconds 7200
+        if (($result|ConvertFrom-Json).status -ne 'PASS') { throw 'Offsite verification failed.' }
+        Write-PullLog 'OFFSITE=VERIFIED; receipt delivery has its own acceptance status'
+    } catch {
+        $exitCode=1
+        # Never log provider errors, OAuth responses, config or secret values.
+        Write-PullLog 'OFFSITE=FAILED; local backup files preserved; inspect sanitized offsite state'
+    }
+}
+if ($ReceiptConfigPath) {
+    try {
+        if (-not $OffsiteConfigPath) { throw 'Cloud profile required for receipt scope.' }
+        [void](Assert-LocalPath $ReceiptConfigPath)
+        $profile=Get-Content -LiteralPath $OffsiteConfigPath -Raw | ConvertFrom-Json
+        [void](Assert-LocalPath $profile.pythonExe)
+        $client=Join-Path $PSScriptRoot 'receipt_client.py'
+        $receipt=Invoke-TextProcess $profile.pythonExe @($client,'--config',$ReceiptConfigPath,'--pull-config',$ConfigPath,'--offsite-profile',$OffsiteConfigPath) -TimeoutSeconds 7200
+        $state=($receipt|ConvertFrom-Json).status
+        if ($state -notin @('PASS','OFF')) { throw 'Receipt delivery incomplete.' }
+        Write-PullLog ('RECEIPTS='+$state)
+    } catch { $exitCode=1;Write-PullLog 'RECEIPTS=FAILED; backups preserved; no acknowledgement invented' }
 }
 exit $exitCode

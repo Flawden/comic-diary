@@ -1,0 +1,3 @@
+# Managed by comic-diary-offsite-receipts-v1
+# Empty argument string is intentional: no arguments are authorized.
+flawden ALL=(root) NOPASSWD: NOSETENV: NOLOG_INPUT: NOLOG_OUTPUT: /usr/local/lib/comic-diary-backup-pull/receipt-wrapper ""

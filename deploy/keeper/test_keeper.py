@@ -175,5 +175,61 @@ class TerminalTests(unittest.TestCase):
             os.close(descriptor)
 
 
+class CopyVerificationTests(unittest.TestCase):
+    def test_absent_receiver_is_unknown_not_inferred_from_backup_success(self):
+        now = dt.datetime(2026, 12, 3, 10, tzinfo=dt.timezone.utc)
+        self.assertEqual(keeper.copy_status(None, now)['cloud']['status'], 'UNKNOWN')
+
+    def test_copy_status_changes_use_existing_sender_without_duplicate_notifications(self):
+        now = dt.datetime(2026, 12, 3, 10, tzinfo=dt.timezone.utc)
+        prior = {'problems': [], 'backup': 'backup-20261203T001749Z-1234abcd',
+                 'completedAt': now.isoformat(), 'copies': {'pc': {'status': 'UNKNOWN'}, 'cloud': {'status': 'UNKNOWN'}}}
+        current = dict(prior, copies={'pc': {'status': 'VERIFIED'}, 'cloud': {'status': 'STALE'}})
+        sent = []
+        state, changed = keeper.process(current, prior, now, sent.append)
+        self.assertTrue(changed)
+        self.assertIn('Домашний ПК: VERIFIED', sent[0])
+        self.assertIn('Google Drive: STALE', sent[0])
+        _, changed = keeper.process(current, state, now+dt.timedelta(minutes=15), sent.append)
+        self.assertFalse(changed)
+        self.assertEqual(len(sent), 1)
+
+    def test_arbitrary_copy_labels_and_secret_fields_never_enter_notifications(self):
+        lines = keeper.copy_lines({'pc': {'status': 'SECRET_TOKEN_ABC'},
+                                   'cloud': {'status': 'FAILED', 'reason': 'https://secret.invalid/TOKEN'}})
+        self.assertNotIn('SECRET', lines)
+        self.assertNotIn('secret.invalid', lines)
+        self.assertIn('FAILED', lines)
+
+    def test_three_locations_specific_backup_and_no_fabricated_date(self):
+        now=dt.datetime(2026,12,4,10,tzinfo=dt.timezone.utc)
+        backup='backup-20261204T000000Z-1234abcd'
+        copies={'pc':{'status':'VERIFIED','verifiedAt':now.isoformat()},'cloud':{'status':'FAILED','failedAt':now.isoformat()}}
+        text=keeper.copy_lines(copies,backup)
+        self.assertIn('VPS: VERIFIED',text);self.assertIn(backup,text)
+        self.assertIn('Google Drive: FAILED',text);self.assertEqual(text.count('проверено'),1)
+        self.assertEqual(text,keeper.copy_lines(copies,backup))
+
+    def test_local_failure_still_reports_independent_external_copies(self):
+        now=dt.datetime(2026,12,4,10,tzinfo=dt.timezone.utc)
+        current={'problems':['STALE'],'backup':'backup-20261204T000000Z-1234abcd',
+                 'copies':{'pc':{'status':'VERIFIED'},'cloud':{'status':'UNKNOWN'}}}
+        text,_=keeper.notification(current,{},now)
+        self.assertIn('VPS: STALE',text);self.assertIn('Домашний ПК: VERIFIED',text)
+        self.assertIn('Google Drive: UNKNOWN',text)
+
+    def test_failed_delivery_does_not_acknowledge_copy_change(self):
+        now = dt.datetime(2026, 12, 3, 10, tzinfo=dt.timezone.utc)
+        prior = {'problems': [], 'backup': 'backup-20261203T001749Z-1234abcd',
+                 'completedAt': now.isoformat(), 'copies': {'pc': {'status': 'UNKNOWN'}, 'cloud': {'status': 'UNKNOWN'}}}
+        original = json.loads(json.dumps(prior))
+        current = dict(prior, copies={'pc': {'status': 'VERIFIED'}, 'cloud': {'status': 'VERIFIED'}})
+        def fail(_):
+            raise RuntimeError('synthetic failure')
+        with self.assertRaises(RuntimeError):
+            keeper.process(current, prior, now, fail)
+        self.assertEqual(prior, original)
+
+
 if __name__=='__main__':
     unittest.main()
