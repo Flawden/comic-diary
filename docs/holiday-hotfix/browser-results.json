@@ -1,0 +1,86 @@
+[
+  {
+    "engine": "chromium",
+    "width": 390,
+    "theme": "night",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "chromium",
+    "width": 390,
+    "theme": "paper",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "chromium",
+    "width": 390,
+    "theme": "tea",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "chromium",
+    "width": 1280,
+    "theme": "night",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "chromium",
+    "width": 1280,
+    "theme": "paper",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "chromium",
+    "width": 1280,
+    "theme": "tea",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "theme": "night",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "theme": "paper",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "theme": "tea",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 1280,
+    "theme": "night",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 1280,
+    "theme": "paper",
+    "status": "PASS",
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 1280,
+    "theme": "tea",
+    "status": "PASS",
+    "errors": []
+  }
+]

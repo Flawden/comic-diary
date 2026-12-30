@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: production Compose resolves every AUTH gate OFF and every mail setting empty
+ok 1 - production Compose resolves every AUTH gate OFF and every mail setting empty
+  ---
+  duration_ms: 320.9628
+  type: 'test'
+  ...
+# Subtest: empty switches cannot accidentally enable AUTH
+ok 2 - empty switches cannot accidentally enable AUTH
+  ---
+  duration_ms: 183.3571
+  type: 'test'
+  ...
+# Subtest: explicit synthetic operator settings reach app without running containers
+ok 3 - explicit synthetic operator settings reach app without running containers
+  ---
+  duration_ms: 189.0092
+  type: 'test'
+  ...
+# Subtest: shell configuration overrides the explicitly selected interpolation env file
+ok 4 - shell configuration overrides the explicitly selected interpolation env file
+  ---
+  duration_ms: 188.8983
+  type: 'test'
+  ...
+# Subtest: public example contains the same safe AUTH defaults and one shared Resend key
+ok 5 - public example contains the same safe AUTH defaults and one shared Resend key
+  ---
+  duration_ms: 1.9063
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 963.2456

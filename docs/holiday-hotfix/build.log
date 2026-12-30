@@ -1,0 +1,106 @@
+
+> comic-diary@0.1.0 build
+> next build
+
+▲ Next.js 16.4.5 (Turbopack)
+✓ Running next.config.ts took 39ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1910ms
+  Running TypeScript ...
+  Finished TypeScript in 4.5s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/23) ...
+  Generating static pages using 11 workers (5/23)
+  Generating static pages using 11 workers (11/23)
+  Generating static pages using 11 workers (17/23)
+✓ Generating static pages using 11 workers (23/23) in 378ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /account
+├ ƒ /account/delete
+├ ƒ /activate
+├ ƒ /admin
+├ ƒ /admin/audit
+├ ƒ /admin/beta-participants
+├ ƒ /admin/catalog-import/vk
+├ ƒ /admin/categories
+├ ƒ /admin/comics
+├ ƒ /admin/community
+├ ƒ /admin/invitations
+├ ƒ /admin/teahouse-notes
+├ ƒ /admin/users
+├ ƒ /api/account/appearance
+├ ƒ /api/account/avatar
+├ ƒ /api/account/delete
+├ ƒ /api/account/email-verification/redeem
+├ ƒ /api/account/email-verification/request
+├ ƒ /api/account/export
+├ ƒ /api/account/password
+├ ƒ /api/account/profile
+├ ƒ /api/account/workspace-access
+├ ƒ /api/admin/catalog-import/vk/discovery
+├ ƒ /api/admin/catalog-import/vk/import
+├ ƒ /api/admin/catalog-import/vk/preview
+├ ƒ /api/admin/catalog-import/vk/reconciliation
+├ ƒ /api/admin/catalog-import/vk/snapshot
+├ ƒ /api/admin/catalog/categories
+├ ƒ /api/admin/catalog/comics
+├ ƒ /api/admin/catalog/comics/[id]/chapters
+├ ƒ /api/admin/catalog/comics/[id]/presentation
+├ ƒ /api/admin/catalog/comics/[id]/reading
+├ ƒ /api/admin/catalog/comics/[id]/volumes
+├ ƒ /api/admin/community/comments
+├ ƒ /api/admin/invitations
+├ ƒ /api/admin/invitations/[id]/revoke
+├ ƒ /api/admin/media/covers
+├ ƒ /api/admin/media/whole-scenes
+├ ƒ /api/admin/security/activation-dispatch
+├ ƒ /api/admin/site-access
+├ ƒ /api/admin/teahouse-notes
+├ ƒ /api/admin/users/[id]
+├ ƒ /api/admin/users/[id]/appearance
+├ ƒ /api/admin/users/[id]/lifecycle
+├ ƒ /api/auth/activate/redeem
+├ ƒ /api/auth/activate/request
+├ ƒ /api/auth/invitations/inspect
+├ ƒ /api/auth/invitations/register
+├ ƒ /api/auth/login
+├ ƒ /api/auth/logout
+├ ƒ /api/auth/password-reset/redeem
+├ ƒ /api/auth/password-reset/request
+├ ƒ /api/auth/register
+├ ƒ /api/comics/[id]/chapters
+├ ƒ /api/community/chapter-rating
+├ ƒ /api/community/comments
+├ ƒ /api/community/comments/[id]
+├ ƒ /api/community/comments/[id]/reports
+├ ƒ /api/community/reviews
+├ ƒ /api/community/reviews/[id]
+├ ƒ /api/community/reviews/[id]/moderation
+├ ƒ /api/community/reviews/[id]/reaction
+├ ƒ /api/community/reviews/history
+├ ƒ /api/health/ready
+├ ƒ /api/library/private-titles
+├ ƒ /api/library/reading-state
+├ ƒ /api/library/updates
+├ ƒ /api/library/whole-progress
+├ ƒ /beta-wait
+├ ƒ /comics/[slug]
+├ ƒ /design-system
+├ ƒ /forgot-password
+├ ƒ /library
+├ ƒ /login
+├ ƒ /media/avatars/[filename]
+├ ƒ /media/covers/[filename]
+├ ƒ /register
+├ ƒ /reset-password
+└ ƒ /updates
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand

@@ -93,6 +93,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Seasonal hotfix runtime flags and route exclusions
+        run: node --import tsx --test src/shared/holiday/config.test.ts src/shared/holiday/snow.test.ts
+
       - name: INFRA-CI-01 complete diff and release boundary tests
         run: python3 -m unittest discover -s deploy/ci -p 'test*.py' -v
 
