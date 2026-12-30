@@ -1,7 +1,11 @@
 /** Adapted from the owner's dracoteka-snow-code.txt. No globals or dependencies. */
-export function mountSnow(canvas: HTMLCanvasElement): () => void {
+export type SnowSettings={density:number;speed:number};
+export type SnowController=(()=>void)&{update:(settings:SnowSettings)=>void};
+export function snowCount(width:number,height:number,density:number){return Math.min(width<650?52:125,Math.max(0,Math.round(Math.max(28,Math.round(width*height/11000))*Math.max(.25,Math.min(2,density)))));}
+export function mountSnow(canvas: HTMLCanvasElement,initial:SnowSettings={density:1,speed:1}):SnowController {
+  let settings=initial;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return () => {};
+  if (!ctx) return Object.assign(()=>{},{update:()=>{}});
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let width = 0, height = 0, frame = 0, last = 0, drawn = 0, running = false;
   let flakes: ReturnType<typeof flake>[] = [];
@@ -17,7 +21,7 @@ export function mountSnow(canvas: HTMLCanvasElement): () => void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-    flakes = Array.from({ length: Math.min(width < 650 ? 52 : 125, Math.max(28, Math.round(width * height / 11000))) }, () => flake(true));
+    flakes = Array.from({ length: snowCount(width,height,settings.density) }, () => flake(true));
   }
   function draw(now: number) {
     if (!running) return;
@@ -27,9 +31,9 @@ export function mountSnow(canvas: HTMLCanvasElement): () => void {
     last = drawn = now;
     ctx!.clearRect(0, 0, width, height); ctx!.fillStyle = "#fff";
     for (let i = 0; i < flakes.length; i++) {
-      let f = flakes[i]; f.phase += dt * f.sway;
-      f.x += (3.9 + f.drift + Math.sin(f.phase) * 8) * dt;
-      f.y += f.fall * dt;
+      let f = flakes[i]; f.phase += dt * f.sway * settings.speed;
+      f.x += (3.9 + f.drift + Math.sin(f.phase) * 8) * dt * settings.speed;
+      f.y += f.fall * dt * settings.speed;
       if (f.y - f.radius > height) f = flakes[i] = flake();
       if (f.x < -10) f.x = width + 8;
       if (f.x > width + 10) f.x = -8;
@@ -52,9 +56,9 @@ export function mountSnow(canvas: HTMLCanvasElement): () => void {
   document.addEventListener("visibilitychange", sync);
   motion.addEventListener("change", sync);
   sync();
-  return () => {
+  return Object.assign(() => {
     stop(); window.removeEventListener("resize", resize);
     document.removeEventListener("visibilitychange", sync);
     motion.removeEventListener("change", sync);
-  };
+  },{update(next:SnowSettings){const density=Math.max(.25,Math.min(2,next.density)),speed=Math.max(.5,Math.min(2,next.speed));const changed=density!==settings.density;settings={density,speed};if(changed)resize();}});
 }
