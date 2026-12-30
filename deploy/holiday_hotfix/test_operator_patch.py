@@ -71,5 +71,15 @@ class OperatorTests(unittest.TestCase):
             bad=copy.deepcopy(record);bad[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):authority_candidate(bad,OLD,NEW,'d'*32)
 
+    def test_explicit_revision_overrides_preserved_env_file_build_pin_only(self):
+        current=self.compose();before=copy.deepcopy(current)
+        new=compose_candidate(current,OLD,REF,False,revision='e'*40)
+        self.assertEqual(new['services']['app']['environment']['COMIC_DIARY_BUILD_SHA'],'e'*40)
+        del new['services']['app']['environment']['COMIC_DIARY_BUILD_SHA']
+        self.assertEqual(new,compose_candidate(current,OLD,REF,False))
+        self.assertEqual(current,before)
+        for revision in ['',True,'moving:master','f'*39]:
+            with self.subTest(revision=revision),self.assertRaises(ValueError):compose_candidate(current,OLD,REF,False,revision=revision)
+
 
 if __name__=='__main__':unittest.main()

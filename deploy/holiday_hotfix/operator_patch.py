@@ -12,7 +12,7 @@ def require(condition):
     if not condition:raise ValueError('EXACT_REVIEWED_OPERATOR_STATE_REQUIRED')
 
 
-def compose_candidate(current, old_ref, new_ref, enabled):
+def compose_candidate(current, old_ref, new_ref, enabled, revision=None):
     require(type(enabled) is bool and isinstance(old_ref,str) and (ID.fullmatch(old_ref) or REF.fullmatch(old_ref)) and isinstance(new_ref,str) and REF.fullmatch(new_ref))
     require(isinstance(current,dict))
     services=current.get('services')
@@ -25,6 +25,9 @@ def compose_candidate(current, old_ref, new_ref, enabled):
     candidate['services']['app']['image']=new_ref
     for key in ['HOLIDAY_SNOW_ENABLED','HOLIDAY_GARLAND_ENABLED']:
         candidate['services']['app']['environment'][key]='true' if enabled else 'false'
+    if revision is not None:
+        require(isinstance(revision,str) and re.fullmatch(r'[a-f0-9]{40}',revision))
+        candidate['services']['app']['environment']['COMIC_DIARY_BUILD_SHA']=revision
     return candidate
 
 def pin_candidate(source, old_id, new_id):
