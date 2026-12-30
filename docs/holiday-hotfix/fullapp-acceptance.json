@@ -1,0 +1,128 @@
+{
+  "status": "PASS",
+  "scenarios": 12,
+  "pageVisits": 84,
+  "results": [
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "night",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "paper",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "tea",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "night",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "paper",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "tea",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "night",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "paper",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "tea",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "night",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "paper",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "tea",
+      "status": "PASS",
+      "pages": 5,
+      "adminEffectsOff": true,
+      "runtimeOffSameBuild": true
+    }
+  ],
+  "syntheticCounts": {
+    "users": 1,
+    "books": 2,
+    "library": 1
+  },
+  "runtimeRole": {
+    "rolsuper": false,
+    "rolcreatedb": false,
+    "rolcreaterole": false
+  },
+  "noBusinessWrites": true,
+  "guestBetaGateUnchanged": true,
+  "sameBuildRuntimeOnOff": true
+}

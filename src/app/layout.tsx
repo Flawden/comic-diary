@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/shared/components/shell";
 
 import "./globals.css";
+import "@/shared/holiday/holiday.css";
+import { holidayOptions } from "@/shared/holiday/config";
 
 export function generateMetadata(): Metadata {
   const staging = process.env.COMIC_DIARY_DEPLOYMENT_ENV === "staging";
@@ -32,7 +34,7 @@ export default async function RootLayout({
             STAGE · Тестовая среда · Данные тестовые · Письма не отправляются
           </aside>
         )}
-        <AppShell>
+        <AppShell holiday={holidayOptions(process.env)}>
           {children}
         </AppShell>
       </body>

@@ -1734,3 +1734,7 @@ See `docs/operations/br02-production-smoke.md`.
 ## Community Platform & Closed Beta — 08.11.2026
 
 [План закрытой беты, уровней, валюты, магазина, иллюстраций и локализации](docs/roadmaps/COMMUNITY-PLATFORM-2026-11-08.md)
+
+## Holiday production hotfix — frozen lane preparation
+
+Approved holiday product e8eb690 remains isolated from unfinished staging. Bounded admission, actual-image Linux browser QA, manual immutable-candidate publication/recheck and operator rollback/pin handoff prepared. Ordinary production HOLD and existing required checks retained; no merge/publication/live installation executed. Local intermediate image QA abccbb2:12scenarios/84page visits/58migration hashes PASS. Final Draft PR requires its own CI/image receipt. Production enablement remains pending acceptance of the prepared lane/window. Reader OFF; no ACHIEVEMENTS-02D or candidate1.0 release. [Lane](docs/holiday-hotfix/HOTFIX-LANE.md), [operator window](docs/holiday-hotfix/OPERATOR-WINDOW.md).

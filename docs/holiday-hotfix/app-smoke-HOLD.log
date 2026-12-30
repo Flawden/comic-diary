@@ -1,0 +1,36 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
++ [
++   'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
++   'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
++   'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
++   'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
++   'Failed to load resource: the server responded with a status of 503 (Service Unavailable)'
++ ]
+- []
+
+    at file:///C:/Users/Atell/.codex/worktrees/holiday-hotfix/comic-diary/scripts/holiday-app-smoke.mjs:17:69 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    'Failed to load resource: the server responded with a status of 503 (Service Unavailable)'
+  ],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.19.0

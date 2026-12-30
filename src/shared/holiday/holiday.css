@@ -1,0 +1,38 @@
+.holiday-public { display: contents; }
+.holiday-public[data-holiday-garland="true"] .holiday-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/holiday/garland.png") center / 100% 100% no-repeat;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.holiday-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  z-index: 20;
+}
+.holiday-snow[hidden] { display: none; }
+.holiday-snow-toggle {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 21;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.holiday-snow-toggle:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 3px; }
+@media (max-width: 767px) {
+  .holiday-snow-toggle { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-snow, .holiday-snow-toggle { display: none; }
+}
