@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {createPreferenceStore,defaults,legacyPreferenceKey,normalizePreferences,preferenceKey} from './preferences';
 import {holidayPalettes} from './palettes';
 test('all twelve owner palettes have stable names/order/colours, including repeated colours',()=>{
+ const reference=JSON.parse(readFileSync(new URL('../../../docs/holiday-hotfix02/REFERENCES.json',import.meta.url),'utf8'));
+ assert.deepEqual(holidayPalettes,reference.palettes,'all owner names and colours, without deduplication');
  assert.deepEqual(holidayPalettes.map(p=>p.id),['classic','traditional','gold','redgreen','redgold','winter','aurora','purple','candy','warm','rainbow','dragon']);
  assert.equal(holidayPalettes[0].name,'Уютное Рождество');assert.equal(holidayPalettes[11].name,'Белый Дракон');assert.equal(holidayPalettes[3].colors.length,5);
  for(const p of holidayPalettes)for(const color of p.colors)assert.match(color,/^#[a-f0-9]{6}$/);

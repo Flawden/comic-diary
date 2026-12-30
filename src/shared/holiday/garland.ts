@@ -31,7 +31,15 @@ export function mountGarlands(root:HTMLElement,initial:HolidayPreferences){
    const wire=document.createElement('canvas');wire.className='holiday-wire';const dpr=Math.min(1.5,window.devicePixelRatio||1);wire.width=Math.ceil(w*dpr);wire.height=Math.ceil(h*dpr);overlay.appendChild(wire);
    const ctx=wire.getContext('2d');if(ctx){ctx.scale(dpr,dpr);const steps=Math.min(1024,Math.ceil(path.total/3));ctx.beginPath();for(let i=0;i<=steps;i++){const [x,y]=path.point(i/steps*path.total);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}ctx.closePath();ctx.strokeStyle='#263c2e';ctx.lineWidth=2;ctx.stroke();}
    const palette=holidayPalettes.find(p=>p.id===settings.palette)??holidayPalettes[0];
-   for(let i=0;i<count;i++){const d=(i+.5)*path.total/count,[x,y]=path.point(d),[a,b]=path.point(d-.7),[c,f]=path.point(d+.7),bulb=document.createElement('i');bulb.className='holiday-bulb';bulb.style.left=x+'px';bulb.style.top=y+'px';bulb.style.setProperty('--holiday-color',palette.colors[i%palette.colors.length]);bulb.style.setProperty('--holiday-rotation',(Math.atan2(f-b,c-a)*180/Math.PI+Math.sin(i*2.4)*16)+'deg');bulb.style.animationDuration=(4+(i%5)*.35)+'s';bulb.style.animationDelay=(-i*.23)+'s';overlay.appendChild(bulb);}
+   for(let i=0;i<count;i++){
+    const d=(i+.5)*path.total/count,[x,y]=path.point(d),[a,b]=path.point(d-.7),[c,f]=path.point(d+.7);
+    const color=palette.colors[i%palette.colors.length],rotation=Math.atan2(f-b,c-a)+Math.sin(i*2.4)*16*Math.PI/180;
+    // Bake the stationary halo into the existing bounded wire bitmap. Blurring every
+    // animated CSS bulb repaints its backdrop in Firefox when snow is also visible.
+    // Only the filament opacity animates; configuration/resize redraws this halo.
+    if(ctx){ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=settings.glow*dpr;ctx.globalAlpha=.65;ctx.beginPath();ctx.ellipse(0,settings.size*.69,settings.size*.5,settings.size*.69,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+    const bulb=document.createElement('i');bulb.className='holiday-bulb';bulb.style.left=x+'px';bulb.style.top=y+'px';bulb.style.setProperty('--holiday-color',color);bulb.style.setProperty('--holiday-rotation',(rotation*180/Math.PI)+'deg');bulb.style.animationDuration=(4+(i%5)*.35)+'s';bulb.style.animationDelay=(-i*.23)+'s';overlay.appendChild(bulb);
+   }
   }
  }
  function schedule(){if(!frame&&!destroyed&&!document.hidden)frame=requestAnimationFrame(layout);}
