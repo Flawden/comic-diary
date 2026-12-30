@@ -58,6 +58,12 @@ Initial published-port attempts failed as isolated QA environment diagnostics; t
 
 ## Independent review closure
 
+## CI environment corrections (retained failures)
+
+CI739 for cce3fb1 is not PASS. Verify could not read pinned e8eb690 because that existing checkout was shallow; a new failing workflow contract now requires fetch-depth0, and the exact generated extension provides it without weakening tests. Image QA built both images but failed at private fixture access in the Linux controller. The controller now explicitly uses the host fixture owner's UID/GID (Windows Docker Desktop fallback0:0), retaining mode0600, cap-dropALL and network isolation. New owner-mapping negative/positive tests pin this requirement. Final current-head CI is required to confirm the correction; the old failed jobs are not rerun or relabelled as successful. Safe Docker diagnostics emit only operation/status and known errno codes, never fixture contents.
+
+### Review findings
+
 One fresh read-only review of e7642d7..7480590 found no Critical issue and two Important defects: upload-artifact excluded hidden .qa files, and OFF catalogue acceptance could pass after a redirect. Both received failing regression tests and fixes: explicitly allow hidden files on the exact public-artifact allowlist, fail missing artifacts, and require HTTP200, exact catalogue URL and both synthetic titles for ON/OFF. Negative redirect/missing-content cases run in mandatory Node contracts. The author also closed the independently acknowledged third authority-marker image binding with pure patch tests. Final-head remote CI must still exercise the corrected image/receipt path.
 
 Deferred Minor in the frozen product: if localStorage.getItem succeeds but setItem fails (e.g. quota exceeded), the snow pause button may not persist/apply its in-memory preference. Normal storage, fully unavailable storage, reduced-motion and global server switches are separate cases. No product-source change was silently made in this release-policy task. Record this limitation for owner acceptance or a separately reviewed minimal product fix before live release; no claim that the corner case was fixed.

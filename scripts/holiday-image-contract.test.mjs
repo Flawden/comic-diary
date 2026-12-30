@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {qaRoot,qaContainer,qaImage,requireCatalogue} from './holiday-qa-target.mjs';
+import {qaRoot,qaContainer,qaImage,requireCatalogue,qaControllerUser} from './holiday-qa-target.mjs';
 
 test('disposable image QA refuses working paths, containers, tags and other registries',()=>{
  const id='12345678-1234-1234-1234-123456789abc';
@@ -22,6 +22,15 @@ test('OFF catalogue acceptance rejects redirects and missing or substituted cont
    [200,'http://127.0.0.1:3199/',['Зимняя тестовая история','Other']],[200,'http://127.0.0.1:3198/',titles]]){
    assert.throws(()=>requireCatalogue(status,url,'http://127.0.0.1:3199',names));
  }
+});
+
+test('caps-dropped controller uses fixture owner UID/GID rather than bypassing private file permissions',()=>{
+ assert.equal(qaControllerUser(1001,1001),'1001:1001');
+ assert.equal(qaControllerUser(1000,1002),'1000:1002');
+ assert.equal(qaControllerUser(undefined,undefined),'0:0');
+ for(const [uid,gid]of [[-1,1001],[1001,-1],['1001',1001],[1001,undefined],[NaN,1001],[true,1001]])assert.throws(()=>qaControllerUser(uid,gid));
+ const script=readFileSync('scripts/holiday-image-qa.mjs','utf8');
+ assert.ok(script.includes("'--user',qaControllerUser"));
 });
 
 test('actual-image acceptance has no source rebuild or production deployment capability',()=>{

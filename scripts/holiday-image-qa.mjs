@@ -4,12 +4,19 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {qaRoot,qaImage} from './holiday-qa-target.mjs';
+import {qaRoot,qaImage,qaControllerUser} from './holiday-qa-target.mjs';
 
 const image=qaImage(process.env.HOLIDAY_QA_IMAGE);
 const controller=qaImage(process.env.HOLIDAY_QA_CONTROLLER);
 assert.match(controller,/^sha256:[a-f0-9]{64}$/);
-function command(args){return execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:600000}).trim();}
+function command(args){
+ try{return execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:600000}).trim();}
+ catch(error){
+  const codes=[...new Set(String(error.stderr??'').match(/\b(?:EACCES|ENOENT|EPERM|ECONNREFUSED|ETIMEDOUT)\b/g)??[])];
+  console.error(JSON.stringify({code:'ISOLATED_DOCKER_COMMAND_FAILED',operation:args[0],status:error.status??null,diagnosticCodes:codes}));
+  throw Error('ISOLATED_DOCKER_COMMAND_FAILED:'+args[0]);
+ }
+}
 function inspect(name){return JSON.parse(command(['inspect',name]))[0];}
 const identity=JSON.parse(execFileSync(process.platform==='win32'?'python':'python3',['deploy/holiday_hotfix/policy.py','source'],{encoding:'utf8'}));
 const imageInfo=JSON.parse(command(['image','inspect',image]))[0];
@@ -30,6 +37,7 @@ await writeFile(root+'/connection.json',JSON.stringify({url:ownerUrl}),{mode:0o6
 await writeFile(root+'/migration.env','DATABASE_URL='+ownerUrl+'\n',{mode:0o600});
 function control(args){
  return command(['run','--rm','--label','dracoteka.scope=holiday-isolated-qa','--network','container:'+db,
+   '--user',qaControllerUser(process.getuid?.(),process.getgid?.()),
    '--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--shm-size','256m','--tmpfs','/tmp:rw,noexec,nosuid,size=512m',
    '--mount',`type=bind,source=${resolve(root)},target=/qa/${root}`,
    '--env','HOLIDAY_QA_ROOT='+root,'--env','HOLIDAY_QA_CONTAINER='+db,'--env','HOLIDAY_QA_CONTROLLER_MODE=true',

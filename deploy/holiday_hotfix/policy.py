@@ -100,6 +100,10 @@ def render_workflow(original):
         return value.replace(old,new)
     result=replace_once(original,'      - name: INFRA-CI-01 complete diff and release boundary tests',
         "      - name: Frozen holiday admission policy and isolated image guards\n        run: |\n          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v\n          node --test scripts/holiday-image-contract.test.mjs\n\n      - name: INFRA-CI-01 complete diff and release boundary tests")
+    old_verify=job(result,'verify')
+    new_verify=replace_once(old_verify,'      - name: Checkout repository\n        uses: actions/checkout@v5',
+        '      - name: Checkout repository\n        uses: actions/checkout@v5\n        with:\n          fetch-depth: 0')
+    result=replace_once(result,old_verify,new_verify)
     old_gate=job(result,'staging-release-gate')
     new_gate=replace_once(old_gate,'    needs: [classify]','    needs: [classify, holiday-acceptance]')
     old_if="        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221'"

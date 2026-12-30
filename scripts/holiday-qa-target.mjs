@@ -18,3 +18,9 @@ export function requireCatalogue(status, finalUrl, origin, titles) {
   throw Error('REAL_SYNTHETIC_CATALOGUE_REQUIRED');
  }
 }
+
+export function qaControllerUser(uid, gid) {
+ if(uid===undefined&&gid===undefined)return '0:0'; // Docker Desktop's non-POSIX host mapping.
+ if(!Number.isInteger(uid)||!Number.isInteger(gid)||uid<0||gid<0||uid>2147483647||gid>2147483647)throw Error('HOST_FIXTURE_OWNER_REQUIRED');
+ return `${uid}:${gid}`;
+}

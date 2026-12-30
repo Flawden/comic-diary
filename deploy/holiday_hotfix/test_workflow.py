@@ -12,6 +12,7 @@ class WorkflowTests(unittest.TestCase):
         original=subprocess.check_output(['git','show',policy.PRODUCT+':.github/workflows/ci.yml'],cwd=ROOT).decode()
         candidate=(ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8')
         self.assertEqual(candidate,policy.render_workflow(original))
+        self.assertIn('fetch-depth: 0',policy.job(candidate,'verify'),'pinned historical product fixture must exist on the Verify runner')
         for name in ['publish','deploy','deploy-staging']:
             self.assertEqual(policy.job(candidate,name),policy.job(original,name))
         qa=policy.job(candidate,'holiday-acceptance')
