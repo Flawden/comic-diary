@@ -26,9 +26,10 @@ try{
     const raf=window.requestAnimationFrame.bind(window),cancel=window.cancelAnimationFrame.bind(window),pending=new Set();window.__holidayQa={pending};
     window.requestAnimationFrame=cb=>{let id;id=raf(t=>{pending.delete(id);cb(t);});pending.add(id);return id;};window.cancelAnimationFrame=id=>{pending.delete(id);cancel(id);};
    });
-   const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
+   const p=await c.newPage();p.setDefaultTimeout(15000);p.setDefaultNavigationTimeout(30000);p.on('pageerror',e=>errors.push(e.message));p.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
    const visit=async url=>{pageVisits++;return p.goto(url,{waitUntil:'networkidle'});},reload=async()=>{pageVisits++;await p.reload({waitUntil:'networkidle'});};
    const response=await visit(origin+'/');catalogue(response.status(),p.url(),await p.locator('.catalog-book h3').allTextContents());
+   await p.locator('.catalog-book').first().scrollIntoViewIfNeeded();
    const button=p.getByRole('button',{name:/Праздничное оформление/}),dialog=p.getByRole('dialog',{name:'❄ Праздничное оформление'});
    await button.click();await dialog.waitFor();assert.equal(await dialog.getByRole('radio').count(),13);
    const bounds=await dialog.boundingBox(),triggerBounds=await button.boundingBox();assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width+1&&bounds.y+bounds.height<=triggerBounds.y-7);assert.ok(triggerBounds.y+triggerBounds.height<=900-(width<768?76:12)+1);assert.equal(await dialog.evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
@@ -47,7 +48,7 @@ try{
    await p.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));await p.waitForFunction(()=>[...document.querySelectorAll('.holiday-palette-overlay')].every(e=>{const r=e.getBoundingClientRect();return r.bottom>=0&&r.top<=innerHeight;}));await p.evaluate(()=>window.scrollTo(0,0));
    await p.screenshot({path:root+`/screenshots/${engine}-${width}-${theme}-catalog.png`,fullPage:true});
    // Every cover remains a live link; decorations never become a pointer target.
-   const href=await p.locator('.catalog-book a').first().getAttribute('href');await p.locator('.catalog-book a').first().click();await p.waitForURL(origin+href);assert.equal(await p.locator('.holiday-snow').count(),1);
+   const href=await p.locator('.catalog-book a').first().getAttribute('href');pageVisits++;await p.locator('.catalog-book a').first().click();await p.waitForURL(origin+href);assert.equal(await p.locator('.holiday-snow').count(),1);
    await visit(origin+'/library');await button.waitFor();await visit(origin+'/updates');await button.waitFor();await visit(origin+'/comics/'+f.slug);await button.waitFor();
    // Write quota failure while reads succeed must not override in-memory choices.
    await button.click();await p.evaluate(()=>{Storage.prototype.setItem=function(){throw new DOMException('QA quota denied','QuotaExceededError');};});await dialog.getByRole('checkbox',{name:'Включить снег',exact:true}).uncheck();assert.equal(await p.locator('.holiday-snow').count(),0);await dialog.getByRole('checkbox',{name:'Включить снег',exact:true}).check();assert.equal(await p.locator('.holiday-snow').count(),1);
@@ -55,7 +56,7 @@ try{
    await dialog.getByRole('button',{name:'Сбросить настройки',exact:true}).click();await p.waitForFunction(()=>!document.querySelector('.holiday-palette-overlay'));assert.match(await p.locator('.holiday-cover').first().evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/holiday\/garland.png/);
    await visit(origin+'/admin');assert.equal(await p.locator('.holiday-controls,.holiday-snow,.holiday-palette-overlay').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
    const offResponse=await visit(off+'/');catalogue(offResponse.status(),p.url(),await p.locator('.catalog-book h3').allTextContents(),off);assert.equal(await p.locator('.holiday-controls,.holiday-snow,.holiday-palette-overlay').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
-   const performanceOff=await sampleFrames(p);
+   await p.locator('.catalog-book').first().scrollIntoViewIfNeeded();const performanceOff=await sampleFrames(p);
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);results.push({engine,width,theme,status:'PASS',frameIntervals:{on:performanceOn,off:performanceOff},palettes:12,minMaxControls:5,hiddenAndMotion:true,storageFallback:true,originalRestored:true,offSameImage:true});
   }finally{await c.close();}
  }
