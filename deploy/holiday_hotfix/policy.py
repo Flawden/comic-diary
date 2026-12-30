@@ -88,7 +88,7 @@ def control_path(path):
     if not re.fullmatch(r'[A-Za-z0-9_./-]+', path) or '..' in path.split('/'):
         return False
     return (path in CONTROL_FILES or
-            bool(re.fullmatch(r'deploy/holiday_hotfix/(policy|registry|run_image_qa|test_[a-z0-9_]+)\.py', path)) or
+            bool(re.fullmatch(r'deploy/holiday_hotfix/(policy|registry|operator_patch|run_image_qa|test_[a-z0-9_]+)\.py', path)) or
             bool(re.fullmatch(r'docs/holiday-hotfix/[A-Za-z0-9_.-]+\.(md|json|png|log)', path)))
 
 

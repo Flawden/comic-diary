@@ -1,0 +1,46 @@
+"""Pure reviewed patch construction. No filesystem, Docker, SSH or live execution."""
+import ast
+import copy
+import re
+
+
+ID=re.compile(r'sha256:[a-f0-9]{64}')
+REF=re.compile(r'ghcr\.io/flawden/comic-diary@sha256:[a-f0-9]{64}')
+
+
+def require(condition):
+    if not condition:raise ValueError('EXACT_REVIEWED_OPERATOR_STATE_REQUIRED')
+
+
+def compose_candidate(current, old_ref, new_ref, enabled):
+    require(type(enabled) is bool and isinstance(old_ref,str) and (ID.fullmatch(old_ref) or REF.fullmatch(old_ref)) and isinstance(new_ref,str) and REF.fullmatch(new_ref))
+    require(isinstance(current,dict))
+    services=current.get('services')
+    require(isinstance(services,dict) and set(services)=={'db','app','proxy'})
+    app=current['services']['app'];require(isinstance(app,dict) and app.get('image')==old_ref)
+    env=app.get('environment');require(isinstance(env,dict))
+    reader=env.get('READER_MVP_ENABLED')
+    require(reader is False or type(reader) is str and reader=='false')
+    candidate=copy.deepcopy(current)
+    candidate['services']['app']['image']=new_ref
+    for key in ['HOLIDAY_SNOW_ENABLED','HOLIDAY_GARLAND_ENABLED']:
+        candidate['services']['app']['environment'][key]='true' if enabled else 'false'
+    return candidate
+
+def pin_candidate(source, old_id, new_id):
+    require(isinstance(source,str) and isinstance(old_id,str) and isinstance(new_id,str) and ID.fullmatch(old_id) and ID.fullmatch(new_id))
+    tree=ast.parse(source)
+    assignments=[node for node in tree.body if isinstance(node,ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],ast.Name) and node.targets[0].id=='APP']
+    require(len(assignments)==1)
+    value=assignments[0].value
+    if isinstance(value,ast.Dict):
+        selected=[v for k,v in zip(value.keys,value.values) if isinstance(k,ast.Constant) and k.value=='production']
+        require(len(selected)==1);value=selected[0]
+    require(isinstance(value,ast.Constant) and value.value==old_id and value.lineno==value.end_lineno)
+    lines=source.splitlines(keepends=True);line=lines[value.lineno-1]
+    encoded=line.encode('utf-8');start=value.col_offset;end=value.end_col_offset
+    lines[value.lineno-1]=(encoded[:start]+repr(new_id).encode()+encoded[end:]).decode('utf-8')
+    result=''.join(lines)
+    value.value=new_id
+    require(ast.dump(tree,include_attributes=False)==ast.dump(ast.parse(result),include_attributes=False))
+    return result

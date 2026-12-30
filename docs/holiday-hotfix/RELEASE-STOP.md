@@ -1,5 +1,7 @@
 # Holiday hotfix — release admission STOP
 
+**Historical stop, followed by approved preparation:** the owner subsequently authorized preparing the bounded lane. Its implementation and operator handoff are now described in [HOTFIX-LANE.md](HOTFIX-LANE.md). Existing master/live production remain held until that policy/candidate is accepted and a live window authorized; statements below describe the pre-extension baseline.
+
 ## Current state
 
 The requested visual hotfix is implemented and local full-application QA is now PASS. Production and staging remain unchanged, both effects remain OFF in production. No merge, publication, deployment or server configuration change has occurred. General RELEASE HOLD remains active.
