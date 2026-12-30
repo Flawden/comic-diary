@@ -4,7 +4,8 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import pg from 'pg';
-const root='.qa/holiday/fullapp';
+import {qaRoot} from './holiday-qa-target.mjs';
+const root=qaRoot(process.env.HOLIDAY_QA_ROOT??'.qa/holiday/fullapp');
 const fixture=JSON.parse(await readFile(root+'/fixture-private.json','utf8'));
 const u=new URL(fixture.runtimeUrl);assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'15479');assert.equal(u.pathname,'/holiday_qa');assert.equal(u.username,'holiday_runtime');
 const pool=new pg.Pool({connectionString:fixture.runtimeUrl});
@@ -15,7 +16,7 @@ try{
  const role=(await pool.query('SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user')).rows[0];assert.deepEqual(role,{rolsuper:false,rolcreatedb:false,rolcreaterole:false});
  const before=(await pool.query('SELECT (SELECT count(*)::int FROM users) users,(SELECT count(*)::int FROM comics) books,(SELECT count(*)::int FROM user_comics) library')).rows[0];
  for(const engine of ['chromium','firefox']){
-  const browser=await(engine==='chromium'?chromium.launch({channel:'msedge',headless:true}):firefox.launch({headless:true,...(process.env.HOLIDAY_FIREFOX?{executablePath:process.env.HOLIDAY_FIREFOX}:{})}));
+  const browser=await(engine==='chromium'?chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})}):firefox.launch({headless:true,...(process.env.HOLIDAY_FIREFOX?{executablePath:process.env.HOLIDAY_FIREFOX}:{})}));
   try{
    for(const width of [390,1280]) for(const theme of ['night','paper','tea']){
     const c=await browser.newContext({viewport:{width,height:900}});const errors=[],external=[];

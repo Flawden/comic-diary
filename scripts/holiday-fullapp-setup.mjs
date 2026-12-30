@@ -4,17 +4,24 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import pg from 'pg';
 import sharp from 'sharp';
-const root='.qa/holiday/fullapp';
+import {qaRoot,qaContainer,qaImage} from './holiday-qa-target.mjs';
+const root=qaRoot(process.env.HOLIDAY_QA_ROOT??'.qa/holiday/fullapp');
 const {url}=JSON.parse(await readFile(root+'/connection.json','utf8'));
 const u=new URL(url);assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'15479');assert.equal(u.username,'holiday_qa');assert.equal(u.pathname,'/holiday_qa');
-const inspection=JSON.parse(execFileSync('docker',['inspect','dracoteka-holiday-qa'],{encoding:'utf8'}))[0];
+const inspection=JSON.parse(execFileSync('docker',['inspect',qaContainer(process.env.HOLIDAY_QA_CONTAINER??'dracoteka-holiday-qa')],{encoding:'utf8'}))[0];
 assert.equal(inspection.Config.Labels['dracoteka.scope'],'holiday-isolated-qa');
 const pool=new pg.Pool({connectionString:url});
 try{
  assert.equal((await pool.query('SELECT current_database() n')).rows[0].n,'holiday_qa');
  assert.equal((await pool.query("SELECT current_setting('server_version_num')::int/10000 n")).rows[0].n,17);
  assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0,'fresh isolated DB only');
- execFileSync(process.execPath,['scripts/migrate-production.mjs'],{env:{...process.env,DATABASE_URL:url},stdio:['ignore','pipe','pipe']});
+ if(process.env.HOLIDAY_QA_IMAGE){
+  const image=qaImage(process.env.HOLIDAY_QA_IMAGE),network=process.env.HOLIDAY_QA_NETWORK;
+  assert.match(network??'',/^holiday-image-[a-f0-9-]{36}$/);
+  const inside=new URL(url);inside.hostname='holiday-db';inside.port='5432';
+  await writeFile(root+'/migration.env','DATABASE_URL='+inside.href+'\n',{mode:0o600});
+  execFileSync('docker',['run','--rm','--network',network,'--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--env-file',root+'/migration.env',image,'node','scripts/migrate-production.mjs'],{stdio:['ignore','pipe','pipe']});
+ }else execFileSync(process.execPath,['scripts/migrate-production.mjs'],{env:{...process.env,DATABASE_URL:url},stdio:['ignore','pipe','pipe']});
  const pass=randomBytes(24).toString('base64url');
  const token=randomBytes(32).toString('base64url');
  const name=randomUUID();
@@ -35,6 +42,6 @@ try{
  await pool.query('GRANT SELECT ON ALL TABLES IN SCHEMA drizzle TO holiday_runtime');
  await pool.query('GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO holiday_runtime');
  const runtime=new URL(url);runtime.username='holiday_runtime';runtime.password=pass;
- await writeFile(root+'/fixture-private.json',JSON.stringify({runtimeUrl:runtime.href,token,user,slug:'holiday-'+name,mediaRoot:process.cwd()+'/'+media}));
+ await writeFile(root+'/fixture-private.json',JSON.stringify({runtimeUrl:runtime.href,token,user,slug:'holiday-'+name,mediaRoot:process.cwd()+'/'+media}),{mode:0o600});
  console.log(JSON.stringify({status:'PASS',migrations:(await pool.query('SELECT count(*)::int n FROM drizzle.__drizzle_migrations')).rows[0].n,users:1,books:2,media:1,runtimeUnprivileged:true}));
 }finally{await pool.end();}
