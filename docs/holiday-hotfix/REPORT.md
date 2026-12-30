@@ -1,5 +1,7 @@
 # Holiday production hotfix — local candidate
 
+**Update:** full isolated application QA is now PASS; production enablement is STOP on the existing release policy. See [RELEASE-STOP.md](RELEASE-STOP.md) for current evidence and the required next decision. Earlier unavailable-DB attempts below are retained chronologically, not counted as current acceptance.
+
 ## Scope and base
 
 Branch `codex/holiday-production-hotfix`, based on fetched `origin/master` `e7642d7` (PR75 infrastructure merge). Read-only production Docker image labels report revision `02190952774e1a0cb9c37d66951adcb98c130008`. Before implementation, `git diff 0219095 e7642d7 -- src drizzle package.json package-lock.json` was empty. This preserves the current production product baseline without bringing in staging features, rewards UX or achievements02. No working tree from those tasks was changed.
