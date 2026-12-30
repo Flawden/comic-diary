@@ -66,6 +66,10 @@ try{
   control(['node','-e',`(async()=>{for(let n=0;n<60;n++){try{const r=await fetch('http://127.0.0.1:${on?3198:3199}/api/health/ready');const b=await r.json();if(r.ok&&b.status==='ready'&&b.commit==='${identity.sha}')return;}catch{}await new Promise(r=>setTimeout(r,1000));}process.exit(1);})()`]);
  }
  control(['node','scripts/holiday02-browser.mjs']);
+ control(['node','scripts/holiday02-performance.mjs']);
+ const performance=JSON.parse(await readFile(root+'/paired-performance.json','utf8'));
+ assert.equal(performance.results.length,12);assert.equal(performance.samplesPerStatePerScenario,240);
+ await writeFile(root+'/paired-performance.json',JSON.stringify({...performance,sourceSha:identity.sha,imageId:imageInfo.Id}));
  const acceptance=JSON.parse(await readFile(root+'/acceptance.json','utf8'));
  assert.equal(acceptance.status,'PASS');assert.equal(acceptance.scenarios,12);assert.ok(acceptance.pageVisits>=84);
  const receipt={schema:'HOLIDAY02_ISOLATED_QA_V1',productionDeploymentAuthorized:false,publicationAuthorized:false,...identity,imageId:imageInfo.Id,digest,

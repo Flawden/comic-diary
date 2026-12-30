@@ -41,6 +41,7 @@ jobs:
           path: |
             .qa/holiday/latest-holiday02-qa.json
             .qa/holiday/image-*/screenshots/*.png
+            .qa/holiday/image-*/paired-performance.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

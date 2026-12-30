@@ -1,0 +1,332 @@
+{
+  "status": "PASS",
+  "scenarios": 12,
+  "pageVisits": 98,
+  "results": [
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "night",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.799999999999727,
+          "max": 16.800000000000182,
+          "mean": 16.666666666666675
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.700000000000273,
+          "max": 16.800000000000182,
+          "mean": 16.665000000000003
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "paper",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.799999999999727,
+          "max": 16.800000000000182,
+          "mean": 16.666666666666668
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.700000000000045,
+          "max": 16.799999999999955,
+          "mean": 16.666666666666668
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "chromium",
+      "width": 390,
+      "theme": "tea",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.700000000000273,
+          "max": 16.800000000000182,
+          "mean": 16.666666666666668
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.700000000000045,
+          "max": 16.800000000000182,
+          "mean": 16.665
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "night",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.800000000000182,
+          "max": 16.800000000000182,
+          "mean": 16.665000000000003
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.700000000000045,
+          "max": 16.800000000000182,
+          "mean": 16.665
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "paper",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.700000000000273,
+          "max": 16.800000000000182,
+          "mean": 16.666666666666668
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.799999999999955,
+          "max": 16.799999999999955,
+          "mean": 16.665000000000003
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "chromium",
+      "width": 1280,
+      "theme": "tea",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 16.700000000000273,
+          "max": 33.30000000000018,
+          "mean": 16.944999999999997
+        },
+        "off": {
+          "samples": 60,
+          "p95": 16.700000000000045,
+          "max": 16.799999999999955,
+          "mean": 16.663333333333334
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "night",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.220000000000255,
+          "max": 17.26000000000022,
+          "mean": 16.66
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.200000000000045,
+          "max": 17.25999999999999,
+          "mean": 16.666666666666668
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "paper",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.2800000000002,
+          "max": 17.300000000000182,
+          "mean": 16.658666666666658
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.220000000000027,
+          "max": 17.25999999999999,
+          "mean": 16.66766666666667
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 390,
+      "theme": "tea",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.199999999999818,
+          "max": 17.26000000000022,
+          "mean": 16.658666666666665
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.220000000000027,
+          "max": 17.2800000000002,
+          "mean": 16.669333333333334
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "night",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.219999999999345,
+          "max": 17.340000000000146,
+          "mean": 16.66899999999999
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.25999999999999,
+          "max": 33.32000000000005,
+          "mean": 16.94066666666667
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "paper",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.220000000000255,
+          "max": 17.24000000000069,
+          "mean": 16.67033333333334
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.220000000000027,
+          "max": 49.639999999999986,
+          "mean": 17.229
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    },
+    {
+      "engine": "firefox",
+      "width": 1280,
+      "theme": "tea",
+      "status": "PASS",
+      "frameIntervals": {
+        "on": {
+          "samples": 60,
+          "p95": 17.25999999999931,
+          "max": 33.38000000000011,
+          "mean": 16.935333333333332
+        },
+        "off": {
+          "samples": 60,
+          "p95": 17.320000000000164,
+          "max": 66.70000000000005,
+          "mean": 17.5
+        }
+      },
+      "palettes": 12,
+      "minMaxControls": 5,
+      "hiddenAndMotion": true,
+      "storageFallback": true,
+      "originalRestored": true,
+      "offSameImage": true
+    }
+  ],
+  "syntheticCounts": {
+    "users": 1,
+    "books": 12,
+    "library": 1
+  },
+  "runtimeRole": {
+    "rolsuper": false,
+    "rolcreatedb": false,
+    "rolcreaterole": false
+  },
+  "noBusinessWrites": true,
+  "noExternalRequests": true,
+  "sameBuildRuntimeOnOff": true
+}

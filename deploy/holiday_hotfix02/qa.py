@@ -12,7 +12,7 @@ FILES = {
  'src/shared/holiday/preferences.test.ts','src/shared/holiday/preference-client.ts',
  'src/shared/holiday/garland.ts','src/shared/holiday/garland.test.ts',
  'scripts/holiday-fixture.tsx','scripts/holiday-preference.test.mjs',
- 'scripts/holiday02-setup.mjs','scripts/holiday02-browser.mjs','scripts/holiday02-image-qa.mjs',
+ 'scripts/holiday02-setup.mjs','scripts/holiday02-browser.mjs','scripts/holiday02-image-qa.mjs','scripts/holiday02-performance.mjs',
  '.github/workflows/holiday-hotfix02-qa.yml','deploy/holiday_hotfix02/qa.py',
  'deploy/holiday_hotfix02/build.py','deploy/holiday_hotfix02/test_qa.py',
 }
