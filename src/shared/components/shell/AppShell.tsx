@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import {useRef,type ReactNode} from "react";
+import {useHolidayPreferences} from "@/shared/holiday/preference-client";
 import { AppHeader } from "./AppHeader";
 import { PageContainer } from "./PageContainer";
 import { HolidaySnow } from "@/shared/holiday/HolidaySnow";
@@ -9,6 +10,7 @@ import { isHolidayPage, type HolidayOptions } from "@/shared/holiday/config";
 
 export function AppShell({ children, holiday = { snow: false, garland: false } }: { children: ReactNode; holiday?: HolidayOptions }) {
   const pathname = usePathname();
+  const root=useRef<HTMLDivElement>(null),settings=useHolidayPreferences();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   // The /admin route tree renders its own authorized, responsive workspace.
@@ -17,10 +19,10 @@ export function AppShell({ children, holiday = { snow: false, garland: false } }
 
   const seasonal = isHolidayPage(pathname);
   return (
-    <div className="holiday-public" data-holiday-garland={seasonal && holiday.garland ? "true" : undefined}>
+    <div ref={root} className="holiday-public" data-holiday-garland={seasonal && holiday.garland && settings.garland ? "true" : undefined} data-holiday-style={settings.palette==='original'?'original':'palette'}>
       <AppHeader />
       <PageContainer>{children}</PageContainer>
-      {seasonal && holiday.snow && <HolidaySnow />}
+      {seasonal && (holiday.snow || holiday.garland) && <HolidaySnow options={holiday} settings={settings} root={root}/>}
     </div>
   );
 }
