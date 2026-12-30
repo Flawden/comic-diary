@@ -12,11 +12,59 @@ BRANCH = 'codex/holiday-production-hotfix'
 REPO = 'Flawden/comic-diary'
 SHA = re.compile(r'[a-f0-9]{40}')
 IMAGE = re.compile(r'sha256:[a-f0-9]{64}')
+ACCEPTANCE_JOB = r'''  holiday-acceptance:
+    name: Holiday immutable image acceptance
+    if: (github.event_name == 'pull_request' && github.head_ref == 'codex/holiday-production-hotfix' && github.base_ref == 'master') || (github.event_name == 'push' && github.ref == 'refs/heads/codex/holiday-production-hotfix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      receipt: ${{ steps.qa.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install exact application dependencies and isolated browsers
+        run: |
+          node --version
+          docker version
+      - name: Frozen source and adversarial admission tests
+        run: |
+          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v
+          node --test scripts/holiday-image-contract.test.mjs
+          python3 deploy/holiday_hotfix/policy.py source
+      - name: Build exact candidate from clean Git archive
+        run: python3 deploy/holiday_hotfix/run_image_qa.py
+      - name: Accept actual immutable image in isolated PostgreSQL and browsers
+        id: qa
+        run: |
+          export HOLIDAY_QA_IMAGE="$(node -p "require('./.qa/holiday/built-image.json').imageId")"
+          export HOLIDAY_QA_CONTROLLER="$(node -p "require('./.qa/holiday/built-image.json').controllerImageId")"
+          node scripts/holiday-image-qa.mjs
+          printf 'receipt=%s\n' "$(cat .qa/holiday/latest-image-qa.json)" >> "$GITHUB_OUTPUT"
+      - name: Preserve isolated acceptance evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: holiday-isolated-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .qa/holiday/latest-image-qa.json
+            .qa/holiday/image-*/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7
+
+'''
 CONTROL_FILES = {
     '.github/workflows/ci.yml', '.github/workflows/holiday-hotfix.yml', 'ROADMAP.md',
     'scripts/holiday-fullapp-setup.mjs', 'scripts/holiday-fullapp-browser.mjs',
     'scripts/holiday-image-qa.mjs',
     'scripts/holiday-qa-target.mjs', 'scripts/holiday-image-contract.test.mjs',
+    'deploy/holiday_hotfix/qa-controller.Dockerfile',
     'docs/superpowers/plans/2026-12-30-holiday-hotfix-lane.md',
 }
 
@@ -40,8 +88,27 @@ def control_path(path):
     if not re.fullmatch(r'[A-Za-z0-9_./-]+', path) or '..' in path.split('/'):
         return False
     return (path in CONTROL_FILES or
-            bool(re.fullmatch(r'deploy/holiday_hotfix/(policy|run_image_qa|test_[a-z0-9_]+)\.py', path)) or
+            bool(re.fullmatch(r'deploy/holiday_hotfix/(policy|registry|run_image_qa|test_[a-z0-9_]+)\.py', path)) or
             bool(re.fullmatch(r'docs/holiday-hotfix/[A-Za-z0-9_.-]+\.(md|json|png|log)', path)))
+
+
+def render_workflow(original):
+    """The only admitted edit to the existing CI workflow; ordinary jobs unchanged."""
+    def replace_once(value, old, new):
+        need(value.count(old) == 1, 'EXACT_EXISTING_CI_CONTRACT_REQUIRED')
+        return value.replace(old,new)
+    result=replace_once(original,'      - name: INFRA-CI-01 complete diff and release boundary tests',
+        "      - name: Frozen holiday admission policy and isolated image guards\n        run: |\n          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v\n          node --test scripts/holiday-image-contract.test.mjs\n\n      - name: INFRA-CI-01 complete diff and release boundary tests")
+    old_gate=job(result,'staging-release-gate')
+    new_gate=replace_once(old_gate,'    needs: [classify]','    needs: [classify, holiday-acceptance]')
+    old_if="        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221'"
+    new_gate=replace_once(new_gate,old_if,old_if+" && github.head_ref != 'codex/holiday-production-hotfix'")
+    new_gate=replace_once(new_gate,'          SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}',
+        '          SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}\n          HOLIDAY_QA_RESULT: ${{ needs.holiday-acceptance.result }}\n          HOLIDAY_QA_JSON: ${{ needs.holiday-acceptance.outputs.receipt }}')
+    new_gate=replace_once(new_gate,'          if [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then',
+        '          if [ "$GITHUB_HEAD_REF" = "codex/holiday-production-hotfix" ]; then\n            test "$HOLIDAY_QA_RESULT" = success\n            printf \'%s\' "$HOLIDAY_QA_JSON" > "$RUNNER_TEMP/holiday-qa.json"\n            python3 deploy/holiday_hotfix/policy.py admit --qa "$RUNNER_TEMP/holiday-qa.json"\n          elif [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then')
+    result=replace_once(result,old_gate,new_gate)
+    return replace_once(result,'  staging-release-gate:\n',ACCEPTANCE_JOB+'  staging-release-gate:\n')
 
 def validate_event(event):
     pr=event.get('pull_request', {})
@@ -69,6 +136,7 @@ def verify_source(git):
         candidate=git('show', 'HEAD:.github/workflows/ci.yml').decode()
         for name in ['publish', 'deploy', 'deploy-staging']:
             need(job(candidate, name) == job(original, name), 'ORDINARY_RELEASE_JOBS_MUST_REMAIN_IDENTICAL')
+        need(candidate == original or candidate == render_workflow(original), 'ONLY_REVIEWED_HOLIDAY_CI_EXTENSION_ALLOWED')
         return {'sha': text(git, 'rev-parse', 'HEAD'), 'tree': text(git, 'rev-parse', 'HEAD^{tree}'),
                 'base': BASE, 'product': PRODUCT}
     except (subprocess.CalledProcessError, UnicodeError) as error:

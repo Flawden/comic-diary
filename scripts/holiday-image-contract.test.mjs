@@ -16,6 +16,9 @@ test('disposable image QA refuses working paths, containers, tags and other regi
 
 test('actual-image acceptance has no source rebuild or production deployment capability',()=>{
  const script=readFileSync('scripts/holiday-image-qa.mjs','utf8');
- for(const required of ['--internal','--read-only','--cap-drop=ALL','HOLIDAY_QA_IMAGE','HOLIDAY_ISOLATED_QA_V1','runtimeOnOff','runtimeUnprivileged','noExternalRequests'])assert.ok(script.includes(required),required);
+ for(const required of ['container:','--read-only','--cap-drop=ALL','HOLIDAY_QA_IMAGE','HOLIDAY_ISOLATED_QA_V1','runtimeOnOff','runtimeUnprivileged','noExternalRequests'])assert.ok(script.includes(required),required);
+ assert.ok(script.includes("'none'"), 'database namespace must have no external network');
+ assert.ok(script.includes('HOLIDAY_QA_CONTROLLER'), 'real SQL/browser checks run inside the private namespace');
+ assert.ok(!script.includes('127.0.0.1:15479:5432'), 'never depend on host published database ports');
  for(const forbidden of ['docker push','ssh ',"'build'",'docker compose'])assert.equal(script.includes(forbidden),false,forbidden);
 });

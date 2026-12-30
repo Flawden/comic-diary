@@ -116,4 +116,29 @@ class CITests(unittest.TestCase):
         with self.assertRaises(ValueError):policy.verify_ci(self.run,self.jobs+self.jobs[:1],self.sha)
 
 
+class ReleaseTests(SourceTests):
+    def merged(self):
+        self.git('checkout','-qb','release-head')
+        self.git('checkout','-B','master',self.base)
+        self.git('merge','--no-ff','release-head','-m','normal protected merge')
+        sha=self.git('rev-parse','HEAD').decode().strip()
+        event={'ref':'refs/heads/master','repository':{'full_name':policy.REPO},'sender':{'login':'Flawden'},'inputs':{'expected_sha':sha}}
+        run={'head_sha':sha,'head_branch':'master','event':'push','status':'completed','conclusion':'success','path':'.github/workflows/ci.yml','repository':{'full_name':policy.REPO}}
+        jobs=[{'name':name,'status':'completed','conclusion':'success'} for name in ['Verify','Windows backup client','PostgreSQL release checks','Classify complete release diff']]
+        return event,run,jobs
+
+    def test_owner_dispatch_of_exact_normal_merge(self):
+        e,r,j=self.merged()
+        self.assertEqual(policy.verify_release(self.git,e,r,j)['sha'],r['head_sha'])
+
+    def test_nonowner_old_sha_other_ref_and_squash_reject(self):
+        e,r,j=self.merged()
+        for field,value in [('sender',{'login':'other'}),('ref','refs/heads/staging'),('inputs',{'expected_sha':self.product})]:
+            bad=copy.deepcopy(e);bad[field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):policy.verify_release(self.git,bad,r,j)
+        self.git('reset','--hard',self.product)
+        e['inputs']['expected_sha']=self.product;r['head_sha']=self.product
+        with self.assertRaises(ValueError):policy.verify_release(self.git,e,r,j)
+
+
 if __name__=='__main__':unittest.main()

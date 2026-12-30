@@ -96,6 +96,11 @@ jobs:
       - name: Seasonal hotfix runtime flags and route exclusions
         run: node --import tsx --test src/shared/holiday/config.test.ts src/shared/holiday/snow.test.ts
 
+      - name: Frozen holiday admission policy and isolated image guards
+        run: |
+          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v
+          node --test scripts/holiday-image-contract.test.mjs
+
       - name: INFRA-CI-01 complete diff and release boundary tests
         run: python3 -m unittest discover -s deploy/ci -p 'test*.py' -v
 
@@ -892,9 +897,55 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  holiday-acceptance:
+    name: Holiday immutable image acceptance
+    if: (github.event_name == 'pull_request' && github.head_ref == 'codex/holiday-production-hotfix' && github.base_ref == 'master') || (github.event_name == 'push' && github.ref == 'refs/heads/codex/holiday-production-hotfix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      receipt: ${{ steps.qa.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install exact application dependencies and isolated browsers
+        run: |
+          node --version
+          docker version
+      - name: Frozen source and adversarial admission tests
+        run: |
+          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v
+          node --test scripts/holiday-image-contract.test.mjs
+          python3 deploy/holiday_hotfix/policy.py source
+      - name: Build exact candidate from clean Git archive
+        run: python3 deploy/holiday_hotfix/run_image_qa.py
+      - name: Accept actual immutable image in isolated PostgreSQL and browsers
+        id: qa
+        run: |
+          export HOLIDAY_QA_IMAGE="$(node -p "require('./.qa/holiday/built-image.json').imageId")"
+          export HOLIDAY_QA_CONTROLLER="$(node -p "require('./.qa/holiday/built-image.json').controllerImageId")"
+          node scripts/holiday-image-qa.mjs
+          printf 'receipt=%s\n' "$(cat .qa/holiday/latest-image-qa.json)" >> "$GITHUB_OUTPUT"
+      - name: Preserve isolated acceptance evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: holiday-isolated-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .qa/holiday/latest-image-qa.json
+            .qa/holiday/image-*/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7
+
   staging-release-gate:
     name: Staging release gate
-    needs: [classify]
+    needs: [classify, holiday-acceptance]
     if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -915,7 +966,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install stage-only identity
-        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221'
+        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221' && github.head_ref != 'codex/holiday-production-hotfix'
         env:
           STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
           STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
@@ -930,8 +981,14 @@ jobs:
       - name: Require exact staged source and fresh acceptance
         env:
           SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
+          HOLIDAY_QA_RESULT: ${{ needs.holiday-acceptance.result }}
+          HOLIDAY_QA_JSON: ${{ needs.holiday-acceptance.outputs.receipt }}
         run: |
-          if [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then
+          if [ "$GITHUB_HEAD_REF" = "codex/holiday-production-hotfix" ]; then
+            test "$HOLIDAY_QA_RESULT" = success
+            printf '%s' "$HOLIDAY_QA_JSON" > "$RUNNER_TEMP/holiday-qa.json"
+            python3 deploy/holiday_hotfix/policy.py admit --qa "$RUNNER_TEMP/holiday-qa.json"
+          elif [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then
             python3 -m unittest discover -s deploy/production-migration -p "test_*.py"
             python3 deploy/production-migration/held_infrastructure.py
           elif [ "$SAFE_SOURCE_ONLY" = true ]; then

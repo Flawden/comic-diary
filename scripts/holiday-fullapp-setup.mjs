@@ -8,20 +8,31 @@ import {qaRoot,qaContainer,qaImage} from './holiday-qa-target.mjs';
 const root=qaRoot(process.env.HOLIDAY_QA_ROOT??'.qa/holiday/fullapp');
 const {url}=JSON.parse(await readFile(root+'/connection.json','utf8'));
 const u=new URL(url);assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'15479');assert.equal(u.username,'holiday_qa');assert.equal(u.pathname,'/holiday_qa');
-const inspection=JSON.parse(execFileSync('docker',['inspect',qaContainer(process.env.HOLIDAY_QA_CONTAINER??'dracoteka-holiday-qa')],{encoding:'utf8'}))[0];
+qaContainer(process.env.HOLIDAY_QA_CONTAINER??'dracoteka-holiday-qa');
+const inController=process.env.HOLIDAY_QA_CONTROLLER_MODE==='true';
+const inspection=inController?JSON.parse(await readFile(root+'/owned-container.json','utf8')):JSON.parse(execFileSync('docker',['inspect',qaContainer(process.env.HOLIDAY_QA_CONTAINER??'dracoteka-holiday-qa')],{encoding:'utf8'}))[0];
 assert.equal(inspection.Config.Labels['dracoteka.scope'],'holiday-isolated-qa');
 const pool=new pg.Pool({connectionString:url});
 try{
  assert.equal((await pool.query('SELECT current_database() n')).rows[0].n,'holiday_qa');
  assert.equal((await pool.query("SELECT current_setting('server_version_num')::int/10000 n")).rows[0].n,17);
- assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0,'fresh isolated DB only');
- if(process.env.HOLIDAY_QA_IMAGE){
+ if(inController){
+  const hashes=(await pool.query('SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id')).rows;
+  const journal=JSON.parse(await readFile('drizzle/meta/_journal.json','utf8')).entries;
+  assert.equal(hashes.length,58);assert.equal(journal.length,58);
+  for(let i=0;i<hashes.length;i++)assert.equal(hashes[i].hash,createHash('sha256').update(await readFile('drizzle/'+journal[i].tag+'.sql')).digest('hex'));
+  assert.equal((await pool.query('SELECT count(*)::int n FROM users')).rows[0].n,0,'fresh synthetic fixture only');
+ }else if(process.env.HOLIDAY_QA_IMAGE){
+  assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0,'fresh isolated DB only');
   const image=qaImage(process.env.HOLIDAY_QA_IMAGE),network=process.env.HOLIDAY_QA_NETWORK;
   assert.match(network??'',/^holiday-image-[a-f0-9-]{36}$/);
   const inside=new URL(url);inside.hostname='holiday-db';inside.port='5432';
   await writeFile(root+'/migration.env','DATABASE_URL='+inside.href+'\n',{mode:0o600});
   execFileSync('docker',['run','--rm','--network',network,'--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--env-file',root+'/migration.env',image,'node','scripts/migrate-production.mjs'],{stdio:['ignore','pipe','pipe']});
- }else execFileSync(process.execPath,['scripts/migrate-production.mjs'],{env:{...process.env,DATABASE_URL:url},stdio:['ignore','pipe','pipe']});
+ }else{
+  assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0,'fresh isolated DB only');
+  execFileSync(process.execPath,['scripts/migrate-production.mjs'],{env:{...process.env,DATABASE_URL:url},stdio:['ignore','pipe','pipe']});
+ }
  const pass=randomBytes(24).toString('base64url');
  const token=randomBytes(32).toString('base64url');
  const name=randomUUID();
