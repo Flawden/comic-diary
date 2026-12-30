@@ -5,7 +5,9 @@ import { mountSnow } from "./snow";
 
 const preferenceKey = "dracoteka-holiday-snow-paused";
 let memoryPaused = false;
+let storageWriteFailed = false;
 function snapshot() {
+  if (storageWriteFailed) return memoryPaused;
   try { return localStorage.getItem(preferenceKey) === "true"; } catch { return memoryPaused; }
 }
 function subscribe(notify: () => void) {
@@ -25,7 +27,8 @@ export function HolidaySnow() {
   }, [paused]);
   function toggle() {
     memoryPaused = !paused;
-    try { localStorage.setItem(preferenceKey, String(memoryPaused)); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(preferenceKey, String(memoryPaused)); storageWriteFailed = false; }
+    catch { storageWriteFailed = true; }
     window.dispatchEvent(new Event("holiday-snow-preference"));
   }
   return <>
