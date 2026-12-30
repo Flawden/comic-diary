@@ -21,13 +21,9 @@ def need(condition, reason):
 def allowed(path):
  return path in FILES or bool(re.fullmatch(r'docs/holiday-hotfix02/[A-Za-z0-9_.-]+\.(md|json|png|log)',path))
 def verify_source(git):
- git('merge-base','--is-ancestor',BASE,'HEAD')
- need(not git('diff','--name-only','HEAD').strip(),'CLEAN_CHECKOUT_REQUIRED')
- need(not git('ls-files','--others','--exclude-standard').strip(),'NO_UNTRACKED_SOURCE')
- paths=git('diff','--name-only','--no-renames',BASE,'HEAD').decode().splitlines()
- need(all(allowed(p) for p in paths),'HOLIDAY02_SCOPE_ONLY')
- for p in paths:need(git('ls-tree','HEAD','--',p).decode().startswith('100644 '),'REGULAR_FILES_ONLY')
- return {'sha':git('rev-parse','HEAD').decode().strip(),'tree':git('rev-parse','HEAD^{tree}').decode().strip(),'base':BASE,'product':BASE}
+ from policy import verify_source as frozen_source
+ return frozen_source(git)
+
 if __name__=='__main__':
  need(sys.argv[1:]==['source'],'QA_SOURCE_ONLY')
  def git(*args):return subprocess.check_output(['git',*args],stderr=subprocess.DEVNULL)

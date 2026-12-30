@@ -72,9 +72,9 @@ try{
  await writeFile(root+'/paired-performance.json',JSON.stringify({...performance,sourceSha:identity.sha,imageId:imageInfo.Id}));
  const acceptance=JSON.parse(await readFile(root+'/acceptance.json','utf8'));
  assert.equal(acceptance.status,'PASS');assert.equal(acceptance.scenarios,12);assert.ok(acceptance.pageVisits>=84);
- const receipt={schema:'HOLIDAY02_ISOLATED_QA_V1',productionDeploymentAuthorized:false,publicationAuthorized:false,...identity,imageId:imageInfo.Id,digest,
+ const receipt={schema:'HOLIDAY02_LANE_QA_V1',productionDeploymentAuthorized:false,publicationAuthorized:false,...identity,imageId:imageInfo.Id,digest,
    runId:process.env.GITHUB_RUN_ID??'1',attempt:process.env.GITHUB_RUN_ATTEMPT??'1',createdAt:new Date().toISOString(),status:'PASS',
-   scenarios:12,pageVisits:acceptance.pageVisits,migrations:58,runtimeUnprivileged:Object.values(acceptance.runtimeRole).every(v=>v===false),
+   performanceScenarios:performance.results.length,frameSamplesPerState:performance.samplesPerStatePerScenario,scenarios:12,pageVisits:acceptance.pageVisits,migrations:58,runtimeUnprivileged:Object.values(acceptance.runtimeRole).every(v=>v===false),
    noExternalRequests:true,runtimeOnOff:acceptance.sameBuildRuntimeOnOff===true};
  await writeFile(root+'/qa.json',JSON.stringify(receipt));
  const output=process.env.HOLIDAY_QA_OUTPUT??'.qa/holiday/latest-holiday02-qa.json';

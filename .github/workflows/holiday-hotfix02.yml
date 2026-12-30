@@ -1,0 +1,130 @@
+name: Frozen PR87 holiday candidate publication
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact protected master merge SHA approved for this holiday candidate
+        required: true
+        type: string
+      ci_run_id:
+        description: Successful push/master CI run for that exact SHA
+        required: true
+        type: string
+      mode:
+        description: Publish a new SHA tag, or only recheck an already published immutable digest
+        required: true
+        default: publish_new
+        type: choice
+        options:
+          - publish_new
+          - recheck_existing
+      existing_digest:
+        description: Required sha256 digest when rechecking; never a mutable tag
+        required: false
+        default: ''
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: frozen-pr87-holiday-candidate
+  cancel-in-progress: false
+
+jobs:
+  publish-candidate:
+    name: Publish and isolate-test approved holiday candidate only
+    if: github.ref == 'refs/heads/master' && github.actor == 'Flawden'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+      PUBLISH_MODE: ${{ inputs.mode }}
+      EXISTING_DIGEST: ${{ inputs.existing_digest }}
+    steps:
+      - name: Validate dispatch arguments before checkout or registry access
+        run: |
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          case "$PUBLISH_MODE" in
+            publish_new) test -z "$EXISTING_DIGEST" ;;
+            recheck_existing) [[ "$EXISTING_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.expected_sha }}
+      - name: Require frozen merge, current master and actual successful required CI
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > "$RUNNER_TEMP/holiday-ci-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/holiday-ci-jobs.json"
+          export CURRENT_MASTER_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/87" > "$RUNNER_TEMP/pr87.json"
+          python3 deploy/holiday_hotfix02/policy.py release --pr "$RUNNER_TEMP/pr87.json" --ci-run "$RUNNER_TEMP/holiday-ci-run.json" --ci-jobs "$RUNNER_TEMP/holiday-ci-jobs.json"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install exact application dependencies and isolated browsers
+        run: |
+          node --version
+          docker version
+      - name: Build exact merge image from clean Git archive
+        if: inputs.mode == 'publish_new'
+        run: python3 deploy/holiday_hotfix02/build.py
+      - name: Build only the QA controller when rechecking an existing digest
+        if: inputs.mode == 'recheck_existing'
+        run: python3 deploy/holiday_hotfix02/build.py --controller-only
+      - name: Publish a new commit-only immutable candidate, never a moving master tag
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)" = "$EXPECTED_SHA"
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if [ "$PUBLISH_MODE" = publish_new ]; then
+            tag="ghcr.io/flawden/comic-diary:$EXPECTED_SHA"
+            python3 deploy/holiday_hotfix/registry.py "$EXPECTED_SHA"
+            image_id="$(node -p "require('./.qa/holiday02/built-image.json').imageId")"
+            docker tag "$image_id" "$tag"
+            docker push "$tag"
+            docker pull "$tag"
+            ref="$(docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -E '^ghcr.io/flawden/comic-diary@sha256:[a-f0-9]{64}$')"
+          else
+            ref="ghcr.io/flawden/comic-diary@$EXISTING_DIGEST"
+            docker pull "$ref"
+          fi
+          [[ "$ref" =~ ^ghcr.io/flawden/comic-diary@sha256:[a-f0-9]{64}$ ]]
+          printf 'HOLIDAY_QA_IMAGE=%s\n' "$ref" >> "$GITHUB_ENV"
+      - name: Real isolated acceptance of the pulled registry digest
+        run: |
+          export HOLIDAY_QA_CONTROLLER="$(node -p "require('./.qa/holiday02/built-image.json').controllerImageId")"
+          node scripts/holiday02-image-qa.mjs
+      - name: Record candidate evidence, not a deployment authorization or staging receipt
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)" = "$EXPECTED_SHA"
+          python3 deploy/holiday_hotfix02/policy.py attest --qa .qa/holiday/latest-holiday02-qa.json
+          node -e "const fs=require('fs');const q=JSON.parse(fs.readFileSync('.qa/holiday/latest-holiday02-qa.json'));if(q.sha!==process.env.EXPECTED_SHA||q.status!=='PASS'||!q.digest)process.exit(1);fs.writeFileSync('.qa/holiday/published-candidate.json',JSON.stringify({schema:'HOLIDAY02_PUBLISHED_CANDIDATE_V1',qa:q,requiredCiRun:process.env.CI_RUN_ID,registryRef:process.env.HOLIDAY_QA_IMAGE,productionDeploymentAuthorized:false,ordinaryReleaseHeld:true}));"
+      - name: Preserve candidate and actual-image QA evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: holiday02-published-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .qa/holiday/published-candidate.json
+            .qa/holiday/latest-holiday02-qa.json
+            .qa/holiday/image-*/screenshots/*.png
+            .qa/holiday/image-*/paired-performance.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove registry session
+        if: always()
+        run: docker logout ghcr.io >/dev/null 2>&1 || true

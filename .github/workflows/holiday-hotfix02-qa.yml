@@ -1,12 +1,15 @@
 name: Holiday 02 isolated QA
 on:
-  pull_request:
-    branches: [master]
+  workflow_call:
+    outputs:
+      receipt:
+        value: ${{ jobs.isolated-qa.outputs.receipt }}
 permissions: {}
 jobs:
   isolated-qa:
-    if: github.head_ref == 'codex/holiday-hotfix-02'
     name: Holiday 02 actual image QA (no release authority)
+    outputs:
+      receipt: ${{ steps.qa.outputs.receipt }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -29,10 +32,12 @@ jobs:
       - name: Build exact Git archive and isolated controller
         run: python3 deploy/holiday_hotfix02/build.py
       - name: Actual image, synthetic PostgreSQL and browsers
+        id: qa
         run: |
           export HOLIDAY_QA_IMAGE="$(node -p "require('./.qa/holiday02/built-image.json').imageId")"
           export HOLIDAY_QA_CONTROLLER="$(node -p "require('./.qa/holiday02/built-image.json').controllerImageId")"
           node scripts/holiday02-image-qa.mjs
+          printf "receipt=%s\n" "$(cat .qa/holiday/latest-holiday02-qa.json)" >> "$GITHUB_OUTPUT"
       - name: Public QA evidence only
         if: always()
         uses: actions/upload-artifact@v4

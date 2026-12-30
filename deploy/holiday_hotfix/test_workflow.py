@@ -10,7 +10,14 @@ ROOT=Path(__file__).resolve().parents[2]
 class WorkflowTests(unittest.TestCase):
     def test_ci_is_exact_bounded_extension_and_ordinary_jobs_identical(self):
         original=subprocess.check_output(['git','show',policy.PRODUCT+':.github/workflows/ci.yml'],cwd=ROOT).decode()
-        candidate=(ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8')
+        candidate=subprocess.check_output(['git','show','62bed50e8b17692b3ae2b3dc9708b12ad8dd02d1:.github/workflows/ci.yml'],cwd=ROOT).decode()
+        actual=(ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8')
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('pr87_contract',ROOT/'deploy/holiday_hotfix02/policy.py')
+        lane=importlib.util.module_from_spec(spec);spec.loader.exec_module(lane)
+        self.assertEqual(actual,lane.render_ci(candidate))
+        for name in ['publish','deploy','deploy-staging','holiday-acceptance']:
+            self.assertEqual(policy.job(actual,name),policy.job(candidate,name))
         self.assertEqual(candidate,policy.render_workflow(original))
         self.assertIn('fetch-depth: 0',policy.job(candidate,'verify'),'pinned historical product fixture must exist on the Verify runner')
         for name in ['publish','deploy','deploy-staging']:

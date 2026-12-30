@@ -98,6 +98,9 @@ jobs:
       - name: Seasonal hotfix runtime flags and route exclusions
         run: node --import tsx --test src/shared/holiday/config.test.ts src/shared/holiday/snow.test.ts
 
+      - name: PR87 frozen lane adversarial tests
+        run: python3 -m unittest discover -s deploy/holiday_hotfix02 -p 'test*.py' -v
+
       - name: Frozen holiday admission policy and isolated image guards
         run: |
           python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v
@@ -946,9 +949,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  holiday02-acceptance:
+    if: github.event_name == 'pull_request' && github.head_ref == 'codex/holiday-hotfix-02' && github.base_ref == 'master'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/holiday-hotfix02-qa.yml
+
   staging-release-gate:
     name: Staging release gate
-    needs: [classify, holiday-acceptance]
+    needs: [classify, holiday-acceptance, holiday02-acceptance]
     if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -969,7 +978,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install stage-only identity
-        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221' && github.head_ref != 'codex/holiday-production-hotfix'
+        if: needs.classify.outputs.safe_source_only != 'true' && github.head_ref != 'codex/g4-production-infra-20261221' && github.head_ref != 'codex/holiday-production-hotfix' && github.head_ref != 'codex/holiday-hotfix-02'
         env:
           STAGE_KEY: ${{ secrets.STAGING_DEPLOY_SSH_PRIVATE_KEY }}
           STAGE_HOST_KEYS: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
@@ -986,11 +995,18 @@ jobs:
           SAFE_SOURCE_ONLY: ${{ needs.classify.outputs.safe_source_only }}
           HOLIDAY_QA_RESULT: ${{ needs.holiday-acceptance.result }}
           HOLIDAY_QA_JSON: ${{ needs.holiday-acceptance.outputs.receipt }}
+          HOLIDAY02_QA_RESULT: ${{ needs.holiday02-acceptance.result }}
+          HOLIDAY02_QA_JSON: ${{ needs.holiday02-acceptance.outputs.receipt }}
         run: |
           if [ "$GITHUB_HEAD_REF" = "codex/holiday-production-hotfix" ]; then
             test "$HOLIDAY_QA_RESULT" = success
             printf '%s' "$HOLIDAY_QA_JSON" > "$RUNNER_TEMP/holiday-qa.json"
             python3 deploy/holiday_hotfix/policy.py admit --qa "$RUNNER_TEMP/holiday-qa.json"
+          elif [ "$GITHUB_HEAD_REF" = "codex/holiday-hotfix-02" ]; then
+            test "$HOLIDAY02_QA_RESULT" = success
+            printf "%s" "$HOLIDAY02_QA_JSON" > "$RUNNER_TEMP/holiday02-qa.json"
+            export CURRENT_MASTER_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+            python3 deploy/holiday_hotfix02/policy.py admit --qa "$RUNNER_TEMP/holiday02-qa.json"
           elif [ "$GITHUB_HEAD_REF" = "codex/g4-production-infra-20261221" ]; then
             python3 -m unittest discover -s deploy/production-migration -p "test_*.py"
             python3 deploy/production-migration/held_infrastructure.py
