@@ -119,7 +119,8 @@ jobs:
             .qa/holiday/published-candidate.json
             .qa/holiday/latest-image-qa.json
             .qa/holiday/image-*/screenshots/*.png
-          if-no-files-found: warn
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 7
       - name: Remove registry session
         if: always()

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {qaRoot,qaContainer,qaImage} from './holiday-qa-target.mjs';
+import {qaRoot,qaContainer,qaImage,requireCatalogue} from './holiday-qa-target.mjs';
 
 test('disposable image QA refuses working paths, containers, tags and other registries',()=>{
  const id='12345678-1234-1234-1234-123456789abc';
@@ -12,6 +12,16 @@ test('disposable image QA refuses working paths, containers, tags and other regi
  for(const path of ['/opt/dracoteka-production','../working','.qa/holiday/../prod','C:/private',null])assert.throws(()=>qaRoot(path));
  for(const name of ['dracoteka-production-db-1','dracoteka-staging-db-1','postgres',null])assert.throws(()=>qaContainer(name));
  for(const image of ['latest','ghcr.io/flawden/comic-diary:master','ghcr.io/other/image@sha256:'+'a'.repeat(64),'sha256:bad',null])assert.throws(()=>qaImage(image));
+});
+
+test('OFF catalogue acceptance rejects redirects and missing or substituted content',()=>{
+ const titles=['Зимняя тестовая история','История без обложки'];
+ assert.doesNotThrow(()=>requireCatalogue(200,'http://127.0.0.1:3199/','http://127.0.0.1:3199',titles));
+ for(const [status,url,names]of [[200,'http://127.0.0.1:3199/login',titles],[200,'http://127.0.0.1:3199/beta-wait',titles],
+   [307,'http://127.0.0.1:3199/',titles],[503,'http://127.0.0.1:3199/',titles],[200,'http://127.0.0.1:3199/',[]],
+   [200,'http://127.0.0.1:3199/',['Зимняя тестовая история','Other']],[200,'http://127.0.0.1:3198/',titles]]){
+   assert.throws(()=>requireCatalogue(status,url,'http://127.0.0.1:3199',names));
+ }
 });
 
 test('actual-image acceptance has no source rebuild or production deployment capability',()=>{

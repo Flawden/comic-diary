@@ -11,3 +11,10 @@ export function qaImage(value) {
  if(typeof value!=='string'||!/^(?:ghcr\.io\/flawden\/comic-diary@)?sha256:[a-f0-9]{64}$/.test(value))throw Error('IMMUTABLE_HOLIDAY_IMAGE_REQUIRED');
  return value;
 }
+
+export function requireCatalogue(status, finalUrl, origin, titles) {
+ if(!['http://127.0.0.1:3198','http://127.0.0.1:3199'].includes(origin)||status!==200||finalUrl!==origin+'/'||
+   !Array.isArray(titles)||titles.length!==2||!titles.includes('Зимняя тестовая история')||!titles.includes('История без обложки')){
+  throw Error('REAL_SYNTHETIC_CATALOGUE_REQUIRED');
+ }
+}

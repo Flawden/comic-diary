@@ -4,7 +4,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import pg from 'pg';
-import {qaRoot} from './holiday-qa-target.mjs';
+import {qaRoot,requireCatalogue} from './holiday-qa-target.mjs';
 const root=qaRoot(process.env.HOLIDAY_QA_ROOT??'.qa/holiday/fullapp');
 const fixture=JSON.parse(await readFile(root+'/fixture-private.json','utf8'));
 const u=new URL(fixture.runtimeUrl);assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'15479');assert.equal(u.pathname,'/holiday_qa');assert.equal(u.username,'holiday_runtime');
@@ -30,6 +30,7 @@ try{
      const covers=p.locator('.holiday-cover');
      for(let i=0;i<await covers.count();i++) assert.match(await covers.nth(i).evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/holiday\/garland.png/);
      if(path==='/'){
+      requireCatalogue(response.status(),p.url(),origin,(await p.locator('.catalog-book h3').allTextContents()).map(s=>s.trim()));
       assert.equal(await covers.count(),2);await p.locator('.holiday-cover img').first().waitFor();
       await p.waitForFunction(()=>[...document.querySelectorAll('.holiday-cover img')].every(e=>e.complete&&e.naturalWidth>0));
       const asset=await c.request.get(origin+'/holiday/garland.png');assert.equal(asset.status(),200);assert.match(asset.headers()['content-type'],/image\/png/);
@@ -42,7 +43,9 @@ try{
      }
     }
     await p.goto(origin+'/admin',{waitUntil:'networkidle'});assert.equal(await p.locator('.holiday-snow').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
-    await p.goto(off+'/',{waitUntil:'networkidle'});assert.equal(await p.locator('.holiday-snow').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
+    const offResponse=await p.goto(off+'/',{waitUntil:'networkidle'});
+    requireCatalogue(offResponse.status(),p.url(),off,(await p.locator('.catalog-book h3').allTextContents()).map(s=>s.trim()));
+    assert.equal(await p.locator('.holiday-snow').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);results.push({engine,width,theme,status:'PASS',pages:5,adminEffectsOff:true,runtimeOffSameBuild:true});await c.close();
    }
    const guest=await browser.newContext();

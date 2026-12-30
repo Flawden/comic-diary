@@ -18,6 +18,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('secrets.',qa);self.assertNotIn('packages: write',qa)
         self.assertIn('contents: read',qa)
         self.assertIn('node scripts/holiday-image-qa.mjs',qa)
+        self.assertIn('include-hidden-files: true',qa)
+        self.assertIn('if-no-files-found: error',qa)
+        self.assertNotIn('if-no-files-found: warn',qa)
+        for secret in ['connection.json','fixture-private.json','pg.env','app-0.env','migration.env']:
+            self.assertNotIn(secret,qa)
         gate=policy.job(candidate,'staging-release-gate')
         self.assertIn('needs: [classify, holiday-acceptance]',gate)
         self.assertIn('test "$HOLIDAY_QA_RESULT" = success',gate)
@@ -35,6 +40,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('environment: production',workflow,'publication must not create a false production deployment')
         self.assertIn('recheck_existing',workflow)
         self.assertIn('ghcr.io/flawden/comic-diary@$EXISTING_DIGEST',workflow)
+        self.assertIn('include-hidden-files: true',workflow)
+        self.assertIn('if-no-files-found: error',workflow)
+        self.assertNotIn('if-no-files-found: warn',workflow)
 
 
 if __name__=='__main__':unittest.main()

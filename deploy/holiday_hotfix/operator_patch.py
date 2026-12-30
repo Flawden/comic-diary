@@ -44,3 +44,13 @@ def pin_candidate(source, old_id, new_id):
     value.value=new_id
     require(ast.dump(tree,include_attributes=False)==ast.dump(ast.parse(result),include_attributes=False))
     return result
+
+def authority_candidate(record, old_id, new_id, machine_id):
+    require(isinstance(record,dict) and isinstance(old_id,str) and ID.fullmatch(old_id)
+            and isinstance(new_id,str) and ID.fullmatch(new_id) and isinstance(machine_id,str)
+            and re.fullmatch(r'[a-f0-9]{32}',machine_id))
+    require(record.get('approved') is True and record.get('kind')=='production'
+            and record.get('project')=='dracoteka-production' and record.get('hostMachineId')==machine_id
+            and record.get('image')==old_id)
+    candidate=copy.deepcopy(record);candidate['image']=new_id
+    return candidate

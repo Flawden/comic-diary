@@ -55,7 +55,8 @@ ACCEPTANCE_JOB = r'''  holiday-acceptance:
           path: |
             .qa/holiday/latest-image-qa.json
             .qa/holiday/image-*/screenshots/*.png
-          if-no-files-found: warn
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 7
 
 '''

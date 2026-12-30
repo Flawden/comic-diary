@@ -1,6 +1,6 @@
 import copy
 import unittest
-from operator_patch import compose_candidate,pin_candidate
+from operator_patch import compose_candidate,pin_candidate,authority_candidate
 
 
 OLD='sha256:'+'a'*64
@@ -56,6 +56,20 @@ class OperatorTests(unittest.TestCase):
     def test_ambiguous_stale_or_nonliteral_pin_rejects(self):
         for source in ["APP='other'", "APP=get_config()", "APP={'staging':'"+OLD+"'}", "APP='"+OLD+"'\nAPP='"+OLD+"'", "APP={'production':'"+OLD+"','production':'"+OLD+"'}"]:
             with self.subTest(source=source),self.assertRaises(ValueError):pin_candidate(source,OLD,NEW)
+
+    def test_existing_authority_changes_only_image_binding(self):
+        record={'approved':True,'kind':'production','project':'dracoteka-production','hostMachineId':'d'*32,
+                'image':OLD,'approvedAt':'preserved-original-approval','extra':{'preserved':True}}
+        before=copy.deepcopy(record)
+        new=authority_candidate(record,OLD,NEW,'d'*32)
+        self.assertEqual(record,before);self.assertEqual(new['image'],NEW)
+        new['image']=OLD;self.assertEqual(new,before)
+
+    def test_authority_cannot_activate_retarget_or_rebind_unknown_source(self):
+        record={'approved':True,'kind':'production','project':'dracoteka-production','hostMachineId':'d'*32,'image':OLD}
+        for key,value in [('approved',False),('approved',1),('kind','staging'),('project','other'),('hostMachineId','e'*32),('image',NEW)]:
+            bad=copy.deepcopy(record);bad[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):authority_candidate(bad,OLD,NEW,'d'*32)
 
 
 if __name__=='__main__':unittest.main()
