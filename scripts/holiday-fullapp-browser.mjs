@@ -46,6 +46,12 @@ try{
     const offResponse=await p.goto(off+'/',{waitUntil:'networkidle'});
     requireCatalogue(offResponse.status(),p.url(),off,(await p.locator('.catalog-book h3').allTextContents()).map(s=>s.trim()));
     assert.equal(await p.locator('.holiday-snow').count(),0);assert.equal(await p.locator('[data-holiday-garland="true"]').count(),0);
+    await p.evaluate(()=>{Storage.prototype.setItem=function(){throw new DOMException('QA quota denied','QuotaExceededError');};});
+    await p.goto(origin+'/',{waitUntil:'networkidle'});
+    await p.evaluate(()=>{Storage.prototype.setItem=function(){throw new DOMException('QA quota denied','QuotaExceededError');};});
+    await p.getByRole('button',{name:'Выключить снег'}).click();await p.getByRole('button',{name:'Включить снег'}).waitFor();
+    assert.equal(await p.locator('.holiday-snow').count(),0);
+    await p.getByRole('button',{name:'Включить снег'}).click();assert.equal(await p.locator('.holiday-snow').count(),1);
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);results.push({engine,width,theme,status:'PASS',pages:5,adminEffectsOff:true,runtimeOffSameBuild:true});await c.close();
    }
    const guest=await browser.newContext();

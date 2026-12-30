@@ -101,7 +101,7 @@ jobs:
       - name: Frozen holiday admission policy and isolated image guards
         run: |
           python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v
-          node --test scripts/holiday-image-contract.test.mjs
+          node --test scripts/holiday-image-contract.test.mjs scripts/holiday-preference.test.mjs
 
       - name: INFRA-CI-01 complete diff and release boundary tests
         run: python3 -m unittest discover -s deploy/ci -p 'test*.py' -v

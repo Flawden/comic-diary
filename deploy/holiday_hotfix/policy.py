@@ -8,6 +8,8 @@ import re
 import subprocess
 BASE = 'e7642d7d5c10e944975402afbbc82cf3c2018988'
 PRODUCT = 'e8eb690221316ab9dea179ed4d1051073156afe5'
+CORRECTION = 'f3583c83ded2168040c1807b2071a1d420af9849'
+CORRECTION_PATH = 'src/shared/holiday/HolidaySnow.tsx'
 BRANCH = 'codex/holiday-production-hotfix'
 REPO = 'Flawden/comic-diary'
 SHA = re.compile(r'[a-f0-9]{40}')
@@ -64,7 +66,7 @@ CONTROL_FILES = {
     '.github/workflows/ci.yml', '.github/workflows/holiday-hotfix.yml', 'ROADMAP.md',
     'scripts/holiday-fullapp-setup.mjs', 'scripts/holiday-fullapp-browser.mjs',
     'scripts/holiday-image-qa.mjs',
-    'scripts/holiday-qa-target.mjs', 'scripts/holiday-image-contract.test.mjs',
+    'scripts/holiday-qa-target.mjs', 'scripts/holiday-image-contract.test.mjs', 'scripts/holiday-preference.test.mjs',
     'deploy/holiday_hotfix/qa-controller.Dockerfile',
     'docs/superpowers/plans/2026-12-30-holiday-hotfix-lane.md',
 }
@@ -99,7 +101,7 @@ def render_workflow(original):
         need(value.count(old) == 1, 'EXACT_EXISTING_CI_CONTRACT_REQUIRED')
         return value.replace(old,new)
     result=replace_once(original,'      - name: INFRA-CI-01 complete diff and release boundary tests',
-        "      - name: Frozen holiday admission policy and isolated image guards\n        run: |\n          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v\n          node --test scripts/holiday-image-contract.test.mjs\n\n      - name: INFRA-CI-01 complete diff and release boundary tests")
+        "      - name: Frozen holiday admission policy and isolated image guards\n        run: |\n          python3 -m unittest discover -s deploy/holiday_hotfix -p 'test*.py' -v\n          node --test scripts/holiday-image-contract.test.mjs scripts/holiday-preference.test.mjs\n\n      - name: INFRA-CI-01 complete diff and release boundary tests")
     old_verify=job(result,'verify')
     new_verify=replace_once(old_verify,'      - name: Checkout repository\n        uses: actions/checkout@v5',
         '      - name: Checkout repository\n        uses: actions/checkout@v5\n        with:\n          fetch-depth: 0')
@@ -129,11 +131,13 @@ def verify_source(git):
     try:
         git('merge-base', '--is-ancestor', BASE, 'HEAD')
         git('merge-base', '--is-ancestor', PRODUCT, 'HEAD')
+        git('merge-base', '--is-ancestor', CORRECTION, 'HEAD')
+        need(text(git,'rev-parse','HEAD:'+CORRECTION_PATH)==text(git,'rev-parse',CORRECTION+':'+CORRECTION_PATH), 'ONLY_EXACT_APPROVED_STORAGE_CORRECTION_ALLOWED')
         git('diff', '--quiet', 'HEAD', '--')
         need(not git('ls-files', '--others', '--exclude-standard').strip(), 'CLEAN_CHECKOUT_REQUIRED')
         paths=git('diff', '--name-only', '--no-renames', '-z', PRODUCT, 'HEAD', '--').decode().split('\0')
         paths=[p for p in paths if p]
-        need(all(control_path(p) for p in paths), 'ONLY_FROZEN_PRODUCT_AND_CONTROL_FILES_ALLOWED')
+        need(all(p==CORRECTION_PATH or control_path(p) for p in paths), 'ONLY_FROZEN_PRODUCT_AND_CONTROL_FILES_ALLOWED')
         for path in paths:
             mode=text(git, 'ls-tree', 'HEAD', '--', path).split(' ', 1)[0]
             need(mode == '100644', 'NO_DELETIONS_SYMLINKS_EXECUTABLES_OR_SUBMODULES')

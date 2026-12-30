@@ -32,10 +32,12 @@ class SourceTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
         self.git('init','-q');self.git('config','user.name','isolated QA');self.git('config','user.email','qa@example.invalid')
         self.write('src/app.ts','unchanged product')
+        self.write(policy.CORRECTION_PATH,'approved fixed storage behavior')
         self.write('Dockerfile','fixed Dockerfile')
         self.write('.github/workflows/ci.yml','  publish:\n    if: staging-only\n\n  deploy:\n    if: master && false\n\n  deploy-staging:\n    if: staging-only\n')
         self.base=self.commit();self.write('src/holiday.ts','approved holiday');self.product=self.commit()
         self.addCleanup(patch.stopall);patch.object(policy,'BASE',self.base).start();patch.object(policy,'PRODUCT',self.product).start()
+        patch.object(policy,'CORRECTION',self.product).start()
 
     def git(self,*args):
         return subprocess.check_output(['git',*args],cwd=self.root,stderr=subprocess.DEVNULL)
@@ -53,7 +55,7 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result['product'],self.product)
 
     def test_product_schema_dependency_and_docker_drift_reject(self):
-        for path in ['src/app.ts','src/holiday.ts','drizzle/0074.sql','package.json','Dockerfile','deploy/compose.production.yml','public/new.js','.github/workflows/unrelated.yml','scripts/unknown.mjs']:
+        for path in ['src/app.ts','src/holiday.ts',policy.CORRECTION_PATH,'drizzle/0074.sql','package.json','Dockerfile','deploy/compose.production.yml','public/new.js','.github/workflows/unrelated.yml','scripts/unknown.mjs']:
             with self.subTest(path=path):
                 self.git('reset','--hard',self.product);self.git('clean','-fd');self.write(path,'unapproved');self.commit()
                 with self.assertRaises(ValueError):policy.verify_source(self.git)
