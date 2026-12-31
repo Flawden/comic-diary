@@ -339,7 +339,7 @@ export default async function Home({
               ({ comic, progressCeiling }) => (
                 <li
                   key={comic.id}
-                  className="min-w-0"
+                  className="min-w-0 holiday-frame"
                 >
                   <ComicCard
                     comic={comic}

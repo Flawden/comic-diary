@@ -112,7 +112,6 @@ export function CoverImage({
       aria-hidden={decorative || undefined}
       className={[
         "relative overflow-hidden",
-        !decorative ? "holiday-cover" : "",
         "bg-[var(--surface-raised)]",
         "text-[var(--text-muted)]",
         className,

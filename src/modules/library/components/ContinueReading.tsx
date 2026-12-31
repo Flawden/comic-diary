@@ -13,7 +13,7 @@ export function ContinueReading({ items, listQuery }: { items: UserLibraryItem[]
   const href = comicListHref(item.slug, "library", listQuery);
   const target = getReadingTarget(item.chapterReading.registry, item.chapterReading.readIds, item.sourceUrl);
   const percent = item.chapterReading.registered ? getLibraryProgressPercent(item.currentChapter, item.progressCeiling) : null;
-  return <section className="diary-continue" aria-labelledby="continue-heading">
+  return <section className="diary-continue holiday-frame" aria-labelledby="continue-heading">
     <div className="diary-continue-heading"><h2 id="continue-heading">Читаю сейчас</h2>
       <Link href="/library?status=READING">На полке: {reading.length} <span aria-hidden="true">→</span></Link>
     </div>

@@ -19,7 +19,7 @@ export function AppShell({ children, holiday = { snow: false, garland: false } }
 
   const seasonal = isHolidayPage(pathname);
   return (
-    <div ref={root} className="holiday-public" data-holiday-garland={seasonal && holiday.garland && settings.garland ? "true" : undefined} data-holiday-style={settings.palette==='original'?'original':'palette'}>
+    <div ref={root} className="holiday-public" data-holiday-garland={seasonal && holiday.garland && settings.garland ? "true" : undefined}>
       <AppHeader />
       <PageContainer>{children}</PageContainer>
       {seasonal && (holiday.snow || holiday.garland) && <HolidaySnow options={holiday} settings={settings} root={root}/>}

@@ -1,5 +1,5 @@
 /** Adapted from the owner's dracoteka-snow-code.txt. No globals or dependencies. */
-export type SnowSettings={density:number;speed:number};
+export type SnowSettings={density:number;speed:number;darkSnow?:boolean};
 export type SnowController=(()=>void)&{update:(settings:SnowSettings)=>void};
 export function snowCount(width:number,height:number,density:number){return Math.min(width<650?52:125,Math.max(0,Math.round(Math.max(28,Math.round(width*height/11000))*Math.max(.25,Math.min(2,density)))));}
 export function mountSnow(canvas: HTMLCanvasElement,initial:SnowSettings={density:1,speed:1}):SnowController {
@@ -29,7 +29,7 @@ export function mountSnow(canvas: HTMLCanvasElement,initial:SnowSettings={densit
     if (now - drawn < 1000 / 30 - .5) return;
     const dt = Math.min(.05, (now - (last || now)) / 1000);
     last = drawn = now;
-    ctx!.clearRect(0, 0, width, height); ctx!.fillStyle = "#fff";
+    ctx!.clearRect(0, 0, width, height); ctx!.fillStyle = settings.darkSnow === true ? "#000" : "#fff";
     for (let i = 0; i < flakes.length; i++) {
       let f = flakes[i]; f.phase += dt * f.sway * settings.speed;
       f.x += (3.9 + f.drift + Math.sin(f.phase) * 8) * dt * settings.speed;
@@ -60,5 +60,5 @@ export function mountSnow(canvas: HTMLCanvasElement,initial:SnowSettings={densit
     stop(); window.removeEventListener("resize", resize);
     document.removeEventListener("visibilitychange", sync);
     motion.removeEventListener("change", sync);
-  },{update(next:SnowSettings){const density=Math.max(.25,Math.min(2,next.density)),speed=Math.max(.5,Math.min(2,next.speed));const changed=density!==settings.density;settings={density,speed};if(changed)resize();}});
+  },{update(next:SnowSettings){const density=Math.max(.25,Math.min(2,next.density)),speed=Math.max(.5,Math.min(2,next.speed));const changed=density!==settings.density;settings={density,speed,darkSnow:next.darkSnow===true};if(changed)resize();}});
 }

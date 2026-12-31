@@ -124,4 +124,4 @@ export const holidayPalettes = [
     ]
   }
 ] as const;
-export type GarlandPalette = "original" | typeof holidayPalettes[number]["id"];
+export type GarlandPalette = typeof holidayPalettes[number]["id"];

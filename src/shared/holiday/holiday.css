@@ -1,12 +1,5 @@
 .holiday-public { display: contents; }
-.holiday-public[data-holiday-garland="true"]:not([data-holiday-style="palette"]) .holiday-cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("/holiday/garland.png") center / 100% 100% no-repeat;
-  pointer-events: none;
-  border-radius: inherit;
-}
+.holiday-public[data-holiday-garland="true"] .holiday-frame { position:relative; overflow:visible; }
 .holiday-snow {
   position: fixed;
   inset: 0;
@@ -63,10 +56,14 @@
 .holiday-panel legend { margin-bottom:10px; }
 .holiday-pause,.holiday-reset { min-height:38px; padding:8px 12px; border:1px solid var(--border); border-radius:20px; }
 .holiday-reset { width:100%; }
-.holiday-palette-overlay { position:absolute; inset:0; border-radius:inherit; pointer-events:none; overflow:hidden; z-index:2; }
+.holiday-palette-overlay { position:absolute; inset:-24px; border-radius:0; pointer-events:none; overflow:hidden; z-index:2; }
 .holiday-palette-overlay * { pointer-events:none; }
 .holiday-wire { position:absolute; inset:0; width:100%; height:100%; }
 .holiday-bulb { position:absolute; width:var(--holiday-bulb-size); height:calc(var(--holiday-bulb-size)*1.38); border-radius:44% 44% 54% 54%; background:radial-gradient(ellipse at 36% 24%,#fff9e9 0 6%,#fff8e966 11%,transparent 32%),var(--holiday-color); box-shadow:inset -1px -1px 2px #45291366; transform:translateX(-50%) rotate(var(--holiday-rotation)); transform-origin:50% 1px; opacity:.9; animation:holiday-breathe 4s ease-in-out infinite; animation-play-state:paused; }
 .holiday-bulb::before { content:""; position:absolute; left:16%; width:68%; height:3px; top:-1.6px; border-radius:1px; background:linear-gradient(90deg,#263b2e,#a18c58 35%,#515438 70%,#1b2a23); }
 .holiday-public[data-holiday-moving="true"] .holiday-bulb { animation-play-state:running; }
 @keyframes holiday-breathe { 0%,100% { opacity:.55; } 46% { opacity:1; } 76% { opacity:.85; } }
+.holiday-scroll-hint { border-left:2px solid var(--text-accent); padding-left:8px; }
+.holiday-palette-jump { display:block; width:100%; min-height:36px; margin:10px 0; padding:7px 10px; text-align:left; border:1px solid var(--border); border-radius:8px; }
+.holiday-severus { color:transparent; user-select:text; font-family:cursive; font-style:italic; font-size:inherit; font-weight:normal; padding:0 4px; background:transparent; border:0; }
+.holiday-severus::selection { color:var(--text-primary); background:var(--surface); }
