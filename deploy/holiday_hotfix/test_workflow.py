@@ -15,7 +15,9 @@ class WorkflowTests(unittest.TestCase):
         import importlib.util
         spec=importlib.util.spec_from_file_location('pr87_contract',ROOT/'deploy/holiday_hotfix02/policy.py')
         lane=importlib.util.module_from_spec(spec);spec.loader.exec_module(lane)
-        self.assertEqual(actual,lane.render_ci(candidate))
+        spec3=importlib.util.spec_from_file_location('pr88_contract',ROOT/'deploy/holiday_hotfix03/policy.py')
+        lane3=importlib.util.module_from_spec(spec3);spec3.loader.exec_module(lane3)
+        self.assertEqual(actual,lane3.render_ci(lane.render_ci(candidate)))
         for name in ['publish','deploy','deploy-staging','holiday-acceptance']:
             self.assertEqual(policy.job(actual,name),policy.job(candidate,name))
         self.assertEqual(candidate,policy.render_workflow(original))

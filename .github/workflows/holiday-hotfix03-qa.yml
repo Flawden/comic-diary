@@ -1,0 +1,52 @@
+name: Holiday 03 isolated QA
+on:
+  workflow_call:
+    outputs:
+      receipt:
+        value: ${{ jobs.isolated-qa.outputs.receipt }}
+permissions: {}
+jobs:
+  isolated-qa:
+    name: Holiday 03 actual image QA (no release authority)
+    outputs:
+      receipt: ${{ steps.qa.outputs.receipt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Scope and regression contracts
+        run: |
+          npm ci
+          python3 -m unittest discover -s deploy/holiday_hotfix03 -p 'test*.py' -v
+          node --import tsx --test src/shared/holiday/*.test.ts
+          node --test scripts/holiday-preference.test.mjs scripts/holiday-image-contract.test.mjs
+          python3 deploy/holiday_hotfix03/qa.py source
+      - name: Build exact Git archive and isolated controller
+        run: python3 deploy/holiday_hotfix03/build.py
+      - name: Actual image, synthetic PostgreSQL and browsers
+        id: qa
+        run: |
+          export HOLIDAY_QA_IMAGE="$(node -p "require('./.qa/holiday03/built-image.json').imageId")"
+          export HOLIDAY_QA_CONTROLLER="$(node -p "require('./.qa/holiday03/built-image.json').controllerImageId")"
+          node scripts/holiday03-image-qa.mjs
+          printf "receipt=%s\n" "$(cat .qa/holiday/latest-holiday03-qa.json)" >> "$GITHUB_OUTPUT"
+      - name: Public QA evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: holiday03-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .qa/holiday/latest-holiday03-qa.json
+            .qa/holiday/image-*/screenshots/*.png
+            .qa/holiday/image-*/paired-performance.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

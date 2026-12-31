@@ -1,4 +1,4 @@
-/** LOCAL ONLY actual-image experiment. Cannot satisfy any release gate. Private synthetic DB, no host ports or registry writes. */
+/** PR88 frozen actual-image QA. No publication or deployment authority. */
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -18,9 +18,7 @@ function command(args){
  }
 }
 function inspect(name){return JSON.parse(command(['inspect',name]))[0];}
-// Local-only proof. No source admission, publication or deployment authority.
-assert.equal(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),'','clean archived candidate required');
-const identity={sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),tree:execFileSync('git',['rev-parse','HEAD^{tree}'],{encoding:'utf8'}).trim()};
+const identity=JSON.parse(execFileSync(process.platform==='win32'?'python':'python3',['deploy/holiday_hotfix03/qa.py','source'],{encoding:'utf8'}));
 const imageInfo=JSON.parse(command(['image','inspect',image]))[0];
 const controllerInfo=JSON.parse(command(['image','inspect',controller]))[0];
 assert.equal(imageInfo.Config.Labels['org.opencontainers.image.revision'],identity.sha);
@@ -74,12 +72,12 @@ try{
  await writeFile(root+'/paired-performance.json',JSON.stringify({...performance,sourceSha:identity.sha,imageId:imageInfo.Id}));
  const acceptance=JSON.parse(await readFile(root+'/acceptance.json','utf8'));
  assert.equal(acceptance.status,'PASS');assert.equal(acceptance.scenarios,12);assert.ok(acceptance.pageVisits>=84);
- const receipt={schema:'HOLIDAY03_LOCAL_ONLY_QA_V1',productionDeploymentAuthorized:false,publicationAuthorized:false,...identity,imageId:imageInfo.Id,digest,
+ const receipt={schema:'HOLIDAY03_LANE_QA_V1',productionDeploymentAuthorized:false,publicationAuthorized:false,...identity,imageId:imageInfo.Id,digest,
    runId:process.env.GITHUB_RUN_ID??'1',attempt:process.env.GITHUB_RUN_ATTEMPT??'1',createdAt:new Date().toISOString(),status:'PASS',
    performanceScenarios:performance.results.length,frameSamplesPerState:performance.samplesPerStatePerScenario,scenarios:12,pageVisits:acceptance.pageVisits,migrations:58,runtimeUnprivileged:Object.values(acceptance.runtimeRole).every(v=>v===false),
    noExternalRequests:true,runtimeOnOff:acceptance.sameBuildRuntimeOnOff===true};
  await writeFile(root+'/qa.json',JSON.stringify(receipt));
- const output=process.env.HOLIDAY_QA_OUTPUT??'.qa/holiday/latest-holiday03-local-qa.json';
+ const output=process.env.HOLIDAY_QA_OUTPUT??'.qa/holiday/latest-holiday03-qa.json';
  assert.match(output,/^\.qa\/holiday\/[a-zA-Z0-9_./-]+\.json$/);assert.ok(!output.split('/').includes('..'));
  await writeFile(output,JSON.stringify(receipt));
  console.log(JSON.stringify({status:'PASS',root,imageId:receipt.imageId,controllerImageId:controllerInfo.Id,digest,sourceSha:identity.sha,scenarios:12,pageVisits:acceptance.pageVisits}));
