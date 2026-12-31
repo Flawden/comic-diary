@@ -13,6 +13,17 @@ export function garlandPath(w:number,h:number,r:number,inset=6){
    d-=spans[i];}return[x0+r,y0];}
  return {total,point};
 }
+/** Stable slack along the wire: no random jumps on resize or settings updates. */
+function relaxedWire(base:ReturnType<typeof garlandPath>){
+ const waves=Math.max(1,Math.round(base.total/110));
+ return {total:base.total,point(distance:number):[number,number]{
+  const [x,y]=base.point(distance),[a,b]=base.point(distance-.7),[c,d]=base.point(distance+.7);
+  const angle=Math.atan2(d-b,c-a),phase=base.total?distance/base.total*Math.PI*2:0;
+  const slack=2.2*Math.sin(phase*waves)+.8*Math.sin(phase*(waves+3));
+  return [x-Math.sin(angle)*slack,y+Math.cos(angle)*slack];
+ }};
+}
+
 type Entry={frame:HTMLElement;visible:boolean;overlay:HTMLDivElement|null;layoutKey?:string};
 export function mountGarlands(root:HTMLElement,initial:HolidayPreferences){
  let settings=initial,frame=0,destroyed=false;
@@ -27,7 +38,7 @@ export function mountGarlands(root:HTMLElement,initial:HolidayPreferences){
   for(const e of entries.values()){
    if(!selected.has(e)){remove(e);continue;}
    const w=e.frame.clientWidth,h=e.frame.clientHeight;if(w<16||h<16){remove(e);continue;}
-   const radius=parseFloat(getComputedStyle(e.frame).borderTopLeftRadius)||8,path=garlandPath(w,h,radius,0);
+   const radius=parseFloat(getComputedStyle(e.frame).borderTopLeftRadius)||8,path=relaxedWire(garlandPath(w,h,radius,0));
    const count=Math.min(perFrame,Math.max(8,Math.round(path.total/settings.spacing))),dpr=Math.min(1.5,window.devicePixelRatio||1);
    const key=[w,h,radius,count,dpr,settings.palette,settings.glow,settings.size].join(':');
    if(e.overlay&&e.layoutKey===key)continue;
@@ -39,7 +50,7 @@ export function mountGarlands(root:HTMLElement,initial:HolidayPreferences){
    const palette=holidayPalettes.find(p=>p.id===settings.palette)??holidayPalettes[0];
    for(let i=0;i<count;i++){
     const d=(i+.5)*path.total/count,[x,y]=path.point(d),[a,b]=path.point(d-.7),[c,f]=path.point(d+.7);
-    const color=palette.colors[i%palette.colors.length],rotation=Math.atan2(f-b,c-a)+Math.sin(i*2.4)*16*Math.PI/180;
+    const color=palette.colors[i%palette.colors.length],rotation=Math.atan2(f-b,c-a)+(Math.sin(i*2.399)>0?Math.PI:0)+Math.sin(i*1.73+.8)*32*Math.PI/180;
     // Bake the stationary halo into the existing bounded wire bitmap. Blurring every
     // animated CSS bulb repaints its backdrop in Firefox when snow is also visible.
     // Only the filament opacity animates; configuration/resize redraws this halo.
