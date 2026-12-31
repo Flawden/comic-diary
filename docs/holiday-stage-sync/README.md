@@ -12,7 +12,7 @@ Production Compose, backup/operator code, hotfix publication workflows и зам
 
 ## Флаги и выпуск
 
-Compose передаёт независимые `STAGE_HOLIDAY_SNOW_ENABLED` и `STAGE_HOLIDAY_GARLAND_ENABLED` в runtime HOLIDAY_* с default=false. Отсутствие флага не включает эффект. Сам перенос исходников не изменяет env на VPS и не включает праздник. Дату выключения и staging activation нужно согласовать отдельно.
+Оба Compose-контракта (исторический deploy/staging и фактически используемый deploy/staging-migration) передают независимые `STAGE_HOLIDAY_SNOW_ENABLED` и `STAGE_HOLIDAY_GARLAND_ENABLED` в runtime HOLIDAY_* с default=false. Отсутствие флага не включает эффект. Сам перенос исходников не изменяет env на VPS и не включает праздник. Дату выключения и staging activation нужно согласовать отдельно.
 
 PR подготавливается в staging. Merge в staging запускает действующий release pipeline; до согласованного окна merge/deployment не выполнять. Production, VPS, БД и secrets не меняются. Reader OFF, основной RELEASE HOLD сохранён.
 
@@ -23,3 +23,5 @@ PR подготавливается в staging. Merge в staging запуска�
 ## Следующий этап
 
 По согласованному release-1.0 плану следующим идёт ACHIEVEMENTS-02E. Локальные 02B–02D/reader-time checkpoints не находятся в origin/staging; они сохраняются отдельно. Ветка codex/achievements-02e начинается от 1d9cd76. Первый шаг — аудит контрактов 02E.1 и сверка guard/schema/hash перед проектированием activation/revision3. Новые persisted receipts/activation protocol, grant latency SLO и complexity caps нельзя считать уже согласованными. Performance HOLD 02C и исходные нормативы сохраняются; реальные выдачи и активация в окружениях не разрешены.
+
+Первый CI остановился до браузерных тестов: ubuntu-latest оказался Ubuntu26.04, не поддерживаемой закреплённым Playwright1.57. Browser job закреплена на Ubuntu24.04; браузерные assertions и обязательность evidence не ослаблены. Первоначальный FAIL сохранён, пропущенные сценарии не считаются PASS.

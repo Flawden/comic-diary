@@ -1413,7 +1413,7 @@ jobs:
 
   holiday-compatibility:
     name: Holiday compatibility (Classic and Next)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
