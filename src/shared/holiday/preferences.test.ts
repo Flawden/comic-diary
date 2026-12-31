@@ -13,7 +13,7 @@ test('all twelve owner palettes have stable names/order/colours, including repea
 test('strict types, finite bounds and steps prevent unbounded decorative configuration',()=>{
  assert.deepEqual(normalizePreferences(null),defaults);assert.deepEqual(normalizePreferences([]),defaults);
  const v=normalizePreferences({snow:'true',density:Infinity,speed:NaN,spacing:-30,glow:50,size:12.75,palette:'<script>',garland:0});
- assert.equal(v.spacing,38);assert.equal(v.glow,14);assert.equal(v.size,13);assert.equal(v.density,1);assert.equal(v.speed,1);assert.equal(v.palette,'original');assert.equal(v.snow,true);assert.equal(v.garland,true);
+ assert.equal(v.spacing,38);assert.equal(v.glow,14);assert.equal(v.size,13);assert.equal(v.density,1);assert.equal(v.speed,1);assert.equal(v.palette,'classic');assert.equal(v.snow,true);assert.equal(v.garland,true);
 });
 test('legacy OFF, reload, malformed JSON and independent settings',()=>{
  const values=new Map([[legacyPreferenceKey,'true']]);const storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);}};
@@ -28,4 +28,19 @@ test('read and write failures preserve in-memory control even when reads still s
   const old=store.snapshot().snow;store.set({snow:!old,density:2,garland:false});assert.equal(store.snapshot().snow,!old);assert.equal(store.snapshot().density,2);assert.equal(store.snapshot().garland,false);
   store.set({snow:old});assert.equal(store.snapshot().snow,old);
  }
+});
+
+test('new defaults and the retired original palette migrate to Cozy Christmas',()=>{
+ assert.equal(defaults.palette,'classic');
+ assert.equal(normalizePreferences(null).palette,'classic');
+ const old=normalizePreferences({palette:'original',snow:false,garland:false,size:12});
+ assert.equal(old.palette,'classic');assert.equal(old.snow,false);assert.equal(old.garland,false);assert.equal(old.size,12);
+});
+
+test('Severus toggle is strictly boolean, persists independently and resets off',()=>{
+ const values=new Map<string,string>();const storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);}};
+ const a=createPreferenceStore(()=>storage,()=>{});assert.equal(a.snapshot().darkSnow,false);
+ a.set({darkSnow:true});assert.equal(createPreferenceStore(()=>storage,()=>{}).snapshot().darkSnow,true);
+ assert.equal(normalizePreferences({darkSnow:['true']}).darkSnow,false);
+ a.set({},true);assert.equal(a.snapshot().darkSnow,false);assert.equal(a.snapshot().palette,'classic');
 });
