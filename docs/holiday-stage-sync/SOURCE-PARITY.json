@@ -1,0 +1,19 @@
+{
+  "productionSha": "9a947d7b5885edcd48ef2e5c4dde922ea3c49458",
+  "stagingBase": "c92e780",
+  "files": {
+    "src/shared/holiday/HolidaySnow.tsx": "52823d5f69ee0074550c888982a64daff3c39bd090acdd952ead435501f2b6c0",
+    "src/shared/holiday/config.test.ts": "0a3518d92be95f32dc160635938dd8a5e9d6491565bb1c388721c5b30cfcb409",
+    "src/shared/holiday/config.ts": "7a65060250889465288a5c16d65dcc9028c07af2514f775952f52401acceca6f",
+    "src/shared/holiday/garland.test.ts": "88c9a250a1ee04e5b98fc6caa6361258966123f3222b5213fe355dfc3abb943f",
+    "src/shared/holiday/garland.ts": "733c52d774a9cf6d7c7a7d1e3e42a34b863602b39edb92739df0b8fffa17c5f3",
+    "src/shared/holiday/holiday.css": "37dace8493d73454a170c9f147770c22a691bac2f546de6616491152a8f9d03b",
+    "src/shared/holiday/palettes.ts": "55828bd043b0458f05a9808dd5992addb473405a09465c792b17bd61806cf381",
+    "src/shared/holiday/preference-client.ts": "b891be40b362d8dbdb90adc4b0e7e79d283e3bf3f15e3e345d9c06079f59b198",
+    "src/shared/holiday/preferences.test.ts": "e5647809f604806856a0d4221df041ca061df16c991b6022cb0f6ca9fcabcd76",
+    "src/shared/holiday/preferences.ts": "12593b2ca6a8c0b190d2c9ef9d186b8f9c37f2b5647e3f94915efec7cc8688bb",
+    "src/shared/holiday/snow.test.ts": "5f9585509fc5dd48f32130c8f8da2da75c952639ff009c60d253ee05f15dc8ce",
+    "src/shared/holiday/snow.ts": "ccf44ba4cad33090f7e9d08b192befd2902138c01dc254176787e77a6b9a210e",
+    "docs/holiday-hotfix02/REFERENCES.json": "788c602e6fd886f3e95a0bee6557c4aa7b2840073bb6967f0a06a65cfcc6111f"
+  }
+}

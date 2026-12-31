@@ -20,7 +20,7 @@ export function LibraryComicCard({ item, href, favorite=false, personalEnabled=f
   const metadata = [item.visibility === "PRIVATE" ? "Личное произведение" : item.categoryName,
     item.workType !== "UNKNOWN" ? workTypeLabels[item.workType] : null,
     item.workFormat !== "UNKNOWN" ? workFormatLabels[item.workFormat] : null].filter(Boolean);
-  return <article id={`book-${item.comicId}`} className="shelf-book" aria-label={item.title}>
+  return <article id={`book-${item.comicId}`} className="shelf-book holiday-frame" aria-label={item.title}>
     {personalEnabled&&<FavoriteButton key={String(favorite)} comicId={item.comicId} selected={favorite} compact/>}
     <RemoveFromLibraryControl comicId={item.comicId} comicTitle={item.title} variant="icon" />
     <Link href={href} className="shelf-cover">

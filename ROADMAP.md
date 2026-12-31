@@ -1,5 +1,14 @@
 # Comic Diary Roadmap
 
+## Holiday source parity — PR88 → staging
+
+- Подготовлен перенос праздничного функционала выпущенного production `9a947d7` на текущую staging-базу `c92e780`, с сохранением Classic/Next и прежних возможностей staging.
+- Общий движок и настройки идентичны production; отдельный обязательный parity test фиксирует контрольные суммы. Новая CI-матрица проверяет оба дизайна и темы.
+- Staging-флаги независимы, default=false. VPS/env не изменены, праздник не включается автоматически.
+- [Отчёт и границы](docs/holiday-stage-sync/README.md). До согласованного staging release PR не сливать: merge запускает действующий deployment pipeline.
+- Следующий локальный этап: 02E.1, аудит контрактов и reader-time revision3 на принятой локальной базе 02D. Performance HOLD, Reader OFF и основной RELEASE HOLD сохранены.
+
+
 ## REWARDS-UX-02 — hydration closure, 27.12.2026
 
 - [x] PR82/83 staging release `7bcabed`: receipt/migrations 74 and existing rights/beta preservation checked. Production unchanged; Reader OFF.

@@ -237,7 +237,7 @@ function UpdatesRow({ item, kind, previousPromptEnabled, onMarked }: {
     </li>;
   }
 
-  return <li className="updates-item">
+  return <li className="updates-item holiday-frame">
     <div className="updates-head">
       <Link href={`/comics/${encodeURIComponent(item.slug)}`} aria-label={`Открыть ${item.title}`} className="w-16 shrink-0 sm:w-20">
         <CoverImage src={item.coverUrl} mobileSrc={item.coverMobileUrl} alt="" className="aspect-[3/4] rounded-lg" imageClassName="object-contain" fallback="" />

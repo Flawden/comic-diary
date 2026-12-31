@@ -176,6 +176,11 @@ jobs:
       - name: Whole comic page progress, stage selection and safe image crops
         run: node --import tsx --test src/modules/whole-comic/policy.test.ts
 
+      - name: Holiday production parity and staging-only switches
+        run: |
+          node --import tsx --test src/shared/holiday/*.test.ts
+          node --test scripts/holiday-stage-parity.test.mjs
+
       - name: Lint
         run: npm run lint
 
@@ -1066,6 +1071,7 @@ jobs:
       - verify
       - database
       - windows-backup-client
+      - holiday-compatibility
 
     runs-on: ubuntu-latest
 
@@ -1404,3 +1410,34 @@ jobs:
             "$HOME/.ssh/known_hosts" \
             2>/dev/null \
             || true
+
+  holiday-compatibility:
+    name: Holiday compatibility (Classic and Next)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install isolated browsers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/holiday-browser" --no-save --ignore-scripts playwright-core@1.57.0
+          node "$RUNNER_TEMP/holiday-browser/node_modules/playwright-core/cli.js" install --with-deps chromium firefox
+      - name: Real components, SSR hydration, all palettes and both design token sets
+        env:
+          WD_BROWSER_ROOT: ${{ runner.temp }}/holiday-browser
+        run: node --import tsx scripts/holiday03-browser.mjs
+      - name: Preserve synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: holiday-stage-compatibility-${{ github.run_id }}
+          path: |
+            .qa/holiday-stage-sync/*.png
+            .qa/holiday-stage-sync/browser-results.json
+          include-hidden-files: true
+          if-no-files-found: error

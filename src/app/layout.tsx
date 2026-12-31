@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/shared/components/shell";
 
 import "./globals.css";
+import "@/shared/holiday/holiday.css";
+import { holidayOptions } from "@/shared/holiday/config";
 import "./redesign.css";
 import "@/shared/theme/design-themes.css";
 import "@/shared/theme/personal-space.css";
@@ -42,7 +44,7 @@ export default async function RootLayout({
             STAGE · Тестовая среда · Данные тестовые · Письма не отправляются
           </aside>
         )}
-        <DesignProvider initial={appearance}><SiteDecoration visuals={visuals}/><AppShell initialTheme={theme}>
+        <DesignProvider initial={appearance}><SiteDecoration visuals={visuals}/><AppShell initialTheme={theme} holiday={holidayOptions(process.env)}>
           {children}
         </AppShell></DesignProvider>
       </body>

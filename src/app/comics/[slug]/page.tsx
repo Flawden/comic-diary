@@ -141,7 +141,7 @@ export default async function ComicPage({
     <WorkChapterProgressProvider key={comic.id} readIds={readIds}>
     <article className="wd-work">
       <Link href={back.href} className="reader-back">← {back.label}</Link>
-      <header className={`wd-hero${comic.bannerUrl||comic.bannerMobileUrl ? " wd-hero--banner" : ""}`}
+      <header className={`wd-hero holiday-frame${comic.bannerUrl||comic.bannerMobileUrl ? " wd-hero--banner" : ""}`}
         style={comic.bannerUrl&&!comic.bannerMobileUrl ? {
           backgroundImage: `url("${comic.bannerUrl}"), url("/art/reader-hills.svg")`,
         } : undefined}>
