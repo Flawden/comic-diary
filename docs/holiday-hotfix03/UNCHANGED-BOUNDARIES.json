@@ -1,0 +1,47 @@
+[
+  {
+    "path": ".github/workflows/ci.yml",
+    "unchangedGitBlob": true,
+    "sha256": "81067f2535389524a3631ddaed0f7ebc876112d33f6c63a47c35d58d3bb0d70f"
+  },
+  {
+    "path": ".github/workflows/holiday-hotfix02.yml",
+    "unchangedGitBlob": true,
+    "sha256": "16eea41b69d38f922993f21251de4d183f472410e1f982a67657ef7e4911b64c"
+  },
+  {
+    "path": ".github/workflows/holiday-hotfix02-qa.yml",
+    "unchangedGitBlob": true,
+    "sha256": "8cea0a790313e28791ab85bede8f21076d5c9f97b3d17f8e82aaf34f09ff6bb2"
+  },
+  {
+    "path": "deploy/holiday_hotfix02/policy.py",
+    "unchangedGitBlob": true,
+    "sha256": "a1bf05d4b050480209172f83b1ce5898ad63c66b013476453b9690e1e8b7b0ed"
+  },
+  {
+    "path": "deploy/holiday_hotfix02/qa.py",
+    "unchangedGitBlob": true,
+    "sha256": "310c28fc552eca50849d3acbf1ae0d8026b26117c03f229df62af80a8e78afa3"
+  },
+  {
+    "path": "deploy/compose.production.yml",
+    "unchangedGitBlob": true,
+    "sha256": "859c5674a13dc951a690d5f88fb16471fc3d1d44a477a39e77702d0b194ce680"
+  },
+  {
+    "path": "Dockerfile",
+    "unchangedGitBlob": true,
+    "sha256": "c674cc08883f948b9ee0ad6483870e4648fe10bd14cbec6b631841c093b4c28c"
+  },
+  {
+    "path": "package.json",
+    "unchangedGitBlob": true,
+    "sha256": "394a0ca09aec5f5829f85fab0751040e7fc0caa1351450075c3359eef8c33f99"
+  },
+  {
+    "path": "package-lock.json",
+    "unchangedGitBlob": true,
+    "sha256": "bebb96e9f0b9ed3ba661193b3dac25f5af7a39f1d3a9803b536bbad401e10f43"
+  }
+]
