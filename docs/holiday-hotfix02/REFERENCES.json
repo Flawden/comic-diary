@@ -1,0 +1,147 @@
+{
+  "files": [
+    {
+      "name": "dracoteka-garland-palettes (2).zip",
+      "sha256": "df20edb24cf3a443ed5570d4fc8e161c607309231455316350d45601d9cb0c89"
+    },
+    {
+      "name": "dracoteka-snow-code.txt",
+      "sha256": "66374faa2b9ad62c968a3294b208696e61e6c9a4ea739d47f2f825e9b60e0b9b"
+    },
+    {
+      "name": "dracoteka-snow-demo.html",
+      "sha256": "3b3186487e9c05ccd426661cd75d2f833c26f7a5cfbeec2479109058b59024ec"
+    },
+    {
+      "name": "dracoteka-garland-palettes-demo.html",
+      "sha256": "63cd445ae4746eb65686636bae740c00ccfcfcb11d468f9d3dc14d28ebba1b09"
+    }
+  ],
+  "palettes": [
+    {
+      "id": "classic",
+      "name": "Уютное Рождество",
+      "colors": [
+        "#ffdf9d",
+        "#e98672",
+        "#90dcad",
+        "#ffd28a",
+        "#a4c7ef",
+        "#ffe5b0"
+      ]
+    },
+    {
+      "id": "traditional",
+      "name": "Классический Новый год",
+      "colors": [
+        "#f4544d",
+        "#f5d55b",
+        "#58d9a2",
+        "#6ea9fa"
+      ]
+    },
+    {
+      "id": "gold",
+      "name": "Тёплое золото",
+      "colors": [
+        "#ffe9ae",
+        "#ffd382",
+        "#fff3c7"
+      ]
+    },
+    {
+      "id": "redgreen",
+      "name": "Еловая сказка",
+      "colors": [
+        "#f45c52",
+        "#70dba1",
+        "#ffba75",
+        "#f45c52",
+        "#70dba1"
+      ]
+    },
+    {
+      "id": "redgold",
+      "name": "Рубин и золото",
+      "colors": [
+        "#ee6d60",
+        "#ffd37b",
+        "#fff0b8"
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Ледяная ночь",
+      "colors": [
+        "#d5f7ff",
+        "#78caff",
+        "#c8a1ff",
+        "#9bffe1"
+      ]
+    },
+    {
+      "id": "aurora",
+      "name": "Полярное сияние",
+      "colors": [
+        "#63e9d0",
+        "#8ca8ff",
+        "#b790ff",
+        "#72defc"
+      ]
+    },
+    {
+      "id": "purple",
+      "name": "Фиолетовый вечер",
+      "colors": [
+        "#ce9dff",
+        "#a58bfa",
+        "#e5cbff",
+        "#ffd591"
+      ]
+    },
+    {
+      "id": "candy",
+      "name": "Сахарная трость",
+      "colors": [
+        "#ff7895",
+        "#ff5c67",
+        "#fff2dd",
+        "#ff9db4"
+      ]
+    },
+    {
+      "id": "warm",
+      "name": "Мандариновый чай",
+      "colors": [
+        "#ffd48c",
+        "#ea8a75",
+        "#fde4aa",
+        "#80cfa0"
+      ]
+    },
+    {
+      "id": "rainbow",
+      "name": "Радуга",
+      "colors": [
+        "#ff7f86",
+        "#ffd580",
+        "#f5f3a2",
+        "#82e4b0",
+        "#80c9ff",
+        "#bfa1ff"
+      ]
+    },
+    {
+      "id": "dragon",
+      "name": "Белый Дракон",
+      "colors": [
+        "#f5fdff",
+        "#dce8f8",
+        "#a5d7ff",
+        "#ffe3a8"
+      ]
+    }
+  ],
+  "garlandJsSha256": "d46b0a1fa7ad851b7cdd81a2166162b46bc0e8bedd9b58eee53f02a1cd4b2f16",
+  "demoScriptsExecuted": false
+}
